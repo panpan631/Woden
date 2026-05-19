@@ -114,17 +114,19 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 - ✅ `main/ipc.ts` — ~40 lines (orchestration only, handlers extracted)
 - ✅ `shared/ai/contextBuilder.ts` — ~150 lines
+- ✅ `shared/ai/costCalculator.ts` — ~80 lines (Phase 2-D-2: token/cost pure functions)
+- ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
 - ✅ `renderer/App.tsx` — ~200 lines
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
-- ✅ `renderer/AIWorkspaceWindow.tsx` — ~400 lines (streaming + conversation sidebar)
+- ✅ `renderer/AIWorkspaceWindow.tsx` — ~450 lines (streaming + conversation sidebar + usage display)
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
 - ✅ `database/vaultRepository.ts` — ~260 lines
 - ✅ `database/workspaceRepository.ts` — ~200 lines
-- ✅ `database/aiConversationRepository.ts` — ~280 lines (Phase 2-D-1: conversation persistence)
+- ✅ `database/aiConversationRepository.ts` — ~350 lines (Phase 2-D-1 + Phase 2-D-2: token/cost columns + aggregation)
 - ✅ `main/ipc/aiHandlers.ts` — ~170 lines
 - ✅ `main/ipc/vaultHandlers.ts` — ~80 lines
 - ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
-- ✅ `main/ipc/aiConversationHandlers.ts` — ~100 lines (10 thin IPC channels)
+- ✅ `main/ipc/aiConversationHandlers.ts` — ~110 lines (11 thin IPC channels)
 
 ### Files That Exceed Guidelines
 
@@ -197,6 +199,10 @@ export function buildWorkspaceContext(workspace: Workspace): BuiltContext {
   const data = fs.readFileSync(...) // NO!
 }
 ```
+
+### Cost Tracking Rule
+
+When adding a new AI provider or model (e.g. in `modelPricing.ts` or via a provider's `getModelPricing` override), you **must** update `shared/ai/modelPricing.ts` with the correct pricing for that model. If left unconfigured, costs will fall back to DeepSeek defaults and display inaccurate estimates in the UI.
 
 ---
 

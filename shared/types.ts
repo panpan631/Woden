@@ -178,7 +178,31 @@ export interface InstalledApp {
   isShortcut: boolean;
 }
 
-// ── Conversation Persistence Types (Phase 2-D-1) ─────────────────────────────
+// ── Token Usage Types (Phase 2-D-2) ──────────────────────────────────────────
+
+/**
+ * Token usage for a single assistant message.
+ * Null values indicate the data was unavailable.
+ */
+export interface TokenUsage {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  estimatedCostUsd: number | null;
+}
+
+/**
+ * Aggregate usage summary for an entire conversation.
+ * All values default to 0 (nulls treated as 0 during aggregation).
+ */
+export interface ConversationUsageSummary {
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
+}
+
+// ── Conversation Persistence Types (Phase 2-D-1, extended Phase 2-D-2) ────────
 
 export interface AIConversation {
   id: string;
@@ -188,6 +212,11 @@ export interface AIConversation {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string;
+  // Phase 2-D-2: Aggregate usage
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
 }
 
 export interface AIConversationMessage {
@@ -196,6 +225,11 @@ export interface AIConversationMessage {
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: string;
+  // Phase 2-D-2: Per-message usage (assistant messages only)
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  totalTokens?: number | null;
+  estimatedCostUsd?: number | null;
 }
 
 export interface AIConversationRepository {
@@ -207,12 +241,18 @@ export interface AIConversationRepository {
   getConversation(id: string): Promise<AIConversation | null>;
   createConversation(workspaceId: number | null, title?: string, model?: string): Promise<AIConversation>;
   updateConversationTitle(id: string, title: string): Promise<AIConversation>;
+  /** Phase 2-D-3: Update conversation model. */
+  updateConversationModel(id: string, model: string): Promise<AIConversation>;
   deleteConversation(id: string): Promise<void>;
 
   // Message CRUD
   listMessages(conversationId: string): Promise<AIConversationMessage[]>;
-  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string): Promise<AIConversationMessage>;
+  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }): Promise<AIConversationMessage>;
   deleteMessages(conversationId: string): Promise<void>;
+
+  // Usage (Phase 2-D-2)
+  recalculateConversationUsage(conversationId: string): Promise<void>;
+  getConversationUsage(conversationId: string): Promise<ConversationUsageSummary>;
 
   // Last active
   getLastActiveConversation(workspaceId: number | null): Promise<AIConversation | null>;
@@ -262,12 +302,16 @@ export interface AiConversationApi {
   get(id: string): Promise<AIConversation | null>;
   create(workspaceId: number | null, title?: string, model?: string): Promise<AIConversation>;
   updateTitle(id: string, title: string): Promise<AIConversation>;
+  /** Phase 2-D-3: Update conversation model. */
+  updateModel(id: string, model: string): Promise<AIConversation>;
   delete(id: string): Promise<void>;
   listMessages(conversationId: string): Promise<AIConversationMessage[]>;
-  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string): Promise<AIConversationMessage>;
+  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }): Promise<AIConversationMessage>;
   deleteMessages(conversationId: string): Promise<void>;
   getLastActive(workspaceId: number | null): Promise<AIConversation | null>;
   touch(id: string): Promise<void>;
+  /** Phase 2-D-2: Get aggregate usage summary for a conversation. */
+  getUsageSummary(conversationId: string): Promise<ConversationUsageSummary>;
 }
 
 export interface WorkspaceApi {

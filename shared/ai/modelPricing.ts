@@ -1,20 +1,26 @@
 /**
- * Model Pricing — cost per 1,000 tokens for supported AI models.
+ * Model Pricing — cost per tokens for supported AI models.
  *
  * Phase 2-D-2: Token and Cost Tracking
  *
- * Prices are in USD per 1K tokens.
+ * Prices are in USD.
  * Source: official pricing as of 2026-05.
  *
- * Extend this map as new models are supported.
+ * Two interfaces exist for backward compatibility:
+ *   - ModelPricingEntry  → per-1K-tokens (legacy)
+ *   - ModelPricing       → per-1M-tokens   (preferred for new code)
+ *
+ * Extend these maps as new models are supported.
  */
+
+// ── Legacy per-1K-tokens interface ───────────────────────────────────────────
 
 export interface ModelPricingEntry {
   input: number;  // USD per 1K input tokens
   output: number; // USD per 1K output tokens
 }
 
-/** Default pricing map for known models. */
+/** Legacy default pricing map (per-1K tokens). */
 export const MODEL_PRICING: Record<string, ModelPricingEntry> = {
   "deepseek-chat": {
     input: 0.00027,
@@ -50,14 +56,14 @@ export const MODEL_PRICING: Record<string, ModelPricingEntry> = {
   },
 };
 
-/** Default fallback pricing when model is not recognized. */
+/** Default fallback pricing (per-1K tokens) when model is not recognized. */
 export const DEFAULT_PRICING: ModelPricingEntry = {
   input: 0.001,
   output: 0.002,
 };
 
 /**
- * Get the pricing entry for a given model.
+ * Get the pricing entry for a given model (per-1K tokens).
  * Falls back to DEFAULT_PRICING if the model is not in the map.
  */
 export function getModelPricing(model: string): ModelPricingEntry {
@@ -65,7 +71,7 @@ export function getModelPricing(model: string): ModelPricingEntry {
 }
 
 /**
- * Calculate the total cost for a given number of tokens and model.
+ * Calculate the total cost for a given number of tokens and model (legacy).
  *
  * @param model     The model identifier string
  * @param promptTokens     Number of input (prompt) tokens
@@ -81,4 +87,54 @@ export function calculateCost(
   const input = (promptTokens ?? 0) / 1000;
   const output = (completionTokens ?? 0) / 1000;
   return Number((input * pricing.input + output * pricing.output).toFixed(6));
+}
+
+// ── New per-1M-tokens interface (Phase 2-D-2) ────────────────────────────────
+
+/**
+ * Model pricing in USD per million tokens.
+ * Preferred for new code.
+ */
+export interface ModelPricing {
+  inputPricePerMillionTokens: number;
+  outputPricePerMillionTokens: number;
+}
+
+/**
+ * Default model pricing (per million tokens) for unknown providers/models.
+ * Uses DeepSeek default pricing as the baseline.
+ */
+export const DEFAULT_MODEL_PRICING: ModelPricing = {
+  inputPricePerMillionTokens: 0.14,
+  outputPricePerMillionTokens: 0.28,
+};
+
+/**
+ * Known per-million-token pricing for well-known provider+model combos.
+ */
+const MODEL_PRICING_PER_MILLION: Record<string, ModelPricing> = {
+  "deepseek:deepseek-chat": {
+    inputPricePerMillionTokens: 0.27,
+    outputPricePerMillionTokens: 1.10,
+  },
+  "deepseek:deepseek-coder": {
+    inputPricePerMillionTokens: 0.14,
+    outputPricePerMillionTokens: 0.28,
+  },
+};
+
+/**
+ * Get per-million-token pricing by provider + model.
+ *
+ * @param provider AI provider identifier (e.g. "deepseek", "openai", "anthropic")
+ * @param model    Model identifier (e.g. "deepseek-chat", "gpt-4o")
+ * @returns ModelPricing entry; falls back to DEFAULT_MODEL_PRICING if not found.
+ */
+export function getModelPricingByProvider(
+  provider: string | null | undefined,
+  model: string | null | undefined
+): ModelPricing {
+  if (!model) return DEFAULT_MODEL_PRICING;
+  const key = `${provider ?? "unknown"}:${model}`;
+  return MODEL_PRICING_PER_MILLION[key] ?? DEFAULT_MODEL_PRICING;
 }

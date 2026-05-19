@@ -157,18 +157,22 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("conversation:create", workspaceId, title, model),
     updateTitle: (id: string, title: string) =>
       ipcRenderer.invoke("conversation:updateTitle", id, title),
+    updateModel: (id: string, model: string) =>
+      ipcRenderer.invoke("conversation:updateModel", id, model),
     delete: (id: string) =>
       ipcRenderer.invoke("conversation:delete", id),
     listMessages: (conversationId: string) =>
       ipcRenderer.invoke("conversation:listMessages", conversationId),
-    addMessage: (conversationId: string, role: "user" | "assistant" | "system", content: string) =>
-      ipcRenderer.invoke("conversation:addMessage", conversationId, role, content),
+    addMessage: (conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }) =>
+      ipcRenderer.invoke("conversation:addMessage", conversationId, role, content, usage),
     deleteMessages: (conversationId: string) =>
       ipcRenderer.invoke("conversation:deleteMessages", conversationId),
     getLastActive: (workspaceId: number | null) =>
       ipcRenderer.invoke("conversation:getLastActive", workspaceId),
     touch: (id: string) =>
       ipcRenderer.invoke("conversation:touch", id),
+    getUsageSummary: (conversationId: string) =>
+      ipcRenderer.invoke("conversation:getUsageSummary", conversationId),
   },
 };
 

@@ -7,7 +7,7 @@
 
 import { app, ipcMain } from "electron";
 import type { AIMessage } from "../../shared/ai/types";
-import type { FileReadResult } from "../../shared/types";
+import type { FileReadResult, AIConversationMessage } from "../../shared/types";
 import { getAiSettings } from "../aiSettings";
 import { getAIClient } from "../services/ai/aiClient";
 import { parseFile } from "../services/fileParser";
@@ -15,7 +15,6 @@ import {
   openAiWorkspaceWindow,
   closeAiWorkspaceWindow,
   isAiWorkspaceWindowOpen,
-  sendToAiWorkspaceWindow,
 } from "../windows/aiWorkspaceWindow";
 
 // ── Abort controller registry ─────────────────────────────────────────────────
@@ -96,6 +95,7 @@ export function registerAiWorkspaceHandlers(): void {
         try {
           const client = getAIClient();
           let fullContent = "";
+          let finalUsage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined;
 
           for await (const chunk of client.stream(fullMessages, {
             apiKey: settings.apiKey,
@@ -105,12 +105,13 @@ export function registerAiWorkspaceHandlers(): void {
             if (controller.signal.aborted) break;
 
             if (chunk.done) {
-              // Send completed event via window channel
+              // Send completed event via window channel with usage if available
               if (_event.sender && !_event.sender.isDestroyed()) {
                 _event.sender.send("ai-workspace:stream-chunk", {
                   streamId,
                   done: true,
                   fullContent,
+                  usage: finalUsage,
                 });
               }
             } else {

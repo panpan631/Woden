@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
+import { calculateCost, formatTokenCount, formatCost } from "../shared/ai/costCalculator";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -101,6 +102,25 @@ describe("AI Workspace Window — Stream Chunk Types", () => {
 
     expect(chunk.done).toBe(true);
     expect(chunk.error).toBe("Something went wrong");
+  });
+
+  // Phase 2-D-2: Stream chunk with usage
+  it("supports usage field in stream chunks", () => {
+    const chunk: AIWorkspaceStreamChunk = {
+      streamId: "stream-1",
+      done: true,
+      fullContent: "Response with usage",
+      usage: {
+        promptTokens: 50,
+        completionTokens: 100,
+        totalTokens: 150,
+      },
+    };
+
+    expect(chunk.usage).toBeDefined();
+    expect(chunk.usage!.promptTokens).toBe(50);
+    expect(chunk.usage!.completionTokens).toBe(100);
+    expect(chunk.usage!.totalTokens).toBe(150);
   });
 });
 
@@ -259,5 +279,132 @@ describe("AI Workspace Window — Streaming via AIClient", () => {
     const controller = new AbortController();
     controller.abort();
     expect(controller.signal.aborted).toBe(true);
+  });
+});
+
+// ── Phase 2-D-2: Token and Cost Tracking Tests ─────────────────────────────
+
+describe("AI Workspace Window — Token and Cost Tracking", () => {
+  it("formats assistant message with usage footer (token count and cost)", () => {
+    const tokens = 1234;
+    const cost = 0.002145;
+    const formattedTokens = formatTokenCount(tokens);
+    const formattedCost = formatCost(cost);
+    const footer = `${formattedTokens} tokens · ${formattedCost}`;
+    expect(footer).toBe("1,234 tokens · $0.002145");
+  });
+
+  it("hides usage footer when no usage is available", () => {
+    const totalTokens = null;
+    const estimatedCostUsd = null;
+    const hasUsage = (totalTokens != null || estimatedCostUsd != null);
+    expect(hasUsage).toBe(false);
+  });
+
+  it("shows usage footer when totalTokens exists but cost is null", () => {
+    const msg = { totalTokens: 500, estimatedCostUsd: null };
+    const hasUsage = (msg.totalTokens != null || msg.estimatedCostUsd != null);
+    expect(hasUsage).toBe(true);
+  });
+
+  it("shows usage footer when cost exists but tokens are null", () => {
+    const msg = { totalTokens: null, estimatedCostUsd: 0.0015 };
+    const hasUsage = (msg.totalTokens != null || msg.estimatedCostUsd != null);
+    expect(hasUsage).toBe(true);
+  });
+
+  it("formats conversation summary in Chinese", () => {
+    const totalTokens = 52381;
+    const totalCostUsd = 0.0874;
+    const summary = `累计 ${formatTokenCount(totalTokens)} tokens · ${formatCost(totalCostUsd)}`;
+    expect(summary).toBe("累计 52,381 tokens · $0.087400");
+  });
+
+  it("hides conversation summary when aggregate is zero", () => {
+    const aggregate = { totalTokens: 0, totalCostUsd: 0 };
+    const shouldHide = aggregate.totalTokens === 0 && aggregate.totalCostUsd === 0;
+    expect(shouldHide).toBe(true);
+  });
+
+  it("shows conversation summary when aggregate is non-zero", () => {
+    const aggregate = { totalTokens: 100, totalCostUsd: 0.0001 };
+    const shouldHide = aggregate.totalTokens === 0 && aggregate.totalCostUsd === 0;
+    expect(shouldHide).toBe(false);
+  });
+
+  it("calculates cost estimate from usage in stream chunk", () => {
+    // Simulating what the renderer does when receiving a stream chunk with usage
+    const usage = { promptTokens: 50, completionTokens: 100, totalTokens: 150 };
+    const cost = calculateCost(
+      { promptTokens: usage.promptTokens ?? 0, completionTokens: usage.completionTokens ?? 0, totalTokens: usage.totalTokens ?? 0 },
+      undefined
+    );
+
+    // (50 / 1_000_000) * 0.14 + (100 / 1_000_000) * 0.28 = 0.000007 + 0.000028 = 0.000035
+    expect(cost).toBe(0.000035);
+  });
+
+  it("handles null usage gracefully when saving assistant message", () => {
+    // Simulate stream that completes without usage
+    const noUsage = undefined;
+
+    const buildMessage = (usage: { promptTokens: number; completionTokens: number; totalTokens: number } | undefined, content: string) => {
+      if (usage) {
+        const cost = calculateCost(
+          { promptTokens: usage.promptTokens ?? 0, completionTokens: usage.completionTokens ?? 0, totalTokens: usage.totalTokens ?? 0 },
+          undefined
+        );
+        return {
+          id: "msg-1",
+          conversationId: "conv-1",
+          role: "assistant" as const,
+          content,
+          createdAt: new Date().toISOString(),
+          promptTokens: usage.promptTokens ?? null,
+          completionTokens: usage.completionTokens ?? null,
+          totalTokens: usage.totalTokens ?? null,
+          estimatedCostUsd: cost,
+        };
+      }
+      return {
+        id: "msg-1",
+        conversationId: "conv-1",
+        role: "assistant" as const,
+        content,
+        createdAt: new Date().toISOString(),
+      };
+    };
+
+    const result = buildMessage(noUsage, "Response without usage");
+    expect(result.promptTokens).toBeUndefined();
+    expect(result.completionTokens).toBeUndefined();
+    expect(result.totalTokens).toBeUndefined();
+    expect(result.estimatedCostUsd).toBeUndefined();
+    expect(result.content).toBe("Response without usage");
+  });
+
+  it("passes usage fields through addMessage when saving assistant response", () => {
+    const usage = { promptTokens: 50, completionTokens: 100, totalTokens: 150 };
+    const cost = calculateCost(
+      { promptTokens: usage.promptTokens ?? 0, completionTokens: usage.completionTokens ?? 0, totalTokens: usage.totalTokens ?? 0 },
+      undefined
+    );
+
+    const savedMessage = {
+      id: "msg-1",
+      conversationId: "conv-1",
+      role: "assistant" as const,
+      content: "Response with tracking",
+      createdAt: new Date().toISOString(),
+      promptTokens: usage.promptTokens ?? null,
+      completionTokens: usage.completionTokens ?? null,
+      totalTokens: usage.totalTokens ?? null,
+      estimatedCostUsd: cost,
+    };
+
+    expect(savedMessage.promptTokens).toBe(50);
+    expect(savedMessage.completionTokens).toBe(100);
+    expect(savedMessage.totalTokens).toBe(150);
+    expect(savedMessage.estimatedCostUsd).toBe(0.000035);
   });
 });

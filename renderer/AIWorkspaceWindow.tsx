@@ -8,6 +8,10 @@
  * - Restore last active conversation on open
  * - Auto-title from first user message (first 40 chars)
  *
+ * Phase 2-D-2: Token and Cost Tracking
+ * - Usage footer under assistant messages
+ * - Conversation aggregate usage summary in header
+ *
  * Renders a multi-turn chat interface with streaming output,
  * stop generation, drag-and-drop/file picker attachments,
  * and workspace context injection.
@@ -36,11 +40,11 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  MoreHorizontal,
 } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
-import type { AIConversation, AIConversationMessage } from "../shared/types";
+import type { AIConversation, AIConversationMessage, ConversationUsageSummary } from "../shared/types";
+import { calculateCost, formatTokenCount, formatCost } from "../shared/ai/costCalculator";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
@@ -131,6 +135,9 @@ export function AIWorkspaceWindow() {
   const [loading, setLoading] = useState(true);
   const [dragOver, setDragOver] = useState(false);
 
+  // Phase 2-D-2: Conversation usage summary
+  const [conversationUsage, setConversationUsage] = useState<ConversationUsageSummary | null>(null);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
@@ -154,6 +161,18 @@ export function AIWorkspaceWindow() {
     }
   }, [effectiveWorkspaceId]);
 
+  // ── Load conversation usage summary ─────────────────────────────────────
+
+  const loadConversationUsage = useCallback(async (convId: string) => {
+    try {
+      const usage = await window.workspace.aiConversation.getUsageSummary(convId);
+      setConversationUsage(usage);
+    } catch (err) {
+      console.warn("Failed to load conversation usage:", err);
+      setConversationUsage(null);
+    }
+  }, []);
+
   const restoreLastActive = useCallback(
     async (items: ConversationListItem[]) => {
       if (items.length === 0) return;
@@ -166,20 +185,23 @@ export function AIWorkspaceWindow() {
           if (found) {
             setActiveConversationId(found.conversation.id);
             setMessages(found.messages);
+            void loadConversationUsage(found.conversation.id);
             return;
           }
         }
         setActiveConversationId(items[0].conversation.id);
         setMessages(items[0].messages);
+        void loadConversationUsage(items[0].conversation.id);
       } catch (err) {
         console.warn("Failed to restore last active:", err);
         if (items.length > 0) {
           setActiveConversationId(items[0].conversation.id);
           setMessages(items[0].messages);
+          void loadConversationUsage(items[0].conversation.id);
         }
       }
     },
-    [effectiveWorkspaceId]
+    [effectiveWorkspaceId, loadConversationUsage]
   );
 
   // ── Initial load ──────────────────────────────────────────────────────
@@ -223,14 +245,42 @@ export function AIWorkspaceWindow() {
           const finalContent = chunk.fullContent ?? streamingContent;
           const activeId = activeConversationIdRef.current;
           if (activeId && finalContent) {
+            // Phase 2-D-2: Extract usage from chunk if available, calculate cost
+            let usage:
+              | {
+                  promptTokens: number | null;
+                  completionTokens: number | null;
+                  totalTokens: number | null;
+                  estimatedCostUsd: number | null;
+                }
+              | undefined;
+
+            if (chunk.usage) {
+              const cost = calculateCost(
+                {
+                  promptTokens: chunk.usage.promptTokens ?? 0,
+                  completionTokens: chunk.usage.completionTokens ?? 0,
+                  totalTokens: chunk.usage.totalTokens ?? 0,
+                },
+                undefined
+              );
+              usage = {
+                promptTokens: chunk.usage.promptTokens ?? null,
+                completionTokens: chunk.usage.completionTokens ?? null,
+                totalTokens: chunk.usage.totalTokens ?? null,
+                estimatedCostUsd: cost,
+              };
+            }
+
             window.workspace.aiConversation
-              .addMessage(activeId, "assistant", finalContent)
+              .addMessage(activeId, "assistant", finalContent, usage)
               .then((saved) => {
                 setMessages((prev) => [...prev, saved]);
                 void loadConversations();
+                void loadConversationUsage(activeId);
               })
               .catch((err) => console.warn("Failed to save assistant message:", err));
-          } else {
+          } else if (finalContent) {
             setMessages((prev) => [
               ...prev,
               {
@@ -294,6 +344,7 @@ export function AIWorkspaceWindow() {
         setMessages(msgs);
         await window.workspace.aiConversation.touch(convId);
         void loadConversations();
+        void loadConversationUsage(convId);
       } catch (err) {
         console.warn("Failed to load messages:", err);
         setMessages([]);
@@ -301,7 +352,7 @@ export function AIWorkspaceWindow() {
       setStreamingContent("");
       setError(null);
     },
-    [activeConversationId, loadConversations]
+    [activeConversationId, loadConversations, loadConversationUsage]
   );
 
   // ── Create new conversation ───────────────────────────────────────────
@@ -323,6 +374,7 @@ export function AIWorkspaceWindow() {
       setMessages([]);
       setStreamingContent("");
       setError(null);
+      setConversationUsage(null);
     } catch (err) {
       console.warn("Failed to create conversation:", err);
     }
@@ -387,9 +439,11 @@ export function AIWorkspaceWindow() {
           if (remaining.length > 0) {
             setActiveConversationId(remaining[0].conversation.id);
             setMessages(remaining[0].messages);
+            void loadConversationUsage(remaining[0].conversation.id);
           } else {
             setActiveConversationId(null);
             setMessages([]);
+            setConversationUsage(null);
           }
         }
       } catch (err) {
@@ -397,7 +451,7 @@ export function AIWorkspaceWindow() {
       }
       setDeleteConfirmId(null);
     },
-    [activeConversationId, conversations]
+    [activeConversationId, conversations, loadConversationUsage]
   );
 
   // ── Send message / start streaming ─────────────────────────────────────
@@ -520,6 +574,7 @@ export function AIWorkspaceWindow() {
               partialContent
             );
             setMessages((prev) => [...prev, saved]);
+            void loadConversationUsage(activeId);
           } catch (err) {
             console.warn("Failed to save partial message:", err);
             setMessages((prev) => [
@@ -551,7 +606,7 @@ export function AIWorkspaceWindow() {
       setStreamId(null);
       setStreamingContent("");
     }
-  }, [streamId, streamingContent, loadConversations]);
+  }, [streamId, streamingContent, loadConversations, loadConversationUsage]);
 
   // ── File picker ─────────────────────────────────────────────────────────
 
@@ -662,6 +717,23 @@ export function AIWorkspaceWindow() {
       hour: "2-digit",
       minute: "2-digit",
     });
+  };
+
+  // ── Phase 2-D-2: format message usage ───────────────────────────────────
+
+  const renderMessageUsage = (msg: AIConversationMessage) => {
+    if (!msg.totalTokens && !msg.estimatedCostUsd) return null;
+    const tokens = msg.totalTokens ? formatTokenCount(msg.totalTokens) : null;
+    const cost = msg.estimatedCostUsd != null ? formatCost(msg.estimatedCostUsd) : null;
+    if (!tokens && !cost) return null;
+    const parts: string[] = [];
+    if (tokens) parts.push(`${tokens} tokens`);
+    if (cost) parts.push(cost);
+    return (
+      <p className="text-[10px] text-zinc-400 mt-1">
+        {parts.join(" · ")}
+      </p>
+    );
   };
 
   // ── Loading state ───────────────────────────────────────────────────────
@@ -894,6 +966,12 @@ export function AIWorkspaceWindow() {
                   ? `当前工作空间：${label}`
                   : "当前工作空间：无（全局对话）"}
               </p>
+              {/* ── Phase 2-D-2: Conversation usage summary ── */}
+              {conversationUsage && conversationUsage.totalTokens > 0 && (
+                <p className="text-[10px] text-zinc-400 mt-0.5">
+                  累计 {formatTokenCount(conversationUsage.totalTokens)} tokens · {formatCost(conversationUsage.totalCostUsd)}
+                </p>
+              )}
             </div>
           </div>
           <Button
@@ -956,29 +1034,29 @@ export function AIWorkspaceWindow() {
                 className={cn(
                   "max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words",
                   msg.role === "user"
-                    ? "bg-blue-600 text-white"
+                    ? "bg-blue-500 text-white"
                     : "bg-white border border-zinc-200 text-zinc-800"
                 )}
               >
-                {msg.content}
-                <div
-                  className={cn(
-                    "text-[10px] mt-1 opacity-50",
-                    msg.role === "user" ? "text-right text-blue-200" : "text-left text-zinc-400"
-                  )}
-                >
-                  {formatTime(msg.createdAt)}
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-medium opacity-60">
+                    {msg.role === "user" ? "你" : "AI"}
+                  </span>
+                  <span className="text-[9px] opacity-40">{formatTime(msg.createdAt)}</span>
                 </div>
+                {msg.content}
+                {/* ── Phase 2-D-2: Message usage footer ── */}
+                {msg.role === "assistant" && renderMessageUsage(msg)}
               </div>
               {msg.role === "user" && (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-600">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
                   <User size={14} />
                 </div>
               )}
             </motion.div>
           ))}
 
-          {/* ── Streaming indicator ── */}
+          {/* ── Streaming content ── */}
           {streamingContent && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
@@ -989,99 +1067,104 @@ export function AIWorkspaceWindow() {
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
                 <Bot size={14} />
               </div>
-              <div className="max-w-[75%] rounded-2xl bg-white border border-zinc-200 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words text-zinc-800">
+              <div className="max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white border border-zinc-200 text-zinc-800">
                 {streamingContent}
-                <span className="inline-block w-1.5 h-4 bg-blue-500 ml-0.5 animate-pulse" />
+                <span className="inline-block w-1.5 h-4 ml-0.5 bg-blue-500 animate-pulse rounded-sm" />
               </div>
             </motion.div>
           )}
 
-          {/* ── Error ── */}
+          {/* ── Error display ── */}
           {error && (
-            <div className="flex justify-center">
-              <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-xs text-red-600">
-                {error}
-              </div>
+            <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+              {error}
             </div>
           )}
 
           <div ref={chatEndRef} />
         </div>
 
-        {/* ── Input area ── */}
-        <div className="border-t border-zinc-200 bg-white px-4 py-3">
-          {/* Attachments preview */}
-          {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-2">
-              {attachments.map((att, idx) => (
+        {/* ── Attachments bar ── */}
+        {attachments.length > 0 && (
+          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-2">
+            <div className="flex flex-wrap gap-2">
+              {attachments.map((att, i) => (
                 <div
-                  key={idx}
-                  className="flex items-center gap-1.5 bg-zinc-100 rounded-lg px-2.5 py-1.5 text-xs text-zinc-700"
+                  key={i}
+                  className="flex items-center gap-1.5 rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-600"
                 >
                   <FileIcon size={12} />
                   <span className="max-w-[120px] truncate">{att.name}</span>
                   <button
                     type="button"
-                    onClick={() => removeAttachment(idx)}
-                    className="text-zinc-400 hover:text-red-500"
+                    onClick={() => removeAttachment(i)}
+                    className="ml-0.5 text-zinc-400 hover:text-red-500"
                   >
                     <X size={11} />
                   </button>
                 </div>
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Input row */}
+        {/* ── Input area ── */}
+        <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3">
           <div className="flex items-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handlePickFiles}
-              className="h-9 w-9 p-0 text-zinc-400 hover:text-zinc-600 shrink-0"
-              title="添加文件"
-            >
-              <Paperclip size={16} />
-            </Button>
-
             <div className="flex-1 relative">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={streaming ? "AI 正在回复…" : "输入消息…"}
+                placeholder="输入消息…"
                 disabled={streaming}
                 rows={2}
                 className={cn(
-                  "w-full resize-none rounded-xl border bg-zinc-50 px-3 py-2 text-sm",
-                  "focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400",
-                  "placeholder:text-zinc-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                  "w-full resize-none rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm",
+                  "focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent",
+                  "placeholder:text-zinc-400",
+                  streaming && "opacity-50 cursor-not-allowed"
                 )}
               />
             </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePickFiles}
+                disabled={streaming}
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors",
+                  streaming && "opacity-50 cursor-not-allowed"
+                )}
+                title="附加文件"
+              >
+                <Paperclip size={16} />
+              </button>
 
-            {streaming ? (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleStop}
-                className="h-9 w-9 p-0 shrink-0"
-                title="停止生成"
-              >
-                <Square size={14} />
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleSend}
-                disabled={!input.trim() && attachments.length === 0}
-                className="h-9 w-9 p-0 shrink-0"
-                title="发送"
-              >
-                <Send size={14} />
-              </Button>
-            )}
+              {streaming ? (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors"
+                  title="停止生成"
+                >
+                  <Square size={14} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={!input.trim() && attachments.length === 0}
+                  className={cn(
+                    "flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-colors",
+                    (!input.trim() && attachments.length === 0) && "opacity-50 cursor-not-allowed"
+                  )}
+                  title="发送"
+                >
+                  <Send size={14} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

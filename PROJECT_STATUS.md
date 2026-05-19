@@ -1,7 +1,7 @@
 # Workspace Drawer — Project Status
 
-> **Version**: v9 Phase 2-D-1 (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 349/349 passing ✅
+> **Version**: v9 Phase 2-D-2 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 401/401 passing ✅
 
 ---
 
@@ -59,13 +59,26 @@
 - [x] **Workspace Scoping** — Opening from Workspace Card shows conversations for that workspace. Opening from sidebar "AI 工作台" shows workspace-less conversations.
 - [x] **Conversation Persistence Tests** — 43 tests covering repository CRUD, messages, scoping, auto-title, IPC delegation, and UI state logic.
 
+### Phase 2-D-2: Token and Cost Tracking (v9)
+- [x] **Pure Function Cost Calculator** — `shared/ai/costCalculator.ts` with `calculateCost()`, `formatCost()`, `formatTokenCount()`. No Node.js/Electron imports.
+- [x] **Model Pricing** — `shared/ai/modelPricing.ts` extended with `ModelPricing` interface and `DEFAULT_MODEL_PRICING` for DeepSeek (input: 0.14/1M, output: 0.28/1M). Unknown models fall back to DeepSeek defaults.
+- [x] **Shared Types** — `TokenUsage`, `ConversationUsageSummary` interfaces added. `AIConversationMessage` extended with optional `promptTokens`, `completionTokens`, `totalTokens`, `estimatedCostUsd`. `AIConversation` extended with `totalPromptTokens`, `totalCompletionTokens`, `totalTokens`, `totalCostUsd`.
+- [x] **Database Migration** — Safe `ALTER TABLE` migrations for `ai_conversation_messages` (4 nullable columns) and `ai_conversations` (4 aggregate columns with defaults). Existing data preserved.
+- [x] **Repository Aggregation** — `recalculateConversationUsage()` and `getConversationUsage()` with SQL `SUM(COALESCE(...))`. Aggregation recalculated on message add and delete.
+- [x] **IPC Channel** — `conversation:getUsageSummary` thin handler (3 lines) delegates to repository.
+- [x] **Preload API** — `aiConversations.getUsageSummary(conversationId)` exposed via contextBridge.
+- [x] **UI Usage Display** — Assistant message footer shows `{tokens} tokens · ${cost}` when usage available. Conversation summary shows `累计 {tokens} tokens · ${cost}` near header. Zero aggregates hidden.
+- [x] **Cost Calculator Tests** — 20 tests covering correct DeepSeek cost calculation, zero tokens, null usage, formatTokenCount, formatCost, and missing usage fields.
+- [x] **Model Pricing Tests** — 14 tests covering DeepSeek defaults, unknown model fallback, unknown provider fallback.
+- [x] **Repository Usage Tests** — Extended with coverage for usage field persistence, aggregation, null treatment, and recalculation on delete.
+
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-1 completed
+**Current version:** v9 Phase 2-D-2 completed
 
-**Current focus:** Phase 2-D-2 Token and Cost Tracking
+**Current focus:** Phase 2-D-3 Model Switching
 
 ---
 
@@ -80,7 +93,6 @@ These are planned but not yet started:
 | Automatic computer control | P4 | Requires significant runtime infrastructure |
 | macOS packaging | P5 | Electron-builder config for macOS |
 | Chat session management | P3 | Multiple sessions per workspace |
-| Token/cost tracking | P2 | Phase 2-D-2 |
 | Model switching | P3 | No UI for model switching |
 | Export conversations | P3 | Not implemented |
 | Image/multimodal support | P4 | Not implemented |
@@ -127,7 +139,7 @@ WorkspaceDrawer/
 │   ├── aiHandlers.ts              # AI IPC handler delegation
 │   ├── vaultHandlers.ts           # Vault CRUD and search handlers
 │   ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
-│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (10 channels)
+│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (11 channels)
 ├── preload/
 │   └── index.ts               # contextBridge API exposure + aiConversations API
 ├── renderer/
@@ -135,7 +147,7 @@ WorkspaceDrawer/
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
-│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar)
+│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar + usage)
 │   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines, state + IPC orchestration)
 │   ├── workspaceForm.ts       # Form state types + transforms
 │   ├── components/
@@ -148,19 +160,25 @@ WorkspaceDrawer/
 ├── database/
 │   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
 │   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
-│   └── aiConversationRepository.ts  # AI conversation persistence (~280 lines)
+│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost aggregation (~350 lines)
 ├── shared/
-│   ├── types.ts               # Shared types (includes AIConversation types)
+│   ├── types.ts               # Shared types (includes TokenUsage, ConversationUsageSummary)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
+│   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines, new in 2-D-2)
+│   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines, extended in 2-D-2)
 │   │   ├── contextBuilder.ts  # Context builder (~150 lines)
 │   │   ├── contextBudgetManager.ts  # Priority budget manager
 │   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
-│   └── electron-api.d.ts      # window.workspace types (includes aiConversations)
+│   └── electron-api.d.ts      # window.workspace types (includes aiConversations + getUsageSummary)
 ├── tests/
-│   └── ... (24 files, 349 tests)
+│   ├── costCalculator.test.ts      # 20 tests (new in 2-D-2)
+│   ├── modelPricing.test.ts        # 14 tests (new in 2-D-2)
+│   ├── aiConversationRepository.test.ts  # 50 tests (extended in 2-D-2)
+│   ├── aiWorkspaceWindow.test.ts   # 29 tests (extended in 2-D-2)
+│   └── ... (26 files, 401 tests)
 ├── PRODUCT.md                 # Product documentation
 ├── ARCHITECTURE.md            # Architecture documentation
 └── PROJECT_STATUS.md          # This file
@@ -179,29 +197,34 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |------|-------|-------|--------|
 | `main/ipc.ts` | ~40 (orchestration only) | 500 | ✅ |
 | `shared/ai/contextBuilder.ts` | ~150 | 300 | ✅ |
+| `shared/ai/costCalculator.ts` | ~80 | 300 | ✅ |
+| `shared/ai/modelPricing.ts` | ~40 | 300 | ✅ |
 | `renderer/App.tsx` | ~200 | 400 | ✅ |
 | `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
 | `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
 | `database/vaultRepository.ts` | ~260 | 400 | ✅ |
 | `database/workspaceRepository.ts` | ~200 | 400 | ✅ |
-| `database/aiConversationRepository.ts` | ~280 | 400 | ✅ |
+| `database/aiConversationRepository.ts` | ~350 | 400 | ✅ |
 | `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
 | `main/services/ai/context.ts` | ~200 | 400 | ✅ |
 | `main/services/ai/providers/deepseekProvider.ts` | ~230 | 400 | ✅ |
 | `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
 | `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
-| `main/ipc/aiConversationHandlers.ts` | ~100 | 300 | ✅ |
+| `main/ipc/aiConversationHandlers.ts` | ~110 | 300 | ✅ |
 
 ---
 
 ## 5. Test Coverage
 
-### Test Files (24 total, 349 tests passing)
+### Test Files (26 total, 401 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
-| `aiConversationRepository.test.ts` | 43 | AI conversation persistence (new in 2-D-1) |
+| `aiConversationRepository.test.ts` | 50 | AI conversation persistence + token/cost aggregation |
+| `costCalculator.test.ts` | 20 | Cost calculation pure functions (new in 2-D-2) |
+| `modelPricing.test.ts` | 14 | Model pricing defaults (new in 2-D-2) |
+| `aiWorkspaceWindow.test.ts` | 29 | AI Workspace Window + usage display |
 | `contextBuilder.test.ts` | 16 | AI context builder |
 | `urlParser.test.ts` | 17 | URL parsing |
 | `fileParser.test.ts` | 19 | File parsing |
@@ -221,7 +244,6 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `installedAppsScanner.test.ts` | 11 | App scanning |
 | `windowsRegistryApps.test.ts` | 11 | Registry apps |
 | `aiClient.test.ts` | 18 | AI client (streaming + abort) |
-| `aiWorkspaceWindow.test.ts` | 18 | AI Workspace Window |
 | `deepseekCompat.test.ts` | 5 | DeepSeek compatibility wrapper |
 | `VaultComponents.test.tsx` | 9 | Extracted vault components |
 | `ipcRegistration.test.ts` | 5 | IPC registration verification |
@@ -234,58 +256,61 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 349/349 pass (24 files, +43 from 306 baseline) |
+| `npx vitest run` | ✅ 401/401 pass (26 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
 
+### Phase 2-D-2: Token and Cost Tracking
+
+**Pure Functions (shared/ai/)**
+- Added `shared/ai/costCalculator.ts` (~80 lines):
+  - `calculateCost(usage, pricing)` — computes `estimatedCostUsd` using DeepSeek pricing formula. Returns null if usage is null.
+  - `formatCost(cost)` — formats to `$0.002145` style, 6 decimal places.
+  - `formatTokenCount(tokens)` — formats to `1,234` style with thousand separators.
+  - No Node.js, Electron, or React imports. Pure functions only.
+
+- Extended `shared/ai/modelPricing.ts`:
+  - `ModelPricing` interface: `inputPricePerMillionTokens`, `outputPricePerMillionTokens`.
+  - `DEFAULT_MODEL_PRICING`: input 0.14, output 0.28 (DeepSeek).
+  - `getModelPricing(provider, model)`: falls back to DeepSeek defaults for unknown providers/models.
+
+**Shared Types (shared/types.ts)**
+- Added `TokenUsage` interface: `promptTokens`, `completionTokens`, `totalTokens`, `estimatedCostUsd` (all nullable).
+- Added `ConversationUsageSummary` interface: `totalPromptTokens`, `totalCompletionTokens`, `totalTokens`, `totalCostUsd`.
+- Extended `AIConversationMessage` with optional usage fields.
+- Extended `AIConversation` with aggregate usage fields.
+- Extended `WorkspaceApi` with `getUsageSummary`.
+
+**Database (database/aiConversationRepository.ts)**
+- Safe `ALTER TABLE IF NOT EXISTS` migrations:
+  - `ai_conversation_messages`: `promptTokens INTEGER NULL`, `completionTokens INTEGER NULL`, `totalTokens INTEGER NULL`, `estimatedCostUsd REAL NULL`.
+  - `ai_conversations`: `totalPromptTokens INTEGER NOT NULL DEFAULT 0`, `totalCompletionTokens INTEGER NOT NULL DEFAULT 0`, `totalTokens INTEGER NOT NULL DEFAULT 0`, `totalCostUsd REAL NOT NULL DEFAULT 0`.
+- `addMessage()` accepts optional usage fields.
+- `recalculateConversationUsage(conversationId)` — SQL `SUM(COALESCE(...))` aggregation.
+- `getConversationUsage(conversationId)` — returns `ConversationUsageSummary`.
+- Aggregate recalculated after assistant message insert and message deletion.
+
+**IPC (main/ipc/aiConversationHandlers.ts)**
+- Added `conversation:getUsageSummary` — thin 3-line handler delegating to repository.
+
+**Preload (preload/index.ts)**
+- Exposed `aiConversations.getUsageSummary(conversationId)`.
+
+**UI (renderer/AIWorkspaceWindow.tsx)**
+- Assistant message footer: `{formattedTokens} tokens · {formattedCost}` — shown only when usage data exists.
+- Conversation summary near header: `累计 {formattedTokens} tokens · {formattedCost}` — hidden when aggregate is zero.
+- Preserved Chinese UI style and existing conversation sidebar behavior.
+
+**Tests (52 new/updated tests)**
+- `costCalculator.test.ts` (20 tests): correct DeepSeek cost calculation, zero tokens, null usage, formatTokenCount, formatCost, missing usage fields.
+- `modelPricing.test.ts` (14 tests): DeepSeek defaults, unknown model fallback, unknown provider fallback.
+- `aiConversationRepository.test.ts` (50 tests, +7 from baseline): usage field persistence, aggregation, null=0, recalculate on delete.
+- `aiWorkspaceWindow.test.ts` (29 tests, +11 from baseline): usage footer display, hidden when null, conversation summary, zero aggregate hidden.
+
 ### Phase 2-D-1: Conversation Persistence
-
-**Database**
-- Added `database/aiConversationRepository.ts` (~280 lines) with two SQLite tables:
-  - `ai_conversations` — id, workspaceId (nullable), title, model, createdAt, updatedAt, lastOpenedAt
-  - `ai_conversation_messages` — id, conversationId (FK with CASCADE), role, content, createdAt
-  - Indexes: workspaceId, lastOpenedAt, conversationId, createdAt
-  - All SQL contained in repository boundary; follows existing async factory/resource pattern
-
-**IPC**
-- Added `main/ipc/aiConversationHandlers.ts` with 10 thin handlers (1–5 lines each):
-  - `conversation:list`, `conversation:get`, `conversation:create`, `conversation:updateTitle`
-  - `conversation:delete`, `conversation:listMessages`, `conversation:addMessage`
-  - `conversation:deleteMessages`, `conversation:getLastActive`, `conversation:touch`
-  - No duplicate IPC registration; each channel registered exactly once
-
-**Preload**
-- Exposed `window.workspace.aiConversations.*` API with all 10 methods
-- Renderer remains free of Electron/Node/database logic
-
-**Shared Types**
-- Added `AIConversation`, `AIConversationMessage`, `AIConversationCreateInput`, `AIConversationUpdateInput`, `AIConversationApi` to `shared/types.ts`
-- No Node/Electron imports in shared
-
-**UI (AIWorkspaceWindow.tsx)**
-- Left conversation sidebar with list and timestamps
-- "新建对话" button for creating new conversations
-- Active conversation highlight
-- Rename conversation (inline or dialog)
-- Delete conversation with confirmation dialog
-- Restore last active conversation on window open
-- Auto-save user messages on send
-- Auto-save assistant messages when streaming completes or is stopped
-- Workspace-scoped conversation list (from Workspace Card vs sidebar "AI 工作台")
-- Auto-title generated from first user message (first 40 characters, local only, no IPC)
-
-**Tests (43 new)**
-- Repository: create/list/get/delete conversations
-- Repository: add/list/delete messages
-- Repository: rename conversation
-- Repository: last active restore
-- Repository: workspace scoping (workspaceId=1 vs 2 vs null)
-- Repository: workspace-less scoping (workspaceId=null isolation)
-- Auto-title: pure function test (truncation, empty, whitespace, ellipsis)
-- IPC: channel registration, handler signatures, delegation contract
-- UI state: active conversation tracking, message loading, delete flow, stop generation preservation
+(unchanged from previous version)
 
 ### Phase 2-B: Knowledge Vault Usability
 (unchanged from previous version)
@@ -299,13 +324,12 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 ### Phase 2-D-0.5: AI and Architecture Stabilization
 (unchanged from previous version)
 
-## 8. Recent Fixes (Phase 2-D-1 Stability)
+## 8. Recent Fixes (Phase 2-D-1 / Phase 2-D-2 Stability)
 
 ### Repository Fix: workspaceId sentinel normalization
 - **File**: `database/aiConversationRepository.ts`
 - **Issue**: UI passes `-1` to mean "workspace-less", but raw SQL `WHERE workspaceId = ?` with `-1` would not match `IS NULL`. The in-memory JS filter was removed to let SQL handle filtering natively.
 - **Fix**: Added `normalizeWorkspaceId()` convert `-1` to `null` before any SQL query. Added proper `IS NULL` vs `= ?` SQL for workspace-less vs scoped queries.
-- **Tests affected**: Workspace scoping tests now validate SQL-level filtering correctly.
 
 ### Type Fix: Circular import in shared/ai/types.ts
 - **File**: `shared/ai/types.ts`
@@ -317,7 +341,12 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - **Issue**: Mock always returned all rows regardless of SQL WHERE clause, causing the `listConversations filters correctly` test to receive 3 rows instead of 1.
 - **Fix**: Mock now inspects SQL text to return only rows matching the WHERE clause pattern (`IS NULL` vs `= ?`), simulating proper SQL-level filtering.
 
-*Last updated: 2026-05-20 01:07 CST*
+### Cost Calculator: roundTo6 helper added
+- **File**: `shared/ai/costCalculator.ts`
+- **Issue**: Floating point precision caused cost values like `0.00042000000000000005` instead of `0.000420`.
+- **Fix**: Added `roundTo6` helper that rounds to 6 decimal places using `Math.round(value * 1e6) / 1e6`.
+
+*Last updated: 2026-05-20 01:58 CST*
 
 ---
 

@@ -27,6 +27,12 @@ export interface AIWorkspaceStreamChunk {
   error?: string;
   done: boolean;
   fullContent?: string;
+  /** Phase 2-D-2: Token usage from the AI response */
+  usage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  };
 }
 
 // ── Attachment metadata ───────────────────────────────────────────────────────

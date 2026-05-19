@@ -74,6 +74,18 @@ export function registerAiConversationHandlers(): void {
   );
 
   ipcMain.handle(
+    "conversation:updateModel",
+    async (
+      _event,
+      id: string,
+      model: string
+    ): Promise<ReturnType<AIConversationRepository["updateConversationModel"]>> => {
+      const repo = await getRepository();
+      return repo.updateConversationModel(id, model);
+    }
+  );
+
+  ipcMain.handle(
     "conversation:delete",
     async (_event, id: string): Promise<void> => {
       const repo = await getRepository();
@@ -100,10 +112,16 @@ export function registerAiConversationHandlers(): void {
       _event,
       conversationId: string,
       role: "user" | "assistant" | "system",
-      content: string
+      content: string,
+      usage?: {
+        promptTokens?: number | null;
+        completionTokens?: number | null;
+        totalTokens?: number | null;
+        estimatedCostUsd?: number | null;
+      }
     ): Promise<ReturnType<AIConversationRepository["addMessage"]>> => {
       const repo = await getRepository();
-      return repo.addMessage(conversationId, role, content);
+      return repo.addMessage(conversationId, role, content, usage);
     }
   );
 
@@ -133,6 +151,19 @@ export function registerAiConversationHandlers(): void {
     async (_event, id: string): Promise<void> => {
       const repo = await getRepository();
       return repo.touchConversation(id);
+    }
+  );
+
+  // ── Usage (Phase 2-D-2) ────────────────────────────────────────────────────
+
+  ipcMain.handle(
+    "conversation:getUsageSummary",
+    async (
+      _event,
+      conversationId: string
+    ): Promise<ReturnType<AIConversationRepository["getConversationUsage"]>> => {
+      const repo = await getRepository();
+      return repo.getConversationUsage(conversationId);
     }
   );
 }

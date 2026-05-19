@@ -3,9 +3,7 @@
  * using SQLite. Each conversation belongs to a workspace (or global if workspaceId is null).
  *
  * Phase 2-D-1: Conversation Persistence
- * - Conversations table (AI conversations per workspace)
- * - Messages table (individual messages within conversations)
- * - CRUD operations + last-active tracking
+ * Phase 2-D-2: Token and Cost Tracking (usage columns, aggregate queries)
  */
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -19,6 +17,7 @@ import initSqlJs, {
 import type {
   AIConversation,
   AIConversationMessage,
+  ConversationUsageSummary,
 } from "../shared/types";
 
 // ── Row types ─────────────────────────────────────────────────────────────────
@@ -31,6 +30,10 @@ interface ConversationRow {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
 }
 
 interface MessageRow {
@@ -39,6 +42,10 @@ interface MessageRow {
   role: string;
   content: string;
   createdAt: string;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  estimatedCostUsd: number | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -67,6 +74,10 @@ function rowToConversation(row: ConversationRow): AIConversation {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastOpenedAt: row.lastOpenedAt,
+    totalPromptTokens: row.totalPromptTokens,
+    totalCompletionTokens: row.totalCompletionTokens,
+    totalTokens: row.totalTokens,
+    totalCostUsd: row.totalCostUsd,
   };
 }
 
@@ -77,6 +88,10 @@ function rowToMessage(row: MessageRow): AIConversationMessage {
     role: row.role as "user" | "assistant" | "system",
     content: row.content,
     createdAt: row.createdAt,
+    promptTokens: row.promptTokens ?? undefined,
+    completionTokens: row.completionTokens ?? undefined,
+    totalTokens: row.totalTokens ?? undefined,
+    estimatedCostUsd: row.estimatedCostUsd ?? undefined,
   };
 }
 
@@ -121,6 +136,7 @@ export class AIConversationRepository {
     repo.db = db;
     repo.dbPath = dbPath;
     repo.initialize();
+    repo.runSafeMigrations();
     await repo.persist();
     repo.initialized = true;
     return repo;
@@ -171,6 +187,76 @@ export class AIConversationRepository {
       CREATE INDEX IF NOT EXISTS idx_msg_createdAt
         ON ai_conversation_messages(createdAt)
     `);
+  }
+
+  /**
+   * Run safe ALTER TABLE migrations for Phase 2-D-2 columns.
+   * Uses IF NOT EXISTS pattern via PRAGMA table_info, so existing databases
+   * continue to work and no data is lost.
+   */
+  private runSafeMigrations(): void {
+    // ── ai_conversation_messages ──
+    this.addColumnIfNotExists(
+      "ai_conversation_messages",
+      "promptTokens",
+      "INTEGER NULL"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversation_messages",
+      "completionTokens",
+      "INTEGER NULL"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversation_messages",
+      "totalTokens",
+      "INTEGER NULL"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversation_messages",
+      "estimatedCostUsd",
+      "REAL NULL"
+    );
+
+    // ── ai_conversations ──
+    this.addColumnIfNotExists(
+      "ai_conversations",
+      "totalPromptTokens",
+      "INTEGER NOT NULL DEFAULT 0"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversations",
+      "totalCompletionTokens",
+      "INTEGER NOT NULL DEFAULT 0"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversations",
+      "totalTokens",
+      "INTEGER NOT NULL DEFAULT 0"
+    );
+    this.addColumnIfNotExists(
+      "ai_conversations",
+      "totalCostUsd",
+      "REAL NOT NULL DEFAULT 0"
+    );
+  }
+
+  /**
+   * Add a column only if it does not already exist.
+   * Uses PRAGMA table_info to check.
+   */
+  private addColumnIfNotExists(
+    table: string,
+    column: string,
+    definition: string
+  ): void {
+    const columns = this.query<{ name: string }>(
+      `PRAGMA table_info(${table})`,
+      []
+    );
+    const exists = columns.some((c) => c.name === column);
+    if (!exists) {
+      this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   // ── Conversation CRUD ───────────────────────────────────────────────────────
@@ -233,8 +319,9 @@ export class AIConversationRepository {
 
     this.db.run(
       `INSERT INTO ai_conversations
-        (id, workspaceId, title, model, createdAt, updatedAt, lastOpenedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        (id, workspaceId, title, model, createdAt, updatedAt, lastOpenedAt,
+         totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0)`,
       [
         id,
         normalizedWsId,
@@ -275,6 +362,29 @@ export class AIConversationRepository {
   }
 
   /**
+   * Update a conversation's model.
+   * Phase 2-D-3: Model Switching
+   */
+  async updateConversationModel(
+    id: string,
+    model: string
+  ): Promise<AIConversation> {
+    const existing = await this.getConversation(id);
+    if (!existing) throw new Error(`Conversation ${id} not found`);
+
+    const now = new Date().toISOString();
+    this.db.run(
+      "UPDATE ai_conversations SET model = ?, updatedAt = ? WHERE id = ?",
+      [model, now, id]
+    );
+    await this.persist();
+
+    const updated = await this.getConversation(id);
+    if (!updated) throw new Error(`Conversation ${id} not found after update`);
+    return updated;
+  }
+
+  /**
    * Delete a conversation and all its messages.
    */
   async deleteConversation(id: string): Promise<void> {
@@ -299,11 +409,20 @@ export class AIConversationRepository {
 
   /**
    * Add a message to a conversation.
+   *
+   * For assistant messages, optional usage fields can be provided.
+   * After insert, conversation aggregate usage is recalculated.
    */
   async addMessage(
     conversationId: string,
     role: "user" | "assistant" | "system",
-    content: string
+    content: string,
+    usage?: {
+      promptTokens?: number | null;
+      completionTokens?: number | null;
+      totalTokens?: number | null;
+      estimatedCostUsd?: number | null;
+    }
   ): Promise<AIConversationMessage> {
     // Verify conversation exists
     const conv = await this.getConversation(conversationId);
@@ -314,9 +433,20 @@ export class AIConversationRepository {
 
     this.db.run(
       `INSERT INTO ai_conversation_messages
-        (id, conversationId, role, content, createdAt)
-       VALUES (?, ?, ?, ?, ?)`,
-      [id, conversationId, role, content, now]
+        (id, conversationId, role, content, createdAt,
+         promptTokens, completionTokens, totalTokens, estimatedCostUsd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        conversationId,
+        role,
+        content,
+        now,
+        usage?.promptTokens ?? null,
+        usage?.completionTokens ?? null,
+        usage?.totalTokens ?? null,
+        usage?.estimatedCostUsd ?? null,
+      ]
     );
 
     // Bump conversation timestamps
@@ -324,6 +454,9 @@ export class AIConversationRepository {
       "UPDATE ai_conversations SET updatedAt = ?, lastOpenedAt = ? WHERE id = ?",
       [now, now, conversationId]
     );
+
+    // Recalculate aggregate usage for the conversation
+    await this.recalculateConversationUsage(conversationId);
 
     await this.persist();
 
@@ -333,18 +466,98 @@ export class AIConversationRepository {
       role,
       content,
       createdAt: now,
+      promptTokens: usage?.promptTokens ?? null,
+      completionTokens: usage?.completionTokens ?? null,
+      totalTokens: usage?.totalTokens ?? null,
+      estimatedCostUsd: usage?.estimatedCostUsd ?? null,
     };
   }
 
   /**
    * Delete all messages in a conversation.
+   * After deletion, conversation aggregate usage is recalculated.
    */
   async deleteMessages(conversationId: string): Promise<void> {
     this.db.run(
       "DELETE FROM ai_conversation_messages WHERE conversationId = ?",
       [conversationId]
     );
+
+    // Reset aggregate usage to zero
+    this.db.run(
+      `UPDATE ai_conversations SET
+        totalPromptTokens = 0,
+        totalCompletionTokens = 0,
+        totalTokens = 0,
+        totalCostUsd = 0
+       WHERE id = ?`,
+      [conversationId]
+    );
+
     await this.persist();
+  }
+
+  // ── Usage aggregation (Phase 2-D-2) ─────────────────────────────────────────
+
+  /**
+   * Recalculate aggregate usage for a conversation from its messages.
+   * Updates the ai_conversations row in-place.
+   */
+  async recalculateConversationUsage(conversationId: string): Promise<void> {
+    this.db.run(
+      `UPDATE ai_conversations SET
+        totalPromptTokens = (
+          SELECT COALESCE(SUM(COALESCE(promptTokens, 0)), 0)
+          FROM ai_conversation_messages
+          WHERE conversationId = ?
+        ),
+        totalCompletionTokens = (
+          SELECT COALESCE(SUM(COALESCE(completionTokens, 0)), 0)
+          FROM ai_conversation_messages
+          WHERE conversationId = ?
+        ),
+        totalTokens = (
+          SELECT COALESCE(SUM(COALESCE(totalTokens, 0)), 0)
+          FROM ai_conversation_messages
+          WHERE conversationId = ?
+        ),
+        totalCostUsd = (
+          SELECT COALESCE(SUM(COALESCE(estimatedCostUsd, 0)), 0)
+          FROM ai_conversation_messages
+          WHERE conversationId = ?
+        )
+       WHERE id = ?`,
+      [
+        conversationId,
+        conversationId,
+        conversationId,
+        conversationId,
+        conversationId,
+      ]
+    );
+  }
+
+  /**
+   * Get aggregate usage summary for a conversation.
+   */
+  async getConversationUsage(
+    conversationId: string
+  ): Promise<ConversationUsageSummary> {
+    const conv = await this.getConversation(conversationId);
+    if (!conv) {
+      return {
+        totalPromptTokens: 0,
+        totalCompletionTokens: 0,
+        totalTokens: 0,
+        totalCostUsd: 0,
+      };
+    }
+    return {
+      totalPromptTokens: conv.totalPromptTokens,
+      totalCompletionTokens: conv.totalCompletionTokens,
+      totalTokens: conv.totalTokens,
+      totalCostUsd: conv.totalCostUsd,
+    };
   }
 
   // ── Last active ─────────────────────────────────────────────────────────────
