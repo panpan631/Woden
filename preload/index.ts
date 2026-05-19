@@ -177,6 +177,11 @@ const workspaceApi: WorkspaceApi = {
     export: (conversationId: string, format: "md" | "txt" | "json") =>
       ipcRenderer.invoke("conversation:export", conversationId, format),
   },
+  // ── Onboarding (Phase 2-D-5) ─────────────────────────────────────
+  onboarding: {
+    isFirstRun: () => ipcRenderer.invoke("onboarding:isFirstRun"),
+    complete: () => ipcRenderer.invoke("onboarding:complete"),
+  },
 };
 
 contextBridge.exposeInMainWorld("workspace", workspaceApi);

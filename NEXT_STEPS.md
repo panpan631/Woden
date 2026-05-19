@@ -1,7 +1,7 @@
 # Workspace Drawer — Feature Roadmap
 
 > Last updated: 2026-05-20
-> Current version: v9 Phase 2-D-4 completed
+> Current version: v9 Phase 2-D-5 completed
 
 ---
 
@@ -12,31 +12,22 @@
 - [x] Phase 2-D-2 — Token 与费用统计
 - [x] Phase 2-D-3 — 模型切换
 - [x] Phase 2-D-4 — 对话导出
-
-## In Progress
-
-- [ ] Phase 2-D-5 — 首次使用引导
+- [x] Phase 2-D-5 — 首次使用引导
 
 ---
 
 ## Upcoming
 
-### Phase 2-D-5 — 首次使用引导
-- 检测是否首次启动
-- API Key 设置引导（图文步骤）
-- 说明新用户有免费额度
-- 说明 Key 只存本地
+### Phase 2-D-6 — 完整备份与恢复
+- 导出全部数据（工作空间 + 知识库 + 对话记录）
+- 导入恢复全部数据
+- 换电脑 / 重装系统后完整恢复
 
 ### Phase 3-A — Windows 打包
 - electron-builder 配置
 - Windows .exe 安装包
 - 应用图标、版本号、应用名
 - 本地可直接运行，无需 dev 模式
-
-### Phase 2-D-6 — 完整备份与恢复
-- 导出全部数据（工作空间 + 知识库 + 对话记录）
-- 导入恢复全部数据
-- 换电脑 / 重装系统后完整恢复
 
 ### Phase 3-B — 自动更新
 - 软件内检测新版本
@@ -67,7 +58,7 @@
 
 ## Notes
 
-- Phase 2-D-5 is reserved but not yet defined.
+- Phase 2-D-5 已完成：检测首次启动 → 弹出 4 步引导（欢迎、API Key 设置、隐私说明、免费额度）→ 标记完成
 - Phase 6-B depends on Phase 6-A being stable first.
 - Cloud Sync and Plugin System are intentionally deferred
   until core desktop experience is complete.

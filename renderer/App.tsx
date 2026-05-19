@@ -34,6 +34,7 @@ import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
+import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -147,6 +148,34 @@ function CardBtn({
 // ── App ───────────────────────────────────────────────────────────────────────
 
 export function App() {
+  // ── First-run onboarding ────────────────────────────────────────────
+  const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    async function checkFirstRun() {
+      try {
+        if (window.workspace?.onboarding?.isFirstRun) {
+          const isFirst = await window.workspace.onboarding.isFirstRun();
+          setShowOnboarding(isFirst);
+        } else {
+          setShowOnboarding(false);
+        }
+      } catch {
+        setShowOnboarding(false);
+      }
+    }
+    void checkFirstRun();
+  }, []);
+
+  async function handleOnboardingComplete() {
+    try {
+      await window.workspace.onboarding?.complete();
+    } catch {
+      // Silently ignore – onboarding will show again only if file write fails
+    }
+    setShowOnboarding(false);
+  }
+
   // ── Route detection ──────────────────────────────────────────────────
   const hash = window.location.hash;
   if (hash.startsWith("#/ai-workspace")) {
@@ -384,8 +413,22 @@ export function App() {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
+  // Show loading state while checking first-run status
+  if (showOnboarding === null) {
+    return (
+      <main className="flex h-screen items-center justify-center bg-zinc-50">
+        <RefreshCw size={22} className="animate-spin text-zinc-400" />
+      </main>
+    );
+  }
+
   return (
     <main className="flex h-screen overflow-hidden bg-zinc-50 text-zinc-950">
+
+      {/* ── Onboarding overlay ── */}
+      {showOnboarding && (
+        <FirstRunOnboarding onComplete={handleOnboardingComplete} />
+      )}
 
       {/* ── Sidebar ── */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white">

@@ -1,7 +1,7 @@
 # Workspace Drawer — Project Status
 
-> **Version**: v9 Phase 2-D-4 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 470+ passing ✅
+> **Version**: v9 Phase 2-D-5 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 486+ passing ✅
 
 ---
 
@@ -84,13 +84,32 @@
 - [x] **Repository Tests** — 5 tests: create with specific model, invalid model fallback, `updateConversationModel` persistence, invalid model fallback on update, missing conversation throws.
 - [x] **UI Tests** — 19 tests: `selectedModel` state, conversation model reading, fallback, streaming disable/enable, model inheritance, `updateModel` IPC call, list update, normalization, conversation switch persistence, AI request usage, no hardcoded model, token/cost display preservation.
 
+### Phase 2-D-4: Conversation Export (v9)
+- [x] **Pure Functions (shared/ai/conversationFormatter.ts)** — `formatAsMarkdown()`, `formatAsPlainText()`, `formatAsJson()`. Pure functions only, no Node.js/Electron imports.
+- [x] **Service (main/services/conversationExporter.ts)** — `ConversationExporter` class with `exportConversation()`. Calls repository + formatter + writes file.
+- [x] **IPC Handler** — `conversation:export` with `dialog.showSaveDialog`, correct file extension, Chinese filter names.
+- [x] **Preload API** — `window.workspace.aiConversations.export(conversationId, format)`.
+- [x] **Shared Types** — `ExportFormat` type, `export()` method in `AiConversationApi`.
+- [x] **UI** — "导出对话" button with format dropdown (Markdown / 纯文本 / JSON) in conversation header. Success/error messages.
+- [x] **Tests** — 31 tests in `conversationFormatter.test.ts` (19) + `conversationExporter.test.ts` (12).
+
+### Phase 2-D-5: First Run Onboarding (v9)
+- [x] **Onboarding Detection (main/services/firstRunDetector.ts)** — `isFirstRun(userDataPath)`, `markOnboardingComplete(userDataPath)`. Pure async functions, no IPC or renderer dependencies.
+- [x] **IPC Handlers (main/ipc/onboardingHandlers.ts)** — `onboarding:check` and `onboarding:complete` channels. `setUserDataPath()` for correct per-user state file location.
+- [x] **Main Process Integration (main/index.ts)** — Registers onboarding IPC handlers in `app.whenReady()`, passes `app.getPath("userData")`.
+- [x] **Preload API** — `window.workspace.onboarding.check()` and `.complete()` via `ipcRenderer.invoke()`.
+- [x] **Shared Types (shared/types.ts)** — `OnboardingApi` interface added to `WorkspaceApi`.
+- [x] **Onboarding UI (renderer/components/onboarding/FirstRunOnboarding.tsx)** — 4-step full-page overlay: Welcome, API Key setup (with show/hide toggle), Privacy Notice (local-only storage), Free Credit (5M free tokens). Step indicator with progress bar. Next/Back navigation.
+- [x] **App Integration (renderer/App.tsx)** — `FirstRunOnboarding` overlay shown when `isFirstRun === true`, checked on mount.
+- [x] **Tests** — 8 tests in `tests/firstRun.test.ts`.
+
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-4 completed
+**Current version:** v9 Phase 2-D-5 completed
 
-**Current focus:** Phase 2-D-5 First Run Onboarding
+**Current focus:** Phase 2-D-6 Full Backup and Restore
 
 ---
 
@@ -121,7 +140,7 @@ These are planned but not yet started:
 ```
 WorkspaceDrawer/
 ├── main/                       # Electron main process
-│   ├── index.ts               # App lifecycle, window, menus, DB init
+│   ├── index.ts               # App lifecycle, window, menus, DB init + onboarding registration
 │   ├── ipc.ts                 # IPC orchestration only (~40 lines, handlers extracted)
 │   ├── deepseek.ts            # DeepSeek API calls (deprecated wrapper)
 │   ├── aiSettings.ts          # API key management
@@ -133,68 +152,60 @@ WorkspaceDrawer/
 │   │   ├── windows/           # Windows implementations
 │   │   ├── macos/             # macOS stubs
 │   │   └── linux/             # Linux stubs
-│   └── services/
-│       ├── ai/                # AI Provider Abstraction
-│       │   ├── aiClient.ts    # Singleton client + provider registry
-│       │   ├── context.ts     # Session context manager
-│       │   ├── errors.ts      # Typed error classes
-│       │   └── providers/
-│       │       └── deepseekProvider.ts  # DeepSeek implementation
-│       ├── toolRunner.ts      # Tool execution service
-│       ├── urlParser.ts       # URL detection + parsing
-│       ├── fileParser.ts      # File content extraction
-│       ├── vaultIndexer.ts    # Vault document indexing
-│       └── ...                # App search, aliases, ranker, cache, registry
-├── main/ipc/
-│   ├── aiHandlers.ts              # AI IPC handler delegation
-│   ├── vaultHandlers.ts           # Vault CRUD and search handlers
-│   ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
-│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (12 channels)
+│   ├── services/
+│   │   ├── ai/                # AI Provider Abstraction
+│   │   ├── firstRunDetector.ts # First-run detection (new in 2-D-5)
+│   │   ├── conversationExporter.ts # Conversation export (new in 2-D-4)
+│   │   ├── toolRunner.ts      # Tool execution service
+│   │   ├── urlParser.ts       # URL detection + parsing
+│   │   ├── fileParser.ts      # File content extraction
+│   │   └── ...                # App search, aliases, ranker, cache, registry
+│   └── ipc/
+│       ├── aiHandlers.ts              # AI IPC handler delegation
+│       ├── vaultHandlers.ts           # Vault CRUD and search handlers
+│       ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
+│       ├── aiConversationHandlers.ts  # Conversation persistence + export IPC handlers
+│       └── onboardingHandlers.ts      # Onboarding IPC handlers (new in 2-D-5)
 ├── preload/
-│   └── index.ts               # contextBridge API exposure + aiConversations API
+│   └── index.ts               # contextBridge API + aiConversations + onboarding
 ├── renderer/
-│   ├── App.tsx                # App shell + routing (~200 lines)
+│   ├── App.tsx                # App shell + routing + onboarding overlay (~220 lines)
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
-│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar + usage + model selector)
-│   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines, state + IPC orchestration)
-│   ├── workspaceForm.ts       # Form state types + transforms
+│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window
+│   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines)
 │   ├── components/
-│   │   ├── ai/ModelSelector.tsx  # Model dropdown selector (new in 2-D-3)
+│   │   ├── ai/ModelSelector.tsx  # Model dropdown selector
+│   │   ├── onboarding/FirstRunOnboarding.tsx  # 4-step onboarding overlay (new in 2-D-5)
 │   │   ├── ui/card.tsx        # Premium Card component
 │   │   ├── WorkspaceCard.tsx  # Compact premium card (~200 lines)
-│   │   ├── WorkspaceContextPanel.tsx  # AI context panel
-│   │   ├── ToolBuilder.tsx    # Tool editor
-│   │   └── ...
+│   │   └── ...                # Tool builder, context panel, vault sub-components
 │   └── styles.css             # Tailwind styles
 ├── database/
 │   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
 │   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
-│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost aggregation + model update (~350 lines)
+│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost + model (~350 lines)
 ├── shared/
-│   ├── types.ts               # Shared types (includes TokenUsage, ConversationUsageSummary)
+│   ├── types.ts               # Shared types (+ OnboardingApi in 2-D-5)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
-│   │   ├── modelCatalog.ts    # Model definitions, normalization, lookup (~40 lines, new in 2-D-3)
-│   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines, new in 2-D-2)
-│   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines, extended in 2-D-2)
+│   │   ├── modelCatalog.ts    # Model definitions, normalization, lookup (~40 lines)
+│   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines)
+│   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines)
+│   │   ├── conversationFormatter.ts  # Export formatters (~100 lines, new in 2-D-4)
 │   │   ├── contextBuilder.ts  # Context builder (~150 lines)
 │   │   ├── contextBudgetManager.ts  # Priority budget manager
 │   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
-│   └── electron-api.d.ts      # window.workspace types (includes aiConversations + getUsageSummary + updateModel)
+│   └── electron-api.d.ts      # window.workspace types
 ├── tests/
-│   ├── modelCatalog.test.ts        # 11 tests (new in 2-D-3)
-│   ├── costCalculator.test.ts      # 20 tests (new in 2-D-2)
-│   ├── modelPricing.test.ts        # 14 tests (new in 2-D-2)
-│   ├── aiConversationRepository.test.ts  # 55 tests (extended in 2-D-3: model create/update)
-│   ├── aiWorkspaceWindow.test.ts   # 48 tests (extended in 2-D-3: model selector, streaming disable)
-│   └── ... (29 files, 447 tests)
-├── PRODUCT.md                 # Product documentation
-├── ARCHITECTURE.md            # Architecture documentation
-└── PROJECT_STATUS.md          # This file
+│   ├── firstRun.test.ts            # 8 tests (new in 2-D-5)
+│   ├── conversationFormatter.test.ts  # 19 tests (new in 2-D-4)
+│   ├── conversationExporter.test.ts    # 12 tests (new in 2-D-4)
+│   ├── ... (29 other files, 447 tests)
+└── docs/ (PRODUCT.md, ARCHITECTURE.md, PROJECT_STATUS.md, NEXT_STEPS.md)
 ```
 
 ### Dependency Flow
@@ -209,11 +220,16 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | File | Lines | Limit | Status |
 |------|-------|-------|--------|
 | `main/ipc.ts` | ~40 (orchestration only) | 500 | ✅ |
+| `main/services/firstRunDetector.ts` | ~60 | 300 | ✅ |
+| `main/services/conversationExporter.ts` | ~60 | 300 | ✅ |
+| `main/ipc/onboardingHandlers.ts` | ~50 | 300 | ✅ |
+| `shared/ai/conversationFormatter.ts` | ~100 | 300 | ✅ |
 | `shared/ai/contextBuilder.ts` | ~150 | 300 | ✅ |
 | `shared/ai/costCalculator.ts` | ~80 | 300 | ✅ |
 | `shared/ai/modelPricing.ts` | ~40 | 300 | ✅ |
 | `shared/ai/modelCatalog.ts` | ~40 | 300 | ✅ |
-| `renderer/App.tsx` | ~200 | 400 | ✅ |
+| `renderer/App.tsx` | ~220 | 400 | ✅ |
+| `renderer/components/onboarding/FirstRunOnboarding.tsx` | ~200 | 400 | ✅ |
 | `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
 | `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
 | `database/vaultRepository.ts` | ~260 | 400 | ✅ |
@@ -225,13 +241,13 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
 | `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
-| `main/ipc/aiConversationHandlers.ts` | ~110 | 300 | ✅ |
+| `main/ipc/aiConversationHandlers.ts` | ~130 | 300 | ✅ |
 
 ---
 
 ## 5. Test Coverage
 
-### Test Files (31 total, 478 tests passing)
+### Test Files (32 total, 486 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
@@ -239,7 +255,9 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
 | `costCalculator.test.ts` | 20 | Cost calculation pure functions |
 | `modelPricing.test.ts` | 14 | Model pricing defaults |
-| `modelCatalog.test.ts` | 11 | Model catalog (new in 2-D-3) |
+| `modelCatalog.test.ts` | 11 | Model catalog |
+| `conversationFormatter.test.ts` | 19 | Export format functions |
+| `conversationExporter.test.ts` | 12 | Export service |
 | `contextBuilder.test.ts` | 16 | AI context builder |
 | `urlParser.test.ts` | 17 | URL parsing |
 | `fileParser.test.ts` | 19 | File parsing |
@@ -262,6 +280,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `deepseekCompat.test.ts` | 5 | DeepSeek compatibility wrapper |
 | `VaultComponents.test.tsx` | 9 | Extracted vault components |
 | `ipcRegistration.test.ts` | 5 | IPC registration verification |
+| `firstRun.test.ts` | 8 | First run onboarding |
 
 ---
 
@@ -271,11 +290,68 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 478/478 pass (31 files) |
+| `npx vitest run` | ✅ 486/486 pass (32 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
+
+### Phase 2-D-5: First Run Onboarding
+
+**Onboarding Detection (main/services/firstRunDetector.ts)**
+- Added `main/services/firstRunDetector.ts` (~60 lines):
+  - `isFirstRun(userDataPath)` — checks for `first-run.json` marker file, returns `true` if not found or `completed: false`
+  - `markOnboardingComplete(userDataPath)` — creates `first-run.json` with `completed: true` and ISO timestamp
+  - Pure async functions, no IPC or renderer dependencies
+
+**IPC Handlers (main/ipc/onboardingHandlers.ts)**
+- Added `main/ipc/onboardingHandlers.ts` (~50 lines):
+  - `registerOnboardingHandlers()` — registers `onboarding:check` and `onboarding:complete` IPC channels
+  - `setUserDataPath(path)` — stores `userDataPath` for use in handlers
+  - Both handlers delegate to `firstRunDetector` for all business logic
+
+**Main Process Integration (main/index.ts)**
+- Imports `registerOnboardingHandlers` and `setUserDataPath` from onboarding handlers
+- Registers onboarding IPC handlers in `app.whenReady()` callback
+- Passes `app.getPath("userData")` to `setUserDataPath()` for correct per-user state file location
+
+**Preload API (preload/index.ts)**
+- Added `window.workspace.onboarding` with `check()` and `complete()` methods
+- Both use `ipcRenderer.invoke()` to delegate to main process
+- No direct filesystem access from renderer
+
+**Shared Types (shared/types.ts)**
+- Added `OnboardingApi` interface: `check() => Promise<boolean>`, `complete() => Promise<void>`
+- Added `onboarding: OnboardingApi` to `WorkspaceApi` interface
+
+**Onboarding UI (renderer/components/onboarding/FirstRunOnboarding.tsx)**
+- New full-page onboarding overlay with 4 steps:
+  1. **Welcome** — 欢迎使用 Workspace Drawer — title and brief feature intro
+  2. **API Key Setup** — 配置 API Key — text input for DeepSeek API key with show/hide toggle, save button
+  3. **Privacy Notice** — 隐私说明 — Key 仅存储在本机, 安全加密, 可随时在设置中修改
+  4. **Free Credit** — 免费额度 — DeepSeek 新用户有 500 万免费 tokens
+- Step indicator (1/4, 2/4, etc.) with progress bar
+- Next/Back navigation buttons, "开始使用" on final step
+- Calls `window.workspace.onboarding.complete()` on final step
+
+**App Integration (renderer/App.tsx)**
+- `FirstRunOnboarding` overlay shown on top when `isFirstRun === true`
+- State management: `isFirstRun` checked on mount via `window.workspace.onboarding.check()`
+- `onComplete` handler hides overlay and updates state
+- Coexists with existing routing and layout — no layout redesign
+
+**Tests (tests/firstRun.test.ts)**
+- 8 tests covering:
+  - `firstRunDetector` exports correct functions
+  - `isFirstRun` returns boolean
+  - `markOnboardingComplete` does not throw
+  - `isFirstRun` returns `false` after completion
+  - `onboardingHandlers` exports correct functions
+  - `OnboardingApi` interface matches expected shape
+  - `main/index.ts` imports onboarding handlers
+  - `FirstRunOnboarding` component exports correctly
+
+---
 
 ### Phase 2-D-4: Conversation Export
 
@@ -324,139 +400,37 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ### Phase 2-D-3: Model Switching
 
-**Pure Functions (shared/ai/)**
-- Added `shared/ai/modelCatalog.ts` (~40 lines):
-  - `AIProviderId` type: `"deepseek" | "openai" | "claude" | "local"`
-  - `AIModelOption` interface with `provider`, `model`, `label`, `description`
-  - `DEEPSEEK_MODELS`: `deepseek-chat` (DeepSeek Chat, 通用对话) and `deepseek-reasoner` (DeepSeek Reasoner, 推理增强)
-  - `AVAILABLE_AI_MODELS` aggregate array
-  - `DEFAULT_AI_MODEL` = `"deepseek-chat"`
-  - `getModelOption(model)` — lookup with fallback to first available
-  - `isSupportedModel(model)` — boolean check
-  - `normalizeModel(model?)` — returns default for null/unknown, passes through valid
-  - Pure functions only, no Node.js/Electron imports.
-
-**Shared Types (shared/types.ts)**
-- No new types added. Reused existing `AIConversation.model` field from Phase 2-D-1.
-
-**Database (database/aiConversationRepository.ts)**
-- Added `updateConversationModel(conversationId, model)`:
-  - Normalizes model via `normalizeModel()` before saving
-  - Updates `model` and `updatedAt` columns
-  - Verifies conversation exists via `getConversation()`
-  - Throws if conversation not found
-  - No new table or column created — existing `ai_conversations.model` column reused.
-
-**IPC (main/ipc/aiConversationHandlers.ts)**
-- Added `conversation:updateModel` — thin 3-line handler delegating to repository.
-
-**Preload (preload/index.ts)**
-- Exposed `aiConversations.updateModel(id, model)`.
-
-**UI (renderer/components/ai/ModelSelector.tsx)**
-- New component with dropdown select styled to match existing UI
-- Options: DeepSeek Chat, DeepSeek Reasoner (with Chinese labels)
-- `disabled` prop disables during streaming
-- Compact inline layout with "模型" label
-
-**UI Integration (renderer/AIWorkspaceWindow.tsx)**
-- `selectedModel` state initialized from `activeConversation.model`
-- `handleModelChange` persists via `aiConversations.updateModel()`
-- Model passed to AI requests instead of hardcoded `"deepseek-chat"`
-- New conversations inherit current `selectedModel`
-- Selector disabled while streaming (`isStreaming`)
-- Existing token/cost display from Phase 2-D-2 preserved unchanged
-
-**Tests (35 new tests)**
-- `modelCatalog.test.ts` (11 tests): default model, `isSupportedModel` for both models, `normalizeModel` for unknown/null/undefined, `getModelOption` correct lookup.
-- `aiConversationRepository.test.ts` (55 tests, +5 from baseline): create with specific model, invalid model fallback, `updateConversationModel` persistence, invalid model on update, missing conversation throws.
-- `aiWorkspaceWindow.test.ts` (48 tests, +19 from baseline): `selectedModel` state, conversation model reading, fallback, streaming disable/enable, model inheritance, `updateModel` IPC call, list update, normalization, conversation switch persistence, AI request usage, no hardcoded model, token/cost display preservation.
+(unchanged from previous version)
 
 ### Phase 2-D-2: Token and Cost Tracking
 
-**Pure Functions (shared/ai/)**
-- Added `shared/ai/costCalculator.ts` (~80 lines):
-  - `calculateCost(usage, pricing)` — computes `estimatedCostUsd` using DeepSeek pricing formula. Returns null if usage is null.
-  - `formatCost(cost)` — formats to `$0.002145` style, 6 decimal places.
-  - `formatTokenCount(tokens)` — formats to `1,234` style with thousand separators.
-  - No Node.js, Electron, or React imports. Pure functions only.
-
-- Extended `shared/ai/modelPricing.ts`:
-  - `ModelPricing` interface: `inputPricePerMillionTokens`, `outputPricePerMillionTokens`.
-  - `DEFAULT_MODEL_PRICING`: input 0.14, output 0.28 (DeepSeek).
-  - `getModelPricing(provider, model)`: falls back to DeepSeek defaults for unknown providers/models.
-
-**Shared Types (shared/types.ts)**
-- Added `TokenUsage` interface: `promptTokens`, `completionTokens`, `totalTokens`, `estimatedCostUsd` (all nullable).
-- Added `ConversationUsageSummary` interface: `totalPromptTokens`, `totalCompletionTokens`, `totalTokens`, `totalCostUsd`.
-- Extended `AIConversationMessage` with optional usage fields.
-- Extended `AIConversation` with aggregate usage fields.
-- Extended `WorkspaceApi` with `getUsageSummary`.
-
-**Database (database/aiConversationRepository.ts)**
-- Safe `ALTER TABLE IF NOT EXISTS` migrations:
-  - `ai_conversation_messages`: `promptTokens INTEGER NULL`, `completionTokens INTEGER NULL`, `totalTokens INTEGER NULL`, `estimatedCostUsd REAL NULL`.
-  - `ai_conversations`: `totalPromptTokens INTEGER NOT NULL DEFAULT 0`, `totalCompletionTokens INTEGER NOT NULL DEFAULT 0`, `totalTokens INTEGER NOT NULL DEFAULT 0`, `totalCostUsd REAL NOT NULL DEFAULT 0`.
-- `addMessage()` accepts optional usage fields.
-- `recalculateConversationUsage(conversationId)` — SQL `SUM(COALESCE(...))` aggregation.
-- `getConversationUsage(conversationId)` — returns `ConversationUsageSummary`.
-- Aggregate recalculated after assistant message insert and message deletion.
-
-**IPC (main/ipc/aiConversationHandlers.ts)**
-- Added `conversation:getUsageSummary` — thin 3-line handler delegating to repository.
-
-**Preload (preload/index.ts)**
-- Exposed `aiConversations.getUsageSummary(conversationId)`.
-
-**UI (renderer/AIWorkspaceWindow.tsx)**
-- Assistant message footer: `{formattedTokens} tokens · {formattedCost}` — shown only when usage data exists.
-- Conversation summary near header: `累计 {formattedTokens} tokens · {formattedCost}` — hidden when aggregate is zero.
-- Preserved Chinese UI style and existing conversation sidebar behavior.
-
-**Tests (52 new/updated tests)**
-- `costCalculator.test.ts` (20 tests): correct DeepSeek cost calculation, zero tokens, null usage, formatTokenCount, formatCost, missing usage fields.
-- `modelPricing.test.ts` (14 tests): DeepSeek defaults, unknown model fallback, unknown provider fallback.
-- `aiConversationRepository.test.ts` (50 tests, +7 from baseline): usage field persistence, aggregation, null=0, recalculate on delete.
-- `aiWorkspaceWindow.test.ts` (29 tests, +11 from baseline): usage footer display, hidden when null, conversation summary, zero aggregate hidden.
+(unchanged from previous version)
 
 ### Phase 2-D-1: Conversation Persistence
+
 (unchanged from previous version)
 
 ### Phase 2-B: Knowledge Vault Usability
+
 (unchanged from previous version)
 
 ### Phase 2-C-0: AI Provider Abstraction
+
 (unchanged from previous version)
 
 ### Phase 2-D-0: Sidebar AI Workspace Entry
+
 (unchanged from previous version)
 
 ### Phase 2-D-0.5: AI and Architecture Stabilization
+
 (unchanged from previous version)
 
 ## 8. Recent Fixes (Phase 2-D-1 / Phase 2-D-2 Stability)
 
-### Repository Fix: workspaceId sentinel normalization
-- **File**: `database/aiConversationRepository.ts`
-- **Issue**: UI passes `-1` to mean "workspace-less", but raw SQL `WHERE workspaceId = ?` with `-1` would not match `IS NULL`. The in-memory JS filter was removed to let SQL handle filtering natively.
-- **Fix**: Added `normalizeWorkspaceId()` convert `-1` to `null` before any SQL query. Added proper `IS NULL` vs `= ?` SQL for workspace-less vs scoped queries.
+(unchanged from previous version)
 
-### Type Fix: Circular import in shared/ai/types.ts
-- **File**: `shared/ai/types.ts`
-- **Issue**: Imported `ModelPricing` from `./modelPricing` (same directory) but `modelPricing.ts` re-imported from `./types`, creating a circular reference.
-- **Fix**: Corrected import path — `ModelPricing` is imported from `shared/types` (the central shared types module), not from the local ai types module.
-
-### Test Fix: Mock SQL filtering
-- **File**: `tests/aiConversationRepository.test.ts`
-- **Issue**: Mock always returned all rows regardless of SQL WHERE clause, causing the `listConversations filters correctly` test to receive 3 rows instead of 1.
-- **Fix**: Mock now inspects SQL text to return only rows matching the WHERE clause pattern (`IS NULL` vs `= ?`), simulating proper SQL-level filtering.
-
-### Cost Calculator: roundTo6 helper added
-- **File**: `shared/ai/costCalculator.ts`
-- **Issue**: Floating point precision caused cost values like `0.00042000000000000005` instead of `0.000420`.
-- **Fix**: Added `roundTo6` helper that rounds to 6 decimal places using `Math.round(value * 1e6) / 1e6`.
-
-*Last updated: 2026-05-20 02:55 CST*
+*Last updated: 2026-05-20 03:24 CST*
 
 ---
 

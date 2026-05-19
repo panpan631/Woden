@@ -5,6 +5,7 @@ import { VaultRepository } from "../database/vaultRepository";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
 import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
+import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
 
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
@@ -158,6 +159,8 @@ app.whenReady().then(async () => {
   registerWorkspaceIpc(repository, vaultRepository);
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
+  setUserDataPath(app.getPath("userData"));
+  registerOnboardingHandlers();
   buildMenu();
   createWindow();
 

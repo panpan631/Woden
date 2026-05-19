@@ -68,6 +68,6 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase 2-D-4 completed — Conversation Export  
+> **Current Phase**: v9 Phase 2-D-5 completed — First Run Onboarding  
 > **Supported Models**: DeepSeek Chat, DeepSeek Reasoner  
-> **Total Tests**: 470+ passing
+> **Total Tests**: 486+ passing

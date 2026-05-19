@@ -316,10 +316,16 @@ export interface AiConversationApi {
   export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
 }
 
+export interface OnboardingApi {
+  isFirstRun(): Promise<boolean>;
+  complete(): Promise<void>;
+}
+
 export interface WorkspaceApi {
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;
+  onboarding: OnboardingApi;
   // Workspace CRUD
   list(): Promise<Workspace[]>;
   get(id: number): Promise<Workspace | null>;
