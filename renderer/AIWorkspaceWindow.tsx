@@ -45,6 +45,8 @@ import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
 import type { AIConversation, AIConversationMessage, ConversationUsageSummary } from "../shared/types";
 import { calculateCost, formatTokenCount, formatCost } from "../shared/ai/costCalculator";
+import { normalizeModel } from "../shared/ai/modelCatalog";
+import { ModelSelector } from "./components/ai/ModelSelector";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
@@ -137,6 +139,9 @@ export function AIWorkspaceWindow() {
 
   // Phase 2-D-2: Conversation usage summary
   const [conversationUsage, setConversationUsage] = useState<ConversationUsageSummary | null>(null);
+
+  // Phase 2-D-3: Model switching
+  const [selectedModel, setSelectedModel] = useState("deepseek-chat");
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -330,6 +335,44 @@ export function AIWorkspaceWindow() {
     }
   }, [renamingId]);
 
+  // ── Phase 2-D-3: Sync selectedModel from active conversation ──────────
+
+  useEffect(() => {
+    if (!activeConversationId) return;
+    const conv = conversations.find(
+      (c) => c.conversation.id === activeConversationId
+    );
+    if (conv) {
+      setSelectedModel(normalizeModel(conv.conversation.model));
+    }
+  }, [activeConversationId, conversations]);
+
+  // ── Phase 2-D-3: Model change handler ────────────────────────────────
+
+  const handleModelChange = useCallback(
+    async (model: string) => {
+      const normalized = normalizeModel(model);
+      setSelectedModel(normalized);
+      if (!activeConversationId) return;
+      try {
+        const updated = await window.workspace.aiConversation.updateModel(
+          activeConversationId,
+          normalized
+        );
+        setConversations((prev) =>
+          prev.map((item) =>
+            item.conversation.id === updated.id
+              ? { ...item, conversation: updated }
+              : item
+          )
+        );
+      } catch (err) {
+        console.warn("Failed to update model:", err);
+      }
+    },
+    [activeConversationId]
+  );
+
   // ── Switch conversation ───────────────────────────────────────────────
 
   const switchConversation = useCallback(
@@ -361,7 +404,8 @@ export function AIWorkspaceWindow() {
     try {
       const conv = await window.workspace.aiConversation.create(
         effectiveWorkspaceId,
-        "新对话"
+        "新对话",
+        selectedModel
       );
       if (activeConversationId) {
         await window.workspace.aiConversation.touch(activeConversationId).catch(() => {});
@@ -468,7 +512,8 @@ export function AIWorkspaceWindow() {
       try {
         const conv = await window.workspace.aiConversation.create(
           effectiveWorkspaceId,
-          "新对话"
+          "新对话",
+          selectedModel
         );
         convId = conv.id;
         setActiveConversationId(conv.id);
@@ -540,7 +585,8 @@ export function AIWorkspaceWindow() {
     try {
       const { streamId: sid } = await window.workspace.aiWorkspace.startStream(
         updatedMessages,
-        context
+        context,
+        selectedModel
       );
       setStreamId(sid);
     } catch (err) {
@@ -974,15 +1020,23 @@ export function AIWorkspaceWindow() {
               )}
             </div>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleClear}
-            className="text-zinc-400 hover:text-zinc-700"
-            title="清空对话（仅清空显示，不影响已保存的消息）"
-          >
-            <Trash2 size={14} />
-          </Button>
+          <div className="flex items-center gap-3">
+            {/* ── Phase 2-D-3: Model Selector ── */}
+            <ModelSelector
+              value={selectedModel}
+              disabled={streaming}
+              onChange={handleModelChange}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClear}
+              className="text-zinc-400 hover:text-zinc-700"
+              title="清空对话（仅清空显示，不影响已保存的消息）"
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
         </header>
 
         {/* ── Drag overlay hint ── */}

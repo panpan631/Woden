@@ -55,7 +55,7 @@ export interface AIWorkspaceApi {
   /** Check if a window is open */
   isOpen(workspaceId: number): Promise<boolean>;
   /** Start a streaming chat session; returns streamId */
-  startStream(messages: AIMessage[], workspaceContext?: string): Promise<{ streamId: string }>;
+  startStream(messages: AIMessage[], workspaceContext?: string, model?: string): Promise<{ streamId: string }>;
   /** Stop a running stream */
   stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
   /** Send a simple (non-streaming) message */

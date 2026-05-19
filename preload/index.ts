@@ -127,8 +127,8 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("ai-workspace:close", workspaceId),
     isOpen: (workspaceId: number) =>
       ipcRenderer.invoke("ai-workspace:isOpen", workspaceId),
-    startStream: (messages: import("../shared/ai/types").AIMessage[], workspaceContext?: string) =>
-      ipcRenderer.invoke("ai-workspace:startStream", messages, workspaceContext),
+    startStream: (messages: import("../shared/ai/types").AIMessage[], workspaceContext?: string, model?: string) =>
+      ipcRenderer.invoke("ai-workspace:startStream", messages, workspaceContext, model),
     stopStream: (streamId: string) =>
       ipcRenderer.invoke("ai-workspace:stopStream", streamId),
     pickFiles: () =>

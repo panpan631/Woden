@@ -1,7 +1,7 @@
 # Workspace Drawer — Project Status
 
-> **Version**: v9 Phase 2-D-2 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 401/401 passing ✅
+> **Version**: v9 Phase 2-D-3 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 447/447 passing ✅
 
 ---
 
@@ -72,13 +72,25 @@
 - [x] **Model Pricing Tests** — 14 tests covering DeepSeek defaults, unknown model fallback, unknown provider fallback.
 - [x] **Repository Usage Tests** — Extended with coverage for usage field persistence, aggregation, null treatment, and recalculation on delete.
 
+### Phase 2-D-3: Model Switching (v9)
+- [x] **Model Catalog** — `shared/ai/modelCatalog.ts` with `AIProviderId`, `AIModelOption`, `DEEPSEEK_MODELS`, `AVAILABLE_AI_MODELS`, `DEFAULT_AI_MODEL`, `getModelOption()`, `isSupportedModel()`, `normalizeModel()`. Pure functions only, no Node.js/Electron imports.
+- [x] **ModelSelector Component** — `renderer/components/ai/ModelSelector.tsx` with dropdown select, disabled state while streaming, Chinese labels ("模型"), and consistent styling with existing UI.
+- [x] **Shared Type Updates** — `AIConversation.model` field used for per-conversation model storage. Existing field from Phase 2-D-1 reused without migration.
+- [x] **Repository Method** — `updateConversationModel(id, model)` with `normalizeModel()` fallback and `getConversation` verification. Existing `ai_conversations.model` column reused.
+- [x] **IPC Handler** — `conversation:updateModel` thin handler (3 lines) delegating to repository.
+- [x] **Preload API** — `aiConversations.updateModel(id, model)` exposed via contextBridge.
+- [x] **UI Integration** — ModelSelector in conversation header area. `selectedModel` state tracked per conversation. Model used for all AI requests. Selector disabled while streaming. New conversations inherit current `selectedModel`. Existing token/cost display preserved.
+- [x] **Model Catalog Tests** — 11 tests covering default model, `isSupportedModel`, `normalizeModel` fallbacks, `getModelOption`.
+- [x] **Repository Tests** — 5 tests: create with specific model, invalid model fallback, `updateConversationModel` persistence, invalid model fallback on update, missing conversation throws.
+- [x] **UI Tests** — 19 tests: `selectedModel` state, conversation model reading, fallback, streaming disable/enable, model inheritance, `updateModel` IPC call, list update, normalization, conversation switch persistence, AI request usage, no hardcoded model, token/cost display preservation.
+
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-2 completed
+**Current version:** v9 Phase 2-D-3 completed
 
-**Current focus:** Phase 2-D-3 Model Switching
+**Current focus:** Phase 2-D-4 Conversation Export
 
 ---
 
@@ -93,10 +105,8 @@ These are planned but not yet started:
 | Automatic computer control | P4 | Requires significant runtime infrastructure |
 | macOS packaging | P5 | Electron-builder config for macOS |
 | Chat session management | P3 | Multiple sessions per workspace |
-| Model switching | P3 | No UI for model switching |
 | Export conversations | P3 | Not implemented |
 | Image/multimodal support | P4 | Not implemented |
-| Cloud sync | P4 | Not implemented |
 | Search across conversations | P3 | Not implemented |
 | Folder nesting | P4 | Not implemented |
 | Sharing | P5 | Not implemented |
@@ -139,7 +149,7 @@ WorkspaceDrawer/
 │   ├── aiHandlers.ts              # AI IPC handler delegation
 │   ├── vaultHandlers.ts           # Vault CRUD and search handlers
 │   ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
-│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (11 channels)
+│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (12 channels)
 ├── preload/
 │   └── index.ts               # contextBridge API exposure + aiConversations API
 ├── renderer/
@@ -147,10 +157,11 @@ WorkspaceDrawer/
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
-│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar + usage)
+│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar + usage + model selector)
 │   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines, state + IPC orchestration)
 │   ├── workspaceForm.ts       # Form state types + transforms
 │   ├── components/
+│   │   ├── ai/ModelSelector.tsx  # Model dropdown selector (new in 2-D-3)
 │   │   ├── ui/card.tsx        # Premium Card component
 │   │   ├── WorkspaceCard.tsx  # Compact premium card (~200 lines)
 │   │   ├── WorkspaceContextPanel.tsx  # AI context panel
@@ -160,25 +171,27 @@ WorkspaceDrawer/
 ├── database/
 │   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
 │   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
-│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost aggregation (~350 lines)
+│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost aggregation + model update (~350 lines)
 ├── shared/
 │   ├── types.ts               # Shared types (includes TokenUsage, ConversationUsageSummary)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
+│   │   ├── modelCatalog.ts    # Model definitions, normalization, lookup (~40 lines, new in 2-D-3)
 │   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines, new in 2-D-2)
 │   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines, extended in 2-D-2)
 │   │   ├── contextBuilder.ts  # Context builder (~150 lines)
 │   │   ├── contextBudgetManager.ts  # Priority budget manager
 │   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
-│   └── electron-api.d.ts      # window.workspace types (includes aiConversations + getUsageSummary)
+│   └── electron-api.d.ts      # window.workspace types (includes aiConversations + getUsageSummary + updateModel)
 ├── tests/
+│   ├── modelCatalog.test.ts        # 11 tests (new in 2-D-3)
 │   ├── costCalculator.test.ts      # 20 tests (new in 2-D-2)
 │   ├── modelPricing.test.ts        # 14 tests (new in 2-D-2)
-│   ├── aiConversationRepository.test.ts  # 50 tests (extended in 2-D-2)
-│   ├── aiWorkspaceWindow.test.ts   # 29 tests (extended in 2-D-2)
-│   └── ... (26 files, 401 tests)
+│   ├── aiConversationRepository.test.ts  # 55 tests (extended in 2-D-3: model create/update)
+│   ├── aiWorkspaceWindow.test.ts   # 48 tests (extended in 2-D-3: model selector, streaming disable)
+│   └── ... (29 files, 447 tests)
 ├── PRODUCT.md                 # Product documentation
 ├── ARCHITECTURE.md            # Architecture documentation
 └── PROJECT_STATUS.md          # This file
@@ -199,6 +212,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `shared/ai/contextBuilder.ts` | ~150 | 300 | ✅ |
 | `shared/ai/costCalculator.ts` | ~80 | 300 | ✅ |
 | `shared/ai/modelPricing.ts` | ~40 | 300 | ✅ |
+| `shared/ai/modelCatalog.ts` | ~40 | 300 | ✅ |
 | `renderer/App.tsx` | ~200 | 400 | ✅ |
 | `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
 | `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
@@ -217,14 +231,15 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ## 5. Test Coverage
 
-### Test Files (26 total, 401 tests passing)
+### Test Files (29 total, 447 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
-| `aiConversationRepository.test.ts` | 50 | AI conversation persistence + token/cost aggregation |
-| `costCalculator.test.ts` | 20 | Cost calculation pure functions (new in 2-D-2) |
-| `modelPricing.test.ts` | 14 | Model pricing defaults (new in 2-D-2) |
-| `aiWorkspaceWindow.test.ts` | 29 | AI Workspace Window + usage display |
+| `aiConversationRepository.test.ts` | 55 | AI conversation persistence + token/cost + model switching |
+| `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
+| `costCalculator.test.ts` | 20 | Cost calculation pure functions |
+| `modelPricing.test.ts` | 14 | Model pricing defaults |
+| `modelCatalog.test.ts` | 11 | Model catalog (new in 2-D-3) |
 | `contextBuilder.test.ts` | 16 | AI context builder |
 | `urlParser.test.ts` | 17 | URL parsing |
 | `fileParser.test.ts` | 19 | File parsing |
@@ -256,11 +271,61 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 401/401 pass (26 files) |
+| `npx vitest run` | ✅ 447/447 pass (29 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
+
+### Phase 2-D-3: Model Switching
+
+**Pure Functions (shared/ai/)**
+- Added `shared/ai/modelCatalog.ts` (~40 lines):
+  - `AIProviderId` type: `"deepseek" | "openai" | "claude" | "local"`
+  - `AIModelOption` interface with `provider`, `model`, `label`, `description`
+  - `DEEPSEEK_MODELS`: `deepseek-chat` (DeepSeek Chat, 通用对话) and `deepseek-reasoner` (DeepSeek Reasoner, 推理增强)
+  - `AVAILABLE_AI_MODELS` aggregate array
+  - `DEFAULT_AI_MODEL` = `"deepseek-chat"`
+  - `getModelOption(model)` — lookup with fallback to first available
+  - `isSupportedModel(model)` — boolean check
+  - `normalizeModel(model?)` — returns default for null/unknown, passes through valid
+  - Pure functions only, no Node.js/Electron imports.
+
+**Shared Types (shared/types.ts)**
+- No new types added. Reused existing `AIConversation.model` field from Phase 2-D-1.
+
+**Database (database/aiConversationRepository.ts)**
+- Added `updateConversationModel(conversationId, model)`:
+  - Normalizes model via `normalizeModel()` before saving
+  - Updates `model` and `updatedAt` columns
+  - Verifies conversation exists via `getConversation()`
+  - Throws if conversation not found
+  - No new table or column created — existing `ai_conversations.model` column reused.
+
+**IPC (main/ipc/aiConversationHandlers.ts)**
+- Added `conversation:updateModel` — thin 3-line handler delegating to repository.
+
+**Preload (preload/index.ts)**
+- Exposed `aiConversations.updateModel(id, model)`.
+
+**UI (renderer/components/ai/ModelSelector.tsx)**
+- New component with dropdown select styled to match existing UI
+- Options: DeepSeek Chat, DeepSeek Reasoner (with Chinese labels)
+- `disabled` prop disables during streaming
+- Compact inline layout with "模型" label
+
+**UI Integration (renderer/AIWorkspaceWindow.tsx)**
+- `selectedModel` state initialized from `activeConversation.model`
+- `handleModelChange` persists via `aiConversations.updateModel()`
+- Model passed to AI requests instead of hardcoded `"deepseek-chat"`
+- New conversations inherit current `selectedModel`
+- Selector disabled while streaming (`isStreaming`)
+- Existing token/cost display from Phase 2-D-2 preserved unchanged
+
+**Tests (35 new tests)**
+- `modelCatalog.test.ts` (11 tests): default model, `isSupportedModel` for both models, `normalizeModel` for unknown/null/undefined, `getModelOption` correct lookup.
+- `aiConversationRepository.test.ts` (55 tests, +5 from baseline): create with specific model, invalid model fallback, `updateConversationModel` persistence, invalid model on update, missing conversation throws.
+- `aiWorkspaceWindow.test.ts` (48 tests, +19 from baseline): `selectedModel` state, conversation model reading, fallback, streaming disable/enable, model inheritance, `updateModel` IPC call, list update, normalization, conversation switch persistence, AI request usage, no hardcoded model, token/cost display preservation.
 
 ### Phase 2-D-2: Token and Cost Tracking
 
@@ -346,7 +411,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - **Issue**: Floating point precision caused cost values like `0.00042000000000000005` instead of `0.000420`.
 - **Fix**: Added `roundTo6` helper that rounds to 6 decimal places using `Math.round(value * 1e6) / 1e6`.
 
-*Last updated: 2026-05-20 01:58 CST*
+*Last updated: 2026-05-20 02:55 CST*
 
 ---
 

@@ -116,6 +116,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - ✅ `shared/ai/contextBuilder.ts` — ~150 lines
 - ✅ `shared/ai/costCalculator.ts` — ~80 lines (Phase 2-D-2: token/cost pure functions)
 - ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
+- ✅ `shared/ai/modelCatalog.ts` — ~40 lines (Phase 2-D-3: model definitions and normalization)
 - ✅ `renderer/App.tsx` — ~200 lines
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
 - ✅ `renderer/AIWorkspaceWindow.tsx` — ~450 lines (streaming + conversation sidebar + usage display)

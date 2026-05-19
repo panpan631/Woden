@@ -21,6 +21,7 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
   - Last-active conversation restoration on window open.
   - **Token and Cost Tracking**: Each assistant message stores token usage and estimated USD cost. Aggregate usage is computed at the conversation level and displayed compactly in the AI workspace UI.
 - **AI Provider Abstraction**: Pluggable provider system (DeepSeek, with extensibility for others).
+- **Model Switching**: Per-conversation model selection between **DeepSeek Chat** (通用对话) and **DeepSeek Reasoner** (推理增强). Selected model persists across sessions and is inherited by new conversations.
 - **DeepSeek Integration**: Full chat completion support with streaming, system prompts, and error handling.
 - **Context Building**: Automatic workspace context assembly from project files, app search results, and tool definitions.
 
@@ -66,5 +67,6 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase 2-D-2 completed — Token and Cost Tracking  
-> **Total Tests**: 401 passing
+> **Current Phase**: v9 Phase 2-D-3 completed — Model Switching  
+> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner  
+> **Total Tests**: 447 passing

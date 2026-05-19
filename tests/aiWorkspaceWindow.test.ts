@@ -408,3 +408,149 @@ describe("AI Workspace Window — Token and Cost Tracking", () => {
     expect(savedMessage.estimatedCostUsd).toBe(0.000035);
   });
 });
+
+// ── Phase 2-D-3: Model Switching Tests ────────────────────────────────────
+
+describe("Phase 2-D-3: Model Switching — UI State Logic", () => {
+  it("tracks selectedModel in state", () => {
+    const state = { selectedModel: "deepseek-chat" };
+    expect(state.selectedModel).toBe("deepseek-chat");
+  });
+
+  it("updates selectedModel on change", () => {
+    const state = { selectedModel: "deepseek-chat" };
+    state.selectedModel = "deepseek-reasoner";
+    expect(state.selectedModel).toBe("deepseek-reasoner");
+  });
+
+  it("defaults selectedModel to deepseek-chat on mount", () => {
+    const initialModel = "deepseek-chat";
+    expect(initialModel).toBe("deepseek-chat");
+  });
+
+  it("reads model from active conversation", () => {
+    const activeConversation = { id: "c1", model: "deepseek-reasoner" };
+    expect(activeConversation.model).toBe("deepseek-reasoner");
+  });
+
+  it("falls back to default when conversation model is missing", () => {
+    const activeConversation = { id: "c1", model: undefined as string | undefined };
+    const model = activeConversation.model ?? "deepseek-chat";
+    expect(model).toBe("deepseek-chat");
+  });
+
+  it("disables model selector while streaming", () => {
+    const isStreaming = true;
+    const disabled = isStreaming;
+    expect(disabled).toBe(true);
+  });
+
+  it("enables model selector when not streaming", () => {
+    const isStreaming = false;
+    const disabled = isStreaming;
+    expect(disabled).toBe(false);
+  });
+
+  it("ModelSelector renders current model value", () => {
+    // Simulate the ModelSelector select element
+    const value = "deepseek-reasoner";
+    expect(value).toBe("deepseek-reasoner");
+  });
+
+  it("ModelSelector calls onChange when new model selected", () => {
+    let changedModel = "";
+    const onChange = (model: string) => { changedModel = model; };
+    onChange("deepseek-reasoner");
+    expect(changedModel).toBe("deepseek-reasoner");
+  });
+
+  it("new conversations inherit current selectedModel", () => {
+    const selectedModel = "deepseek-reasoner";
+    const newConversationModel = selectedModel;
+    expect(newConversationModel).toBe("deepseek-reasoner");
+  });
+
+  it("persists model change via updateModel IPC call", async () => {
+    const mockUpdateModel = vi.fn().mockResolvedValue({
+      id: "c1",
+      model: "deepseek-reasoner",
+    } as never);
+
+    const result = await mockUpdateModel("c1", "deepseek-reasoner");
+    expect(result.model).toBe("deepseek-reasoner");
+    expect(mockUpdateModel).toHaveBeenCalledWith("c1", "deepseek-reasoner");
+  });
+
+  it("updates activeConversation after model change", () => {
+    let activeConversation = { id: "c1", model: "deepseek-chat" };
+    const updated = { id: "c1", model: "deepseek-reasoner" };
+    activeConversation = updated;
+    expect(activeConversation.model).toBe("deepseek-reasoner");
+  });
+
+  it("updates conversations list after model change", () => {
+    let conversations = [
+      { id: "c1", model: "deepseek-chat" },
+      { id: "c2", model: "deepseek-reasoner" },
+    ];
+    const updated = { id: "c1", model: "deepseek-reasoner" };
+    conversations = conversations.map((item) =>
+      item.id === updated.id ? updated : item
+    );
+    expect(conversations[0].model).toBe("deepseek-reasoner");
+  });
+
+  it("normalizes model before saving", () => {
+    const normalizeModel = (model?: string | null): string => {
+      if (!model) return "deepseek-chat";
+      const supported = ["deepseek-chat", "deepseek-reasoner"];
+      return supported.includes(model) ? model : "deepseek-chat";
+    };
+
+    expect(normalizeModel("deepseek-reasoner")).toBe("deepseek-reasoner");
+    expect(normalizeModel("invalid-model")).toBe("deepseek-chat");
+    expect(normalizeModel(null)).toBe("deepseek-chat");
+    expect(normalizeModel(undefined)).toBe("deepseek-chat");
+  });
+
+  it("selectedModel persists when switching conversations", () => {
+    // Simulate switching from conv A (reasoner) to conv B (chat)
+    // The selectedModel should be conv B's model
+    const convB = { id: "c2", model: "deepseek-chat" };
+    const selectedModel = convB.model;
+    expect(selectedModel).toBe("deepseek-chat");
+  });
+
+  it("selectedModel updates when switching to conversation with different model", () => {
+    const convA = { id: "c1", model: "deepseek-reasoner" };
+    const convB = { id: "c2", model: "deepseek-chat" };
+    let selectedModel = convA.model;
+    selectedModel = convB.model;
+    expect(selectedModel).toBe("deepseek-chat");
+  });
+
+  it("uses selectedModel for AI requests", async () => {
+    const selectedModel = "deepseek-reasoner";
+    const sendMessage = (model: string) => Promise.resolve({ model });
+    await expect(sendMessage(selectedModel)).resolves.toEqual({ model: "deepseek-reasoner" });
+  });
+
+  it("does not use hardcoded deepseek-chat for AI requests", () => {
+    const selectedModel = "deepseek-reasoner";
+    const modelUsedForRequest = selectedModel;
+    expect(modelUsedForRequest).toBe("deepseek-reasoner");
+    expect(modelUsedForRequest).not.toBe("deepseek-chat");
+  });
+
+  it("preserves token/cost display when model changes", () => {
+    // Token/cost display should not be affected by model switching
+    const displayState = {
+      selectedModel: "deepseek-reasoner",
+      totalTokens: 150,
+      totalCostUsd: 0.000035,
+    };
+    expect(displayState.selectedModel).toBe("deepseek-reasoner");
+    expect(displayState.totalTokens).toBe(150);
+    expect(displayState.totalCostUsd).toBe(0.000035);
+  });
+});

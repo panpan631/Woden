@@ -69,7 +69,8 @@ export function registerAiWorkspaceHandlers(): void {
     async (
       _event,
       messages: AIMessage[],
-      workspaceContext?: string
+      workspaceContext?: string,
+      model?: string
     ) => {
       const settings = await getAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) {
@@ -90,6 +91,9 @@ export function registerAiWorkspaceHandlers(): void {
         });
       }
 
+      // Phase 2-D-3: Use the provided model, falling back to settings model
+      const effectiveModel = model || settings.model;
+
       // Start streaming in background
       (async () => {
         try {
@@ -100,7 +104,7 @@ export function registerAiWorkspaceHandlers(): void {
           for await (const chunk of client.stream(fullMessages, {
             apiKey: settings.apiKey,
             baseUrl: settings.baseUrl,
-            model: settings.model,
+            model: effectiveModel,
           })) {
             if (controller.signal.aborted) break;
 

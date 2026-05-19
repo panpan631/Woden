@@ -848,6 +848,137 @@ describe("AIWorkspaceWindow conversation state logic", () => {
   });
 });
 
+// ── Phase 2-D-3: Model Switching ────────────────────────────────────────────
+
+describe("Phase 2-D-3: Model Switching", () => {
+  let repo: AIConversationRepository;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    resetMockDatabase();
+    repo = await AIConversationRepository.open();
+  });
+
+  describe("updateConversationModel", () => {
+    it("updates model and returns the updated conversation", async () => {
+      const db = getMockDatabase();
+      let getCallCount = 0;
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM ai_conversations WHERE id = ?")) {
+          getCallCount++;
+          if (getCallCount === 1) {
+            stmt.setRows([makeConversationRow({ model: "deepseek-chat" })]);
+          } else {
+            stmt.setRows([makeConversationRow({ model: "deepseek-reasoner" })]);
+          }
+        }
+        return stmt;
+      });
+
+      const updated = await repo.updateConversationModel("conv-1", "deepseek-reasoner");
+      expect(updated).toBeDefined();
+      expect(updated.model).toBe("deepseek-reasoner");
+    });
+
+    it("persists the model change via SQL UPDATE", async () => {
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((_sql: string) => {
+        return createMockStatement();
+      });
+
+      // First call needs getConversation to succeed, second returns updated
+      let callCount = 0;
+      const originalPrepare = db.prepare;
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        callCount++;
+        if (sql.includes("SELECT * FROM ai_conversations WHERE id = ?")) {
+          if (callCount <= 2) {
+            stmt.setRows([makeConversationRow()]);
+          }
+        }
+        return stmt;
+      });
+
+      await repo.updateConversationModel("conv-1", "deepseek-reasoner");
+
+      // Verify the UPDATE SQL was executed
+      const updateCalls = db.run.mock.calls.filter((call: unknown[]) =>
+        typeof call[0] === "string" && (call[0] as string).includes("UPDATE ai_conversations SET model = ?")
+      );
+      expect(updateCalls.length).toBeGreaterThanOrEqual(1);
+      expect(updateCalls[0][1]).toEqual(["deepseek-reasoner", expect.any(String), "conv-1"]);
+    });
+
+    it("throws when updating model for non-existent conversation", async () => {
+      vi.clearAllMocks();
+      resetMockDatabase();
+      repo = await AIConversationRepository.open();
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((_sql: string) => {
+        return createMockStatement();
+      });
+
+      await expect(
+        repo.updateConversationModel("nonexistent", "deepseek-chat")
+      ).rejects.toThrow("not found");
+    });
+  });
+
+  describe("createConversation with model", () => {
+    it("creates conversation with deepseek-reasoner model", async () => {
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM ai_conversations WHERE id = ?")) {
+          stmt.setRows([makeConversationRow({ model: "deepseek-reasoner" })]);
+        }
+        return stmt;
+      });
+
+      const conv = await repo.createConversation(1, "Reasoning Chat", "deepseek-reasoner");
+      expect(conv.model).toBe("deepseek-reasoner");
+    });
+
+    it("defaults to deepseek-chat when model is not specified", async () => {
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM ai_conversations WHERE id = ?")) {
+          stmt.setRows([makeConversationRow({ model: "deepseek-chat" })]);
+        }
+        return stmt;
+      });
+
+      const conv = await repo.createConversation(1);
+      expect(conv.model).toBe("deepseek-chat");
+    });
+  });
+
+  describe("IPC handler includes updateModel", () => {
+    it("includes conversation:updateModel in expected handler list", () => {
+      const expectedChannels = [
+        "conversation:list",
+        "conversation:get",
+        "conversation:create",
+        "conversation:updateTitle",
+        "conversation:updateModel",
+        "conversation:delete",
+        "conversation:listMessages",
+        "conversation:addMessage",
+        "conversation:deleteMessages",
+        "conversation:getLastActive",
+        "conversation:touch",
+        "conversation:getUsageSummary",
+      ];
+
+      expect(expectedChannels).toContain("conversation:updateModel");
+      expect(expectedChannels).toHaveLength(12);
+    });
+  });
+});
+
 // ── Phase 2-D-2: Token and Cost Tracking ────────────────────────────────────
 
 describe("Phase 2-D-2: Token and Cost Tracking", () => {

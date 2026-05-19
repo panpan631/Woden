@@ -1,7 +1,7 @@
 # Workspace Drawer — Feature Roadmap
 
 > Last updated: 2026-05-20
-> Current version: v9 Phase 2-D-2 completed
+> Current version: v9 Phase 2-D-3 completed
 
 ---
 
@@ -10,21 +10,15 @@
 - [x] Phase 2-D-0.5 — AI 与架构稳定化
 - [x] Phase 2-D-1 — 会话历史持久化
 - [x] Phase 2-D-2 — Token 与费用统计
+- [x] Phase 2-D-3 — 模型切换
 
 ## In Progress
 
-- [ ] Phase 2-D-3 — 模型切换
+- [ ] Phase 2-D-4 — 对话导出
 
 ---
 
 ## Upcoming
-
-### Phase 2-D-3 — 模型切换
-- DeepSeek Chat / Reasoner 切换
-- 保存默认模型偏好
-- 每个会话记录使用模型
-- 为 Claude / OpenAI 预留接口入口
-- ⚠️ **新增 provider 时必须同步更新 `shared/ai/modelPricing.ts`**，否则费用显示会回退到 DeepSeek 默认值导致不准确
 
 ### Phase 2-D-4 — 对话导出
 - 导出 Markdown
