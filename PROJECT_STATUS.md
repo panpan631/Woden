@@ -318,3 +318,9 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - **Fix**: Mock now inspects SQL text to return only rows matching the WHERE clause pattern (`IS NULL` vs `= ?`), simulating proper SQL-level filtering.
 
 *Last updated: 2026-05-20 01:07 CST*
+
+---
+
+## 9. Roadmap
+
+See [NEXT_STEPS.md](./NEXT_STEPS.md) for the full feature roadmap and upcoming phases.
