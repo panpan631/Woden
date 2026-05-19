@@ -45,6 +45,27 @@ export interface AIResponse {
   };
 }
 
+/**
+ * Token usage information tracked per conversation message.
+ * Phase 2-D-2: Token and Cost Tracking
+ */
+export interface AITokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+/**
+ * Aggregated token and cost statistics for a conversation.
+ */
+export interface AIConversationStats {
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCostUSD: number;
+  messageCount: number;
+}
+
 export interface AIStreamChunk {
   content: string;
   done: boolean;
