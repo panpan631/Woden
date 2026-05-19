@@ -539,9 +539,24 @@ describe("AIConversationRepository", () => {
       ];
 
       const db = getMockDatabase();
-      db.prepare.mockImplementation((_sql: string) => {
+      let callCount = 0;
+      db.prepare.mockImplementation((sql: string) => {
         const stmt = createMockStatement();
-        stmt.setRows(allRows);
+        callCount++;
+        // Simulate SQL-level filtering: return only rows matching the WHERE clause
+        if (sql.includes("WHERE workspaceId IS NULL")) {
+          stmt.setRows([makeConversationRow({ id: "c2", workspaceId: null, title: "Global Conv" })]);
+        } else if (sql.includes("WHERE workspaceId = ?")) {
+          // Determined by workspaceId value — check if we're being called for ws=1 or ws=null
+          // First call is for ws=1, second for ws=null
+          if (callCount === 1) {
+            stmt.setRows([makeConversationRow({ id: "c1", workspaceId: 1, title: "WS1 Conv" })]);
+          } else {
+            stmt.setRows([]);
+          }
+        } else {
+          stmt.setRows(allRows);
+        }
         return stmt;
       });
 
@@ -549,19 +564,22 @@ describe("AIConversationRepository", () => {
       expect(ws1Convs).toHaveLength(1);
       expect(ws1Convs[0].id).toBe("c1");
 
-      // Reset and test null
-      const nullRows = [
-        makeConversationRow({ id: "c2", workspaceId: null, title: "Global Conv" }),
-      ];
-      db.prepare.mockImplementation((_sql: string) => {
+      // Reset call count for null test
+      callCount = 0;
+      db.prepare.mockImplementation((sql: string) => {
         const stmt = createMockStatement();
-        stmt.setRows(allRows);
+        callCount++;
+        if (sql.includes("WHERE workspaceId IS NULL")) {
+          stmt.setRows([makeConversationRow({ id: "c2", workspaceId: null, title: "Global Conv" })]);
+        } else {
+          stmt.setRows([]);
+        }
         return stmt;
       });
 
       const nullConvs = await repo.listConversations(null);
-      // The filter in listConversations should only return ones where workspaceId matches
-      expect(nullConvs.length).toBeGreaterThanOrEqual(0);
+      expect(nullConvs).toHaveLength(1);
+      expect(nullConvs[0].id).toBe("c2");
     });
   });
 

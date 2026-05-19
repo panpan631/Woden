@@ -299,6 +299,22 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 ### Phase 2-D-0.5: AI and Architecture Stabilization
 (unchanged from previous version)
 
----
+## 8. Recent Fixes (Phase 2-D-1 Stability)
 
-*Last updated: 2026-05-20 00:35 CST*
+### Repository Fix: workspaceId sentinel normalization
+- **File**: `database/aiConversationRepository.ts`
+- **Issue**: UI passes `-1` to mean "workspace-less", but raw SQL `WHERE workspaceId = ?` with `-1` would not match `IS NULL`. The in-memory JS filter was removed to let SQL handle filtering natively.
+- **Fix**: Added `normalizeWorkspaceId()` convert `-1` to `null` before any SQL query. Added proper `IS NULL` vs `= ?` SQL for workspace-less vs scoped queries.
+- **Tests affected**: Workspace scoping tests now validate SQL-level filtering correctly.
+
+### Type Fix: Circular import in shared/ai/types.ts
+- **File**: `shared/ai/types.ts`
+- **Issue**: Imported `ModelPricing` from `./modelPricing` (same directory) but `modelPricing.ts` re-imported from `./types`, creating a circular reference.
+- **Fix**: Corrected import path — `ModelPricing` is imported from `shared/types` (the central shared types module), not from the local ai types module.
+
+### Test Fix: Mock SQL filtering
+- **File**: `tests/aiConversationRepository.test.ts`
+- **Issue**: Mock always returned all rows regardless of SQL WHERE clause, causing the `listConversations filters correctly` test to receive 3 rows instead of 1.
+- **Fix**: Mock now inspects SQL text to return only rows matching the WHERE clause pattern (`IS NULL` vs `= ?`), simulating proper SQL-level filtering.
+
+*Last updated: 2026-05-20 01:07 CST*

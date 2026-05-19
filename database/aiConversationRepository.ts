@@ -80,6 +80,16 @@ function rowToMessage(row: MessageRow): AIConversationMessage {
   };
 }
 
+/**
+ * Normalize workspaceId sentinel values.
+ * UI may pass -1 to mean "workspace-less" — convert to NULL.
+ * Non-negative integers pass through unchanged.
+ */
+function normalizeWorkspaceId(workspaceId: number | null): number | null {
+  if (workspaceId === null || workspaceId === -1) return null;
+  return workspaceId;
+}
+
 // ── Repository ────────────────────────────────────────────────────────────────
 
 export class AIConversationRepository {
@@ -168,21 +178,32 @@ export class AIConversationRepository {
   /**
    * List all conversations for a specific workspace (or global if null).
    * Ordered by lastOpenedAt descending.
+   *
+   * - workspaceId = null → workspace-less conversations (WHERE workspaceId IS NULL)
+   * - workspaceId = N → conversations scoped to that workspace (WHERE workspaceId = ?)
+   * - UI sentinel -1 is normalized to null before querying.
    */
   async listConversations(
     workspaceId: number | null
   ): Promise<AIConversation[]> {
-    const rows = this.query<ConversationRow>(
-      `SELECT * FROM ai_conversations
-       WHERE workspaceId IS ? OR workspaceId = ?
-       ORDER BY lastOpenedAt DESC`,
-      [workspaceId, workspaceId]
-    );
-    return rows.filter((r) => {
-      // Filter: if workspaceId is null, include only those with NULL workspaceId
-      if (workspaceId === null) return r.workspaceId === null;
-      return r.workspaceId === workspaceId;
-    }).map(rowToConversation);
+    const normalizedWsId = normalizeWorkspaceId(workspaceId);
+    let rows: ConversationRow[];
+    if (normalizedWsId === null) {
+      rows = this.query<ConversationRow>(
+        `SELECT * FROM ai_conversations
+         WHERE workspaceId IS NULL
+         ORDER BY lastOpenedAt DESC`,
+        []
+      );
+    } else {
+      rows = this.query<ConversationRow>(
+        `SELECT * FROM ai_conversations
+         WHERE workspaceId = ?
+         ORDER BY lastOpenedAt DESC`,
+        [normalizedWsId]
+      );
+    }
+    return rows.map(rowToConversation);
   }
 
   /**
@@ -198,6 +219,8 @@ export class AIConversationRepository {
 
   /**
    * Create a new conversation.
+   *
+   * UI sentinel -1 is normalized to null (workspace-less).
    */
   async createConversation(
     workspaceId: number | null,
@@ -206,6 +229,7 @@ export class AIConversationRepository {
   ): Promise<AIConversation> {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
+    const normalizedWsId = normalizeWorkspaceId(workspaceId);
 
     this.db.run(
       `INSERT INTO ai_conversations
@@ -213,7 +237,7 @@ export class AIConversationRepository {
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        workspaceId,
+        normalizedWsId,
         title ?? "新对话",
         model ?? "deepseek-chat",
         now,
@@ -327,24 +351,34 @@ export class AIConversationRepository {
 
   /**
    * Get the most recently opened conversation for a workspace.
+   *
+   * - workspaceId = null → workspace-less conversations
+   * - workspaceId = N → conversations scoped to that workspace
+   * - UI sentinel -1 is normalized to null before querying.
    */
   async getLastActiveConversation(
     workspaceId: number | null
   ): Promise<AIConversation | null> {
-    const rows = this.query<ConversationRow>(
-      `SELECT * FROM ai_conversations
-       WHERE workspaceId IS ? OR workspaceId = ?
-       ORDER BY lastOpenedAt DESC
-       LIMIT 1`,
-      [workspaceId, workspaceId]
-    );
-
-    const filtered = rows.filter((r) => {
-      if (workspaceId === null) return r.workspaceId === null;
-      return r.workspaceId === workspaceId;
-    });
-
-    return filtered.length > 0 ? rowToConversation(filtered[0]) : null;
+    const normalizedWsId = normalizeWorkspaceId(workspaceId);
+    let rows: ConversationRow[];
+    if (normalizedWsId === null) {
+      rows = this.query<ConversationRow>(
+        `SELECT * FROM ai_conversations
+         WHERE workspaceId IS NULL
+         ORDER BY lastOpenedAt DESC
+         LIMIT 1`,
+        []
+      );
+    } else {
+      rows = this.query<ConversationRow>(
+        `SELECT * FROM ai_conversations
+         WHERE workspaceId = ?
+         ORDER BY lastOpenedAt DESC
+         LIMIT 1`,
+        [normalizedWsId]
+      );
+    }
+    return rows.length > 0 ? rowToConversation(rows[0]) : null;
   }
 
   /**
