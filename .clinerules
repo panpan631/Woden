@@ -1,0 +1,8 @@
+# Runtime Kernel Engineering Rules
+
+- Work source-first: inspect `main/`, `preload/`, `renderer/`, `shared/`, `tests/`, and `PRODUCT.md` before broad searches.
+- Treat `dist/`, `dist-electron/`, `release/`, `node_modules/`, generated maps, logs, and local databases as out-of-context unless explicitly requested.
+- Keep changes small and testable. Do not rewrite Runtime EventBus, TaskData Engine, Runtime Analytics, or Android Runtime Node unless the task directly requires it.
+- Before editing shared runtime contracts, identify the caller and consumer paths.
+- Prefer targeted file reads over whole-project scans; summarize findings before loading more context.
+- For implementation work, run the narrowest relevant test first, then `npm run build` when touching TypeScript boundaries.

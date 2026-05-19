@@ -1,0 +1,216 @@
+# Workspace Drawer — Architecture Boundary Document
+
+> **Version**: 1.1 (2026-05-19)
+> **Status**: Living document — update when directory structure or boundary rules change.
+
+---
+
+## 1. Directory Boundaries
+
+| Directory | Responsibility | Allowed Imports | Banned Imports |
+|-----------|---------------|----------------|----------------|
+| `renderer/` | UI components, pages, styling | `react`, `lucide-react`, `framer-motion`, `shared/` types | `fs`, `path`, `electron`, `os`, `child_process`, `better-sqlite3`, `sql.js` |
+| `main/` | Electron main process, IPC, system services | `electron`, Node.js builtins, `database/`, `shared/`, `main/services/`, `main/platform/` | React, renderer code |
+| `main/services/` | Business logic (no IPC direct) | `shared/`, `main/platform/`, Node.js builtins | `electron` IPC, renderer |
+| `main/platform/` | OS-specific adapters (Windows/macOS/Linux) | `shared/`, Node.js builtins | Platform-specific code from wrong OS |
+| `main/ipc.ts` | IPC handler registration only | Thin delegation to services | Business logic, SQL queries |
+| `preload/` | contextBridge exposure | `electron` (contextBridge, ipcRenderer) | Node.js APIs, renderer code |
+| `shared/` | Types and pure functions only | Nothing (standalone module) | `fs`, `path`, `electron`, `sql.js`, `better-sqlite3`, any Node.js/Electron API |
+| `database/` | Repository layer (data access) | `sql.js`, `better-sqlite3`, `shared/`, Node.js builtins | IPC, renderer, React |
+| `tests/` | All test files | Any module (mocked) | Production-only dependencies |
+
+---
+
+## 2. IPC Rules
+
+- **IPC handlers must remain thin.** Each handler should be a 1–5 line function that delegates to a service.
+- **No business logic** inside IPC handlers. Business rules belong in `main/services/`.
+- **No SQL queries** inside IPC handlers. Queries belong in `database/` repositories.
+- **No UI logic** inside IPC handlers. UI concerns belong in `renderer/`.
+- New IPC channels must be registered in exactly 3 places:
+  1. `shared/types.ts` — `WorkspaceApi` interface
+  2. `preload/index.ts` — `contextBridge.exposeInMainWorld()`
+  3. `main/ipc.ts` — `ipcMain.handle()`
+- If `main/ipc.ts` exceeds **500 lines**, split into `main/ipc/workspaceHandlers.ts`, `main/ipc/chatHandlers.ts`, `main/ipc/vaultHandlers.ts`, etc.
+
+---
+
+## 3. Renderer Rules
+
+- **Renderer cannot import `fs`, `path`, `electron`, `sql.js`, or `better-sqlite3` directly.**
+- Renderer must access system features **only through `window.workspace`** (preload API).
+- File system operations (read, write, pick dialog) must go through IPC.
+- All AI context assembly must use the `buildWorkspaceContext()` IPC call.
+- Renderer components should be kept under **400 lines** per file. Split into sub-components when exceeded.
+
+---
+
+## 4. Shared Rules
+
+- `shared/` directory contains **only**:
+  - TypeScript type definitions (`types.ts`, `validation.ts`)
+  - Type declarations for third-party modules (`pdf-parse.d.ts`, `mammoth.d.ts`, `electron-api.d.ts`)
+  - **Pure functions only** — no side effects, no I/O, no Node.js/Electron APIs
+- Files in `shared/` must be usable from both `main/` and `renderer/`.
+- No `import` from `node:*`, `electron`, `react`, or any package that requires Node.js runtime.
+
+---
+
+## 5. New Feature Template
+
+For every new feature, follow this structure:
+
+```
+shared/types/<feature>.ts       — Types (if feature-specific types are needed)
+shared/<feature>.ts             — Pure functions (if any)
+main/services/<feature>Service.ts   — Business logic
+main/ipc/<feature>Handlers.ts        — IPC handlers (only if ipc.ts would exceed 500 lines)
+renderer/pages/<FeaturePage>.tsx     — Page component
+renderer/components/<feature>/       — Feature-specific sub-components (if more than 1)
+tests/<feature>.test.ts              — Unit/integration tests
+```
+
+### Example: Context Budget Manager
+
+```
+shared/ai/contextBudgetManager.ts    — Pure function for budget management
+tests/contextBudgetManager.test.ts   — Unit tests
+```
+
+---
+
+## 6. File Size Guidelines
+
+| File Type | Preferred Limit | Action When Exceeded |
+|-----------|----------------|----------------------|
+| UI component (`.tsx`) | ≤ 400 lines | Extract sub-components |
+| Service (`.ts` in `main/services/`) | ≤ 300 lines | Split into multiple services |
+| IPC file (`main/ipc*.ts`) | ≤ 500 lines | Split into `main/ipc/*Handlers.ts` |
+| Repository (`.ts` in `database/`) | ≤ 400 lines | Split by entity |
+| Pure function module (`shared/*.ts`) | ≤ 300 lines | Split by concern |
+| Test file | ≤ 300 lines | Split by component/feature |
+
+---
+
+## 7. Dependency Direction
+
+```
+renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> database/
+                              main/ ──> main/services/ ──> main/platform/
+                              main/ ──> shared/ (types, pure functions)
+                              renderer/ ──> shared/ (types only)
+```
+
+- No circular dependencies.
+- `shared/` depends on nothing.
+- `main/services/` depends on `shared/` and `main/platform/` only.
+- `database/` depends on `shared/` only.
+
+---
+
+## 8. Current Architecture Audit (2026-05-19)
+
+### Files Within Guidelines
+
+- ✅ `main/ipc.ts` — ~40 lines (orchestration only, handlers extracted)
+- ✅ `shared/ai/contextBuilder.ts` — ~150 lines
+- ✅ `renderer/App.tsx` — ~200 lines
+- ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
+- ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
+- ✅ `database/vaultRepository.ts` — ~260 lines
+- ✅ `database/workspaceRepository.ts` — ~200 lines
+- ✅ `main/ipc/aiHandlers.ts` — ~170 lines
+- ✅ `main/ipc/vaultHandlers.ts` — ~80 lines
+- ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
+
+### Files That Exceed Guidelines
+
+None currently exceed limits.
+
+### Boundary Violations Found
+
+None — all files respect the dependency direction rules.
+
+### Completed Refactors (Phase 2-D-0.5)
+
+1. ✅ **`main/ipc.ts` → split into handlers**: Now ~40 lines orchestrating registration only. Handlers extracted:
+   - `main/ipc/aiHandlers.ts` — AI send/ask/stream handlers
+   - `main/ipc/vaultHandlers.ts` — Vault CRUD and search handlers
+   - `main/ipc/aiWorkspaceHandlers.ts` — AI workspace window handlers
+   - `main/ipc/aiConversationHandlers.ts` — IPC channel stubs only, no database or business logic — full implementation is Phase 2-D-1
+
+2. ✅ **`renderer/KnowledgeVaultPage.tsx` → split**: Reduced from ~580 to ~190 lines. Sub-components extracted to `renderer/components/vault/`.
+
+### Future Refactors
+
+1. **`renderer/App.tsx` → split when exceeding 400 lines**: Extract sidebar navigation and workspace list into separate components.
+
+2. **Consolidate file reading utilities**: `main/ipc.ts` contains inline file-reading logic (`readFileForAiContext`, `readOfficeZipText`, `readPdfText`). These could be extracted to `main/services/fileReaderService.ts` to keep IPC thin.
+
+---
+
+## 9. Key Architectural Patterns
+
+### Repository Pattern
+
+All database access uses the repository pattern:
+```ts
+class WorkspaceRepository {
+  list(): Promise<Workspace[]>
+  get(id: number): Promise<Workspace | null>
+  create(data: Partial<WorkspaceInput>): Promise<Workspace>
+  update(id: number, data: Partial<WorkspaceInput>): Promise<Workspace>
+  delete(id: number): Promise<void>
+}
+```
+
+### Strategy Pattern (Platform)
+
+Platform-specific code uses strategy pattern:
+```ts
+interface AppScanner {
+  search(keyword: string): Promise<InstalledApp[]>
+  refresh(): Promise<InstalledApp[]>
+}
+// Implementation per platform:
+import("./windows/appScanner.js") // Windows
+import("./macos/appScanner.js")   // macOS
+import("./linux/appScanner.js")   // Linux
+```
+
+### Pure Functions (Shared)
+
+All `shared/` code must be pure functions with deterministic output:
+```ts
+// ✅ Good: pure function
+export function buildWorkspaceContext(workspace: Workspace, options?: Options): BuiltContext
+
+// ❌ Bad: side effects
+export function buildWorkspaceContext(workspace: Workspace): BuiltContext {
+  const data = fs.readFileSync(...) // NO!
+}
+```
+
+---
+
+## 10. Decision Records
+
+### DR-001: Context Budget Manager (v9)
+
+**Decision**: Replace simple tail-truncation in `contextBuilder.ts` with priority-based budgeting via `contextBudgetManager.ts`.
+
+**Rationale**: Simple truncation could silently remove critical sections (like identity or AI context) while keeping less important sections (like tools or history). Priority-based budgeting ensures deterministic, predictable omission.
+
+**Details**: Each section has a priority (1–9, 1=highest). When budget is exceeded, lower-priority sections are omitted first. Critical sections have a `minBudget` guarantee. Output includes `includedSources`, `omittedSources`, and `truncationWarnings`.
+
+### DR-002: Platform Abstraction (v8)
+
+**Decision**: Use strategy pattern with lazy async imports for platform-specific code.
+
+**Rationale**: Allows compilation on all platforms without platform-specific dependencies at build time. Prevents runtime errors from missing platform modules.
+
+### DR-003: SQLite via sql.js (v1)
+
+**Decision**: Use `sql.js` (WASM SQLite) instead of `better-sqlite3`.
+
+**Rationale**: `better-sqlite3` requires native compilation and caused build failures in early development. `sql.js` runs entirely in user space. The tradeoff is higher memory usage and no concurrent write support, which is acceptable for a single-user desktop app.

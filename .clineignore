@@ -1,0 +1,31 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.codex-dev-smoke/
+coverage/
+.vite/
+.turbo/
+.next/
+.cache/
+
+*.log
+*.tmp
+*.bak
+*.map
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+
+package-lock.json
+
+# Keep source-first context for Runtime Kernel work.
+# Prefer these paths when asking Cline to inspect implementation:
+# main/
+# preload/
+# renderer/
+# shared/
+# tests/
+# PRODUCT.md

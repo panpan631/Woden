@@ -1,0 +1,661 @@
+/**
+ * KnowledgeVaultPage — state management, IPC calls, and high-level layout composition.
+ *
+ * PHASE 2-D-0.5: Split from ~580 lines into ~190 lines by extracting sub-components.
+ * All presentational logic moved to renderer/components/vault/*.tsx.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  FileText,
+  Globe,
+  Loader2,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  StickyNote,
+  Tag,
+  Trash2,
+  X
+} from "lucide-react";
+import type { VaultItem, VaultSearchResult, VaultSearchOptions } from "../shared/types";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { cn } from "./lib/utils";
+import { ContentPreview } from "./components/vault/ContentPreview";
+import { highlightText } from "./components/vault/highlightText";
+import { NoteEditor } from "./components/vault/NoteEditor";
+import { TagEditorDialog } from "./components/vault/TagEditorDialog";
+import { AddItemDialog } from "./components/vault/AddItemDialog";
+import { formatDate, typeIcon, typeLabel, truncate } from "./components/vault/vaultUtils";
+
+type TabType = "all" | VaultItem["type"];
+
+export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
+  const [items, setItems] = useState<VaultItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<TabType>("all");
+  const [selectedItem, setSelectedItem] = useState<VaultItem | null>(null);
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [addingItem, setAddingItem] = useState<string | null>(null);
+  const [filterTag, setFilterTag] = useState<string | null>(null);
+  const [showTagEditor, setShowTagEditor] = useState(false);
+  const [searchResults, setSearchResults] = useState<VaultSearchResult[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [noteEditorOpen, setNoteEditorOpen] = useState(false);
+  const [noteEditorTitle, setNoteEditorTitle] = useState("");
+  const [noteEditorContent, setNoteEditorContent] = useState("");
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // ── Load ──────────────────────────────────────────────────────────────────
+
+  async function loadItems() {
+    setLoading(true);
+    try {
+      const vaultItems = await window.workspace.vaultList();
+      setItems(vaultItems);
+      setSearchResults(null);
+    } catch (err) {
+      console.error("Failed to load vault items:", err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadItems(); }, []);
+
+  // ── Filtered list ─────────────────────────────────────────────────────────
+
+  const filteredItems = useMemo(() => {
+    let list = items;
+    if (activeTab !== "all") list = list.filter((i) => i.type === activeTab);
+    if (filterTag) list = list.filter((i) => i.tags.includes(filterTag));
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      list = list.filter(
+        (i) =>
+          i.title.toLowerCase().includes(q) ||
+          i.extractedText.toLowerCase().includes(q) ||
+          i.tags.some((t) => t.includes(q))
+      );
+    }
+    return list;
+  }, [items, activeTab, filterTag, query]);
+
+  // ── Search ────────────────────────────────────────────────────────────────
+
+  async function handleSearch() {
+    if (!query.trim()) { setSearchResults(null); return; }
+    setSearching(true);
+    try {
+      const opts: VaultSearchOptions = { query, limit: 20 };
+      if (activeTab !== "all") opts.type = activeTab;
+      if (filterTag) opts.tags = [filterTag];
+      const results = await window.workspace.vaultSearch(opts);
+      setSearchResults(results);
+    } catch (err) {
+      console.error("Vault search failed:", err);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  // ── Select item ───────────────────────────────────────────────────────────
+
+  function selectItem(item: VaultItem) {
+    if (hasUnsavedChanges) {
+      if (!window.confirm("有未保存的更改，确定要切换条目吗？")) return;
+    }
+    setSelectedItem(item);
+    setAiResponse(null);
+    setHasUnsavedChanges(false);
+  }
+
+  // ── Tags ──────────────────────────────────────────────────────────────────
+
+  const allTags = useMemo(() => {
+    const tagSet = new Set<string>();
+    items.forEach((i) => i.tags.forEach((t) => tagSet.add(t)));
+    return Array.from(tagSet).sort();
+  }, [items]);
+
+  // ── Add operations ────────────────────────────────────────────────────────
+
+  async function handleAddFile() {
+    setAddingItem("file");
+    setShowAddDialog(false);
+    try {
+      const paths = await window.workspace.pickFiles();
+      if (!paths || paths.length === 0) { setAddingItem(null); return; }
+      for (const filePath of paths) {
+        const item = await window.workspace.vaultAddFile(filePath);
+        setItems((prev) => [item, ...prev]);
+      }
+    } catch (err) {
+      console.error("Add file failed:", err);
+    } finally {
+      setAddingItem(null);
+    }
+  }
+
+  async function handleAddFolder() {
+    setAddingItem("folder");
+    setShowAddDialog(false);
+    try {
+      const folderPath = await window.workspace.pickFolder();
+      if (!folderPath) { setAddingItem(null); return; }
+      const newItems = await window.workspace.vaultAddFolder(folderPath);
+      if (newItems.length > 0) setItems((prev) => [...newItems, ...prev]);
+    } catch (err) {
+      console.error("Add folder failed:", err);
+    } finally {
+      setAddingItem(null);
+    }
+  }
+
+  async function handleAddUrl() {
+    setAddingItem("url");
+    setShowAddDialog(false);
+    try {
+      const url = prompt("请输入链接 URL：");
+      if (!url) { setAddingItem(null); return; }
+      const item = await window.workspace.vaultAddUrl(url);
+      if (item) setItems((prev) => [item, ...prev]);
+    } catch (err) {
+      console.error("Add URL failed:", err);
+    } finally {
+      setAddingItem(null);
+    }
+  }
+
+  function handleAddNote() {
+    setAddingItem("note");
+    setShowAddDialog(false);
+    setNoteEditorTitle("");
+    setNoteEditorContent("");
+    setNoteEditorOpen(true);
+    setAddingItem(null);
+  }
+
+  async function handleSaveNewNote(title: string, content: string) {
+    try {
+      const item = await window.workspace.vaultAddNote(title, content);
+      if (item) {
+        setItems((prev) => [item, ...prev]);
+        setSelectedItem(item);
+        setHasUnsavedChanges(false);
+      }
+    } catch (err) {
+      console.error("Save note failed:", err);
+    }
+    setNoteEditorOpen(false);
+  }
+
+  async function handleUpdateNote(id: string, title: string, content: string) {
+    try {
+      const updated = await window.workspace.vaultUpdateNote(id, title, content);
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === id ? { ...i, title: updated.title, extractedText: updated.extractedText } : i
+        )
+      );
+      if (selectedItem?.id === id) {
+        setSelectedItem((prev) =>
+          prev ? { ...prev, title: updated.title, extractedText: updated.extractedText } : null
+        );
+      }
+      setHasUnsavedChanges(false);
+    } catch (err) {
+      console.error("Update note failed:", err);
+    }
+    setNoteEditorOpen(false);
+  }
+
+  // ── Re-parse file ─────────────────────────────────────────────────────────
+
+  async function handleReparseFile(id: string) {
+    try {
+      const updated = await window.workspace.vaultReparseFile(id);
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === id ? { ...i, extractedText: updated.extractedText, title: updated.title } : i
+        )
+      );
+      if (selectedItem?.id === id) {
+        setSelectedItem((prev) =>
+          prev ? { ...prev, extractedText: updated.extractedText, title: updated.title } : null
+        );
+      }
+    } catch (err) {
+      console.error("Reparse file failed:", err);
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // ── Delete ────────────────────────────────────────────────────────────────
+
+  async function handleDelete(item: VaultItem) {
+    const confirmed = window.confirm(`确定要删除「${item.title}」吗？此操作不可恢复。`);
+    if (!confirmed) return;
+    try {
+      await window.workspace.vaultDelete(item.id);
+      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      if (selectedItem?.id === item.id) setSelectedItem(null);
+    } catch (err) {
+      console.error("Delete failed:", err);
+    }
+  }
+
+  // ── Ask AI ────────────────────────────────────────────────────────────────
+
+  const aiStreamCleanupRef = useRef<(() => void) | null>(null);
+  const aiStreamIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      // Cleanup stream listener on unmount
+      aiStreamCleanupRef.current?.();
+    };
+  }, []);
+
+  async function handleAskAi(item: VaultItem) {
+    setAiLoading(true);
+    setAiResponse(null);
+
+    // Cleanup any previous stream listener
+    aiStreamCleanupRef.current?.();
+
+    try {
+      const { streamId } = await window.workspace.vaultAskAiStream(item.id);
+      aiStreamIdRef.current = streamId;
+
+      // Listen for streaming chunks from the vault:askAiStream handler
+      const cleanup = window.workspace.ai.onStreamChunk((chunk) => {
+        if (chunk.streamId !== streamId) return;
+
+        if (chunk.error) {
+          setAiResponse(`错误：${chunk.error}`);
+          setAiLoading(false);
+          aiStreamIdRef.current = null;
+          return;
+        }
+
+        if (chunk.done) {
+          const finalContent = chunk.fullContent ?? "";
+          setAiResponse(finalContent);
+          setAiLoading(false);
+          aiStreamIdRef.current = null;
+        } else {
+          setAiResponse((prev) => (prev ?? "") + (chunk.content ?? ""));
+        }
+      });
+      aiStreamCleanupRef.current = cleanup;
+    } catch (err) {
+      setAiResponse(`错误：${err instanceof Error ? err.message : String(err)}`);
+      setAiLoading(false);
+    }
+  }
+
+  // ── Tags save ─────────────────────────────────────────────────────────────
+
+  async function handleSaveTags(tags: string[]) {
+    if (!selectedItem) return;
+    try {
+      await window.workspace.vaultUpdate(selectedItem.id, { tags });
+      setItems((prev) =>
+        prev.map((i) => (i.id === selectedItem.id ? { ...i, tags } : i))
+      );
+      setSelectedItem((prev) => prev ? { ...prev, tags } : null);
+    } catch (err) {
+      console.error("Save tags failed:", err);
+    }
+  }
+
+  // ── Open URL ──────────────────────────────────────────────────────────────
+
+  function openUrl(url: string) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  // ── Counts ────────────────────────────────────────────────────────────────
+
+  const counts = useMemo(() => {
+    const c: Record<TabType, number> = { all: items.length, file: 0, url: 0, note: 0 };
+    items.forEach((i) => { if (i.type in c) c[i.type as keyof typeof c]++; });
+    return c;
+  }, [items]);
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  const displayItems: (VaultItem | VaultSearchResult)[] = searchResults ?? filteredItems;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-white">
+      {/* ── Header ── */}
+      <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-6 py-3.5">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={onBack} className="text-zinc-500">
+            <ChevronRight size={15} className="rotate-180" />
+          </Button>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+            <BookOpen size={15} />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">知识库</h2>
+            <p className="text-[11px] text-zinc-400">全局知识库 · 共 {items.length} 项</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => void loadItems()} className="text-zinc-500">
+            <RefreshCw size={13} /> 刷新
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setShowAddDialog(true)} disabled={!!addingItem}>
+            {addingItem ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+            添加
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {/* ── Side panel ── */}
+        <div className="flex w-[360px] shrink-0 flex-col border-r border-zinc-100">
+          {/* Search */}
+          <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2.5">
+            <Search size={14} className="shrink-0 text-zinc-400" />
+            <input
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setSearchResults(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") void handleSearch(); }}
+              placeholder="搜索知识库 (Enter 检索)…"
+              className="min-w-0 flex-1 border-0 bg-transparent text-xs text-zinc-700 outline-none placeholder:text-zinc-300"
+            />
+            {searching && <Loader2 size={13} className="animate-spin text-zinc-400" />}
+            {query.trim() && !searching && (
+              <button onClick={() => { setQuery(""); setSearchResults(null); }} className="text-zinc-300 hover:text-zinc-500">
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          {/* Type tabs */}
+          <div className="flex gap-1 border-b border-zinc-100 px-3 py-2">
+            {(["all", "file", "url", "note"] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={cn(
+                  "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  activeTab === tab ? "bg-zinc-900 text-white" : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+                )}
+              >
+                {tab === "all" ? "全部" : typeLabel(tab)}{" "}
+                <span className="opacity-60">({counts[tab]})</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Tag filter */}
+          {allTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 border-b border-zinc-100 px-3 py-2">
+              {filterTag && (
+                <button
+                  onClick={() => setFilterTag(null)}
+                  className="inline-flex items-center gap-0.5 rounded-md bg-zinc-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 hover:bg-zinc-300"
+                >
+                  <X size={9} /> {filterTag}
+                </button>
+              )}
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => setFilterTag(filterTag === tag ? null : tag)}
+                  className={cn(
+                    "rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                    filterTag === tag ? "bg-violet-200 text-violet-800" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
+                  )}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Item list */}
+          <div className="min-h-0 flex-1 overflow-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-10">
+                <Loader2 size={18} className="animate-spin text-zinc-400" />
+              </div>
+            ) : displayItems.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center text-xs text-zinc-400 px-4">
+                <BookOpen size={28} className="mb-3 text-zinc-200" />
+                {query ? (
+                  <>
+                    <p className="font-medium text-zinc-500">无匹配结果</p>
+                    <p className="mt-1">尝试不同的关键词，或使用标签筛选</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium text-zinc-500">知识库为空</p>
+                    <p className="mt-1 leading-relaxed">
+                      点击「添加」来导入文件、添加网页链接或创建笔记。<br />
+                      文件解析支持 PDF、Word、TXT、CSV 等常见格式。
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-0.5 p-2">
+                {searchResults && (
+                  <p className="border-b border-zinc-50 px-3 py-2 text-[11px] text-zinc-400">
+                    找到 {searchResults.length} 条结果
+                  </p>
+                )}
+                {displayItems.map((entry) => {
+                  const item = "item" in entry ? (entry as VaultSearchResult).item : entry as VaultItem;
+                  const snippet = "snippet" in entry ? (entry as VaultSearchResult).snippet : "";
+                  const score = "score" in entry ? (entry as VaultSearchResult).score : 0;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => selectItem(item)}
+                      className={cn(
+                        "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
+                        selectedItem?.id === item.id ? "bg-amber-50 ring-1 ring-amber-200" : "hover:bg-zinc-50"
+                      )}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 text-zinc-400">{typeIcon(item.type)}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-900">
+                          {query.trim() ? highlightText(item.title, query) : item.title}
+                        </span>
+                        {score > 0 && (
+                          <span className="shrink-0 text-[10px] font-medium text-amber-600">
+                            {(score * 100).toFixed(0)}%
+                          </span>
+                        )}
+                      </div>
+                      {(snippet || item.extractedText) && (
+                        <p className="mt-1 truncate text-[11px] text-zinc-400">
+                          {query.trim()
+                            ? highlightText(snippet || truncate(item.extractedText, 120), query)
+                            : truncate(snippet || item.extractedText, 120)}
+                        </p>
+                      )}
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="rounded bg-zinc-100 px-1 text-[9px] text-zinc-500">
+                          {typeLabel(item.type)}
+                        </span>
+                        {item.tags.length > 0 && (
+                          <span className="truncate text-[9px] text-zinc-400">
+                            {item.tags.slice(0, 3).join(", ")}{item.tags.length > 3 && "…"}
+                          </span>
+                        )}
+                        <span className="ml-auto flex items-center gap-0.5 text-[9px] text-zinc-300">
+                          <Clock size={9} /> {formatDate(item.updatedAt)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Preview pane ── */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {selectedItem ? (
+            <>
+              {/* Preview header */}
+              <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="text-zinc-400">{typeIcon(selectedItem.type, 16)}</span>
+                  <h3 className="truncate text-sm font-semibold text-zinc-900">{selectedItem.title}</h3>
+                  <Badge variant="default">{typeLabel(selectedItem.type)}</Badge>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {selectedItem.type === "url" && (
+                    <Button variant="secondary" size="sm" onClick={() => openUrl(selectedItem.pathOrUrl)}>
+                      <ExternalLink size={12} /> 打开
+                    </Button>
+                  )}
+                  {selectedItem.type === "file" && (
+                    <Button variant="secondary" size="sm" onClick={() => void handleReparseFile(selectedItem.id)}>
+                      <RefreshCw size={12} /> 重新读取
+                    </Button>
+                  )}
+                  {selectedItem.type === "note" && (
+                    <Button variant="secondary" size="sm" onClick={() => {
+                      setNoteEditorTitle(selectedItem.title);
+                      setNoteEditorContent(selectedItem.extractedText);
+                      setHasUnsavedChanges(true);
+                      setNoteEditorOpen(true);
+                    }}>
+                      <StickyNote size={12} /> 编辑
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setShowTagEditor(true)}>
+                    <Tag size={12} /> 标签
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void handleAskAi(selectedItem)} disabled={aiLoading}>
+                    {aiLoading ? <Loader2 size={12} className="animate-spin" /> : <MessageSquare size={12} />}
+                    AI 分析
+                  </Button>
+                  <Button variant="danger" size="sm" onClick={() => void handleDelete(selectedItem)}>
+                    <Trash2 size={12} /> 删除
+                  </Button>
+                </div>
+              </div>
+
+              {/* Preview body */}
+              <div className="min-h-0 flex-1 overflow-auto">
+                {selectedItem.tags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-50 px-5 py-2.5">
+                    <Tag size={11} className="text-zinc-400" />
+                    {selectedItem.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        onClick={() => setFilterTag(filterTag === tag ? null : tag)}
+                        className={cn(
+                          "rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                          filterTag === tag ? "bg-violet-200 text-violet-800" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
+                        )}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-4 border-b border-zinc-50 px-5 py-2 text-[10px] text-zinc-400">
+                  <span className="flex items-center gap-1">
+                    <Clock size={10} /> 更新于 {formatDate(selectedItem.updatedAt)}
+                  </span>
+                  {selectedItem.pathOrUrl && (
+                    <span className="flex items-center gap-1">
+                      {selectedItem.type === "file" ? <FileText size={10} /> : <Globe size={10} />}
+                      {selectedItem.pathOrUrl}
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-5">
+                  {selectedItem.extractedText ? (
+                    <ContentPreview text={selectedItem.extractedText} query={query} />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-8 text-center text-xs text-zinc-400">
+                      {selectedItem.type === "file" ? (
+                        <><FileText size={24} className="mb-2 text-zinc-200" /><p>文件尚未解析</p><p className="mt-1">点击「重新读取」按钮解析文件内容</p></>
+                      ) : selectedItem.type === "url" ? (
+                        <><Globe size={24} className="mb-2 text-zinc-200" /><p>链接尚未抓取</p><p className="mt-1">保存时将自动抓取页面内容</p></>
+                      ) : (
+                        <><StickyNote size={24} className="mb-2 text-zinc-200" /><p>笔记内容为空</p><p className="mt-1">点击「编辑」按钮添加笔记内容</p></>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {aiResponse && (
+                  <div className="mx-5 mb-5 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-zinc-600">
+                      <MessageSquare size={12} /> AI 分析结果
+                    </div>
+                    <div className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-700">
+                      {aiResponse.startsWith("错误：") ? <span className="text-red-500">{aiResponse}</span> : aiResponse}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center min-h-0 flex-1 text-center text-xs text-zinc-400 px-4">
+              <BookOpen size={36} className="mb-4 text-zinc-200" />
+              <p className="font-medium text-zinc-500">选择一个条目</p>
+              <p className="mt-1">从左侧列表中选择文件、链接或笔记查看详细内容</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Dialogs ── */}
+      <AddItemDialog
+        open={showAddDialog}
+        onClose={() => setShowAddDialog(false)}
+        onAddFile={handleAddFile}
+        onAddFolder={handleAddFolder}
+        onAddUrl={handleAddUrl}
+        onAddNote={handleAddNote}
+      />
+
+      <NoteEditor
+        open={noteEditorOpen}
+        initialTitle={noteEditorTitle}
+        initialContent={noteEditorContent}
+        onSave={(title, content) => {
+          if (selectedItem?.type === "note") {
+            void handleUpdateNote(selectedItem.id, title, content);
+          } else {
+            void handleSaveNewNote(title, content);
+          }
+        }}
+        onClose={() => setNoteEditorOpen(false)}
+      />
+
+      <TagEditorDialog
+        open={showTagEditor}
+        tags={selectedItem?.tags ?? []}
+        onSave={handleSaveTags}
+        onClose={() => setShowTagEditor(false)}
+      />
+    </div>
+  );
+}

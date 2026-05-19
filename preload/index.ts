@@ -1,0 +1,175 @@
+import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type {
+  AiSettings,
+  ChatMessage,
+  WorkspaceApi,
+  WorkspaceInput,
+  WorkspaceToolType,
+  AIConversation,
+  AIConversationMessage
+} from "../shared/types";
+
+const workspaceApi: WorkspaceApi = {
+  // Workspace CRUD
+  list: () => ipcRenderer.invoke("workspace:list"),
+  get: (id: number) => ipcRenderer.invoke("workspace:get", id),
+  create: (data: Partial<WorkspaceInput>) => ipcRenderer.invoke("workspace:create", data),
+  update: (id: number, data: Partial<WorkspaceInput>) =>
+    ipcRenderer.invoke("workspace:update", id, data),
+  delete: (id: number) => ipcRenderer.invoke("workspace:delete", id),
+
+  // Launch & tools
+  launch: (id: number) => ipcRenderer.invoke("workspace:launch", id),
+  runTool: (workspaceId: number, toolId: string) =>
+    ipcRenderer.invoke("workspace:runTool", workspaceId, toolId),
+
+  // Import / export / archive
+  exportWorkspace: (id: number) => ipcRenderer.invoke("workspace:export", id),
+  importWorkspace: () => ipcRenderer.invoke("workspace:import"),
+  getWorkspaceArchive: (id: number) => ipcRenderer.invoke("workspace:getArchive", id),
+
+  // File / folder pickers
+  pickFolder: () => ipcRenderer.invoke("workspace:pickFolder"),
+  pickFiles: () => ipcRenderer.invoke("workspace:pickFiles"),
+  pickProgram: () => ipcRenderer.invoke("tool:pickProgram"),
+  pickScript:  () => ipcRenderer.invoke("tool:pickScript"),
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
+  readFileForAi: (filePath: string) => ipcRenderer.invoke("workspace:readFileForAi", filePath),
+
+  // Tool target operations
+  validateToolTarget: (type: WorkspaceToolType, target: string) =>
+    ipcRenderer.invoke("tool:validateTarget", type, target),
+  testToolOpen: (type: WorkspaceToolType, target: string) =>
+    ipcRenderer.invoke("tool:testOpen", type, target),
+  resolveShortcut: (lnkPath: string) =>
+    ipcRenderer.invoke("tool:resolveShortcut", lnkPath),
+
+  // Installed apps search
+  searchInstalledApps: (keyword: string) =>
+    ipcRenderer.invoke("tool:searchInstalledApps", keyword),
+  refreshInstalledAppsCache: () =>
+    ipcRenderer.invoke("tool:refreshInstalledAppsCache"),
+
+  // AI settings
+  getAiSettings: () => ipcRenderer.invoke("ai:getSettings"),
+  saveAiSettings: (settings: AiSettings) => ipcRenderer.invoke("ai:saveSettings", settings),
+  sendAiMessage: (messages: ChatMessage[], settings: AiSettings) =>
+    ipcRenderer.invoke("ai:sendMessage", messages, settings),
+
+  // Chat history
+  getChatHistory: (workspaceId: number) =>
+    ipcRenderer.invoke("chat:getHistory", workspaceId),
+  saveChatHistory: (workspaceId: number, messages: ChatMessage[]) =>
+    ipcRenderer.invoke("chat:saveHistory", workspaceId, messages),
+
+  // Chat export
+  exportChatMarkdown: (workspaceName: string, messages: ChatMessage[]) =>
+    ipcRenderer.invoke("chat:exportMarkdown", workspaceName, messages),
+  exportChatWord: (workspaceName: string, messages: ChatMessage[]) =>
+    ipcRenderer.invoke("chat:exportWord", workspaceName, messages),
+  exportChatPdf: (workspaceName: string, messages: ChatMessage[]) =>
+    ipcRenderer.invoke("chat:exportPdf", workspaceName, messages),
+
+  // Context Builder
+  buildWorkspaceContext: (workspaceId: number, options?: { includeVaultDocuments?: boolean; maxTokens?: number }) =>
+    ipcRenderer.invoke("context:buildWorkspaceContext", workspaceId, options),
+
+  // Knowledge Vault
+  vaultList: () => ipcRenderer.invoke("vault:list"),
+  vaultCreate: (item) => ipcRenderer.invoke("vault:create", item),
+  vaultUpdate: (id, data) => ipcRenderer.invoke("vault:update", id, data),
+  vaultDelete: (id) => ipcRenderer.invoke("vault:delete", id),
+  vaultSearch: (options) => ipcRenderer.invoke("vault:search", options),
+  vaultAddFile: (filePath) => ipcRenderer.invoke("vault:addFile", filePath),
+  vaultAddFolder: (folderPath) => ipcRenderer.invoke("vault:addFolder", folderPath),
+  vaultAddUrl: (url, title) => ipcRenderer.invoke("vault:addUrl", url, title),
+  vaultReparseFile: (id) => ipcRenderer.invoke("vault:reparseFile", id),
+  vaultAddNote: (title, content) => ipcRenderer.invoke("vault:addNote", title, content),
+  vaultUpdateNote: (id, title, content) => ipcRenderer.invoke("vault:updateNote", id, title, content),
+  vaultListTags: () => ipcRenderer.invoke("vault:listTags"),
+  vaultAskAi: (id) => ipcRenderer.invoke("vault:askAi", id),
+  vaultAskAiStream: (id: string) => ipcRenderer.invoke("vault:askAiStream", id),
+
+  // ── AI Window (Session API + Stream) ─────────────────────────────────
+  ai: {
+    sendMessage: (messages: import("../shared/ai/types").AIMessage[]) => ipcRenderer.invoke("ai:sendChatMessage", messages),
+    startStream: (messages: import("../shared/ai/types").AIMessage[]) =>
+      ipcRenderer.invoke("ai:startStream", messages),
+    stopStream: (streamId: string) =>
+      ipcRenderer.invoke("ai:stopStream", streamId),
+    onStreamChunk: (callback: (chunk: { streamId: string; content?: string; done: boolean; fullContent?: string; error?: string }) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, chunk: any) => callback(chunk);
+      ipcRenderer.on("ai:stream-chunk", handler);
+      return () => {
+        ipcRenderer.removeListener("ai:stream-chunk", handler);
+      };
+    },
+    ask: (userMessage: string, systemPrompt?: string) => ipcRenderer.invoke("ai:ask", userMessage, systemPrompt),
+    createSession: (targetType: string, targetId: string, label?: string) => ipcRenderer.invoke("ai:createSession", targetType, targetId, label),
+    deleteSession: (sessionId: string) => ipcRenderer.invoke("ai:deleteSession", sessionId),
+    listSessions: (targetType?: string) => ipcRenderer.invoke("ai:listSessions", targetType),
+    getSession: (sessionId: string) => ipcRenderer.invoke("ai:getSession", sessionId),
+    getOrCreateSession: (targetType: string, targetId: string, label?: string) => ipcRenderer.invoke("ai:getOrCreateSession", targetType, targetId, label),
+    clearSession: (sessionId: string) => ipcRenderer.invoke("ai:clearSession", sessionId),
+    addMessage: (sessionId: string, message: import("../shared/ai/types").AIMessage) => ipcRenderer.invoke("ai:addMessage", sessionId, message),
+    getMessages: (sessionId: string, limit?: number) => ipcRenderer.invoke("ai:getMessages", sessionId, limit),
+    setMessages: (sessionId: string, messages: import("../shared/ai/types").AIMessage[]) => ipcRenderer.invoke("ai:setMessages", sessionId, messages),
+    getProvider: () => ipcRenderer.invoke("ai:getProvider"),
+    updateSettings: (apiKey: string, baseUrl?: string, model?: string) => ipcRenderer.invoke("ai:updateSettings", apiKey, baseUrl, model),
+    getSettings: () => ipcRenderer.invoke("ai:getSettings"),
+  },
+
+  // ── AI Workspace Window ───────────────────────────────────────────────
+  aiWorkspace: {
+    open: (workspaceId: number, label: string) =>
+      ipcRenderer.invoke("ai-workspace:open", workspaceId, label),
+    close: (workspaceId: number) =>
+      ipcRenderer.invoke("ai-workspace:close", workspaceId),
+    isOpen: (workspaceId: number) =>
+      ipcRenderer.invoke("ai-workspace:isOpen", workspaceId),
+    startStream: (messages: import("../shared/ai/types").AIMessage[], workspaceContext?: string) =>
+      ipcRenderer.invoke("ai-workspace:startStream", messages, workspaceContext),
+    stopStream: (streamId: string) =>
+      ipcRenderer.invoke("ai-workspace:stopStream", streamId),
+    pickFiles: () =>
+      ipcRenderer.invoke("ai-workspace:pickFiles"),
+    parseAttachment: (filePath: string) =>
+      ipcRenderer.invoke("ai-workspace:parseAttachment", filePath),
+    buildContext: (workspaceId: number) =>
+      ipcRenderer.invoke("ai-workspace:buildContext", workspaceId),
+    onStreamChunk: (callback: (chunk: import("../shared/ai/windowTypes").AIWorkspaceStreamChunk) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, chunk: import("../shared/ai/windowTypes").AIWorkspaceStreamChunk) =>
+        callback(chunk);
+      ipcRenderer.on("ai-workspace:stream-chunk", handler);
+      return () => {
+        ipcRenderer.removeListener("ai-workspace:stream-chunk", handler);
+      };
+    },
+  },
+
+  // ── AI Conversation API (Phase 2-D-1) ──────────────────────────────
+  aiConversation: {
+    list: (workspaceId: number | null) =>
+      ipcRenderer.invoke("conversation:list", workspaceId),
+    get: (id: string) =>
+      ipcRenderer.invoke("conversation:get", id),
+    create: (workspaceId: number | null, title?: string, model?: string) =>
+      ipcRenderer.invoke("conversation:create", workspaceId, title, model),
+    updateTitle: (id: string, title: string) =>
+      ipcRenderer.invoke("conversation:updateTitle", id, title),
+    delete: (id: string) =>
+      ipcRenderer.invoke("conversation:delete", id),
+    listMessages: (conversationId: string) =>
+      ipcRenderer.invoke("conversation:listMessages", conversationId),
+    addMessage: (conversationId: string, role: "user" | "assistant" | "system", content: string) =>
+      ipcRenderer.invoke("conversation:addMessage", conversationId, role, content),
+    deleteMessages: (conversationId: string) =>
+      ipcRenderer.invoke("conversation:deleteMessages", conversationId),
+    getLastActive: (workspaceId: number | null) =>
+      ipcRenderer.invoke("conversation:getLastActive", workspaceId),
+    touch: (id: string) =>
+      ipcRenderer.invoke("conversation:touch", id),
+  },
+};
+
+contextBridge.exposeInMainWorld("workspace", workspaceApi);

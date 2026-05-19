@@ -1,0 +1,350 @@
+// ── Tool types ────────────────────────────────────────────────────────────────
+
+export type WorkspaceToolType =
+  | "app"      // open an application executable
+  | "file"     // open a file with the default program
+  | "folder"   // open a folder in the file manager
+  | "url"      // open a URL in the default browser
+  | "script"   // run a script file (.bat, .sh, etc.)
+  | "command"; // run a raw shell command (advanced)
+
+export interface WorkspaceTool {
+  id: string;
+  name: string;
+  type: WorkspaceToolType;
+  /** path (app/file/folder/script) | URL (url) | shell command string (command) */
+  target: string;
+  args?: string[];
+  createdAt: string;
+}
+
+// ── Workspace data model ──────────────────────────────────────────────────────
+
+export interface WorkspaceInput {
+  name: string;
+  description: string;
+  /** Root folder of the project. Used for launching, tool cwd, and AI context. */
+  projectFolder: string;
+  openProjectFolderOnLaunch: boolean;
+  commands: string[];
+  urls: string[];
+  files: string[];
+  aiContext: string;
+  tools: WorkspaceTool[];
+}
+
+export interface Workspace extends WorkspaceInput {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ── Knowledge Vault types ─────────────────────────────────────────────────────
+
+export type VaultItemType = "file" | "url" | "note";
+
+export interface VaultItem {
+  id: string;
+  title: string;
+  type: VaultItemType;
+  /** File path, URL, or note content depending on type */
+  pathOrUrl: string;
+  tags: string[];
+  /** Extracted text content for full-text search */
+  extractedText: string;
+  /** For type="file": original file path; for type="url": bookmark URL; for type="note": the note body */
+  sourcePath?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VaultSearchResult {
+  item: VaultItem;
+  /** A snippet of the matching content */
+  snippet: string;
+  /** Relevance score (higher = more relevant) */
+  score: number;
+}
+
+export interface VaultSearchOptions {
+  query: string;
+  tags?: string[];
+  type?: VaultItemType;
+  limit?: number;
+}
+
+// ── Result types ──────────────────────────────────────────────────────────────
+
+export interface LaunchResult {
+  success: boolean;
+  errors: string[];
+}
+
+export interface ExportResult {
+  canceled: boolean;
+  filePath?: string;
+}
+
+export interface ToolRunResult {
+  success: boolean;
+  output: string;
+}
+
+// ── AI / chat types ───────────────────────────────────────────────────────────
+
+export interface AiSettings {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant" | "system";
+  content: string;
+}
+
+export interface WorkspaceArchive {
+  workspace: Workspace;
+  chatHistory: ChatMessage[];
+  exportedAt: string;
+}
+
+export interface FileReadResult {
+  name: string;
+  path: string;
+  type: "text" | "data" | "unsupported";
+  content: string;
+}
+
+// ── Context builder types ─────────────────────────────────────────────────────
+
+export interface BuildContextOptions {
+  /** Maximum estimated token count. Default 4000. Use 0 for no limit. */
+  maxTokens?: number;
+  /** Include Knowledge Vault documents (requires vaultItems to be passed). */
+  includeVaultDocuments?: boolean;
+  /** Pre-fetched VaultItem[] to inject. When omitted, vault section is skipped. */
+  vaultItems?: VaultItem[];
+}
+
+export interface BuiltContext {
+  /** The assembled system prompt text */
+  prompt: string;
+  /** Estimated token count (rough: chars / 4) */
+  estimatedTokens: number;
+  /** Per-section breakdown for debugging */
+  sections: { name: string; chars: number }[];
+}
+
+// ── Tool target validation ────────────────────────────────────────────────────
+
+export interface ToolTargetValidationResult {
+  /** Whether the tool can be added (false = hard error, blocks add button). */
+  canAdd: boolean;
+  /** Hard error message in Chinese — shown in red. */
+  errorMessage?: string;
+  /** Soft warning in Chinese — canAdd is still true, shown in yellow. */
+  warningMessage?: string;
+  /** For .lnk shortcuts: the resolved executable path. */
+  resolvedPath?: string;
+  /** Suggested display name to auto-fill into the name field. */
+  suggestedName?: string;
+  /** Human-readable detection line, e.g. "快捷方式有效，目标为 chrome.exe". */
+  detectionInfo?: string;
+}
+
+export interface ShortcutResolveResult {
+  success: boolean;
+  targetPath?: string;
+  appName?: string;
+  errorMessage?: string;
+}
+
+export interface ToolTestResult {
+  success: boolean;
+  message: string;
+}
+
+// ── Installed App types ──────────────────────────────────────────────────────
+
+export interface InstalledApp {
+  /** Display name – extracted from shortcut name or file stem. */
+  name: string;
+  /** Full absolute path to the executable (resolved for .lnk). */
+  path: string;
+  /** Original source path (the .lnk or .exe location). */
+  sourcePath: string;
+  /** Whether this entry came from a .lnk shortcut. */
+  isShortcut: boolean;
+}
+
+// ── Conversation Persistence Types (Phase 2-D-1) ─────────────────────────────
+
+export interface AIConversation {
+  id: string;
+  workspaceId: number | null;
+  title: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+  lastOpenedAt: string;
+}
+
+export interface AIConversationMessage {
+  id: string;
+  conversationId: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  createdAt: string;
+}
+
+export interface AIConversationRepository {
+  open(): Promise<void>;
+  close(): Promise<void>;
+
+  // Conversation CRUD
+  listConversations(workspaceId: number | null): Promise<AIConversation[]>;
+  getConversation(id: string): Promise<AIConversation | null>;
+  createConversation(workspaceId: number | null, title?: string, model?: string): Promise<AIConversation>;
+  updateConversationTitle(id: string, title: string): Promise<AIConversation>;
+  deleteConversation(id: string): Promise<void>;
+
+  // Message CRUD
+  listMessages(conversationId: string): Promise<AIConversationMessage[]>;
+  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string): Promise<AIConversationMessage>;
+  deleteMessages(conversationId: string): Promise<void>;
+
+  // Last active
+  getLastActiveConversation(workspaceId: number | null): Promise<AIConversation | null>;
+  touchConversation(id: string): Promise<void>;
+}
+
+// ── IPC API surface ───────────────────────────────────────────────────────────
+
+export interface AIWindowApi {
+  sendMessage(messages: import("./ai/types").AIMessage[]): Promise<string>;
+  startStream(messages: import("./ai/types").AIMessage[]): Promise<{ streamId: string }>;
+  stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
+  onStreamChunk(callback: (chunk: { streamId: string; content?: string; done: boolean; fullContent?: string; error?: string }) => void): () => void;
+  ask(userMessage: string, systemPrompt?: string): Promise<string>;
+  createSession(targetType: "workspace" | "vaultItem", targetId: string, label?: string): Promise<import("./ai/windowTypes").AISessionData>;
+  deleteSession(sessionId: string): Promise<boolean>;
+  listSessions(targetType?: "workspace" | "vaultItem"): Promise<import("./ai/windowTypes").AISessionData[]>;
+  getSession(sessionId: string): Promise<import("./ai/windowTypes").AISessionData | null>;
+  getOrCreateSession(targetType: "workspace" | "vaultItem", targetId: string, label?: string): Promise<import("./ai/windowTypes").AISessionData>;
+  clearSession(sessionId: string): Promise<void>;
+  addMessage(sessionId: string, message: import("./ai/types").AIMessage): Promise<import("./ai/windowTypes").AISessionData>;
+  getMessages(sessionId: string, limit?: number): Promise<import("./ai/types").AIMessage[]>;
+  setMessages(sessionId: string, messages: import("./ai/types").AIMessage[]): Promise<import("./ai/windowTypes").AISessionData>;
+  getProvider(): Promise<string>;
+  updateSettings(apiKey: string, baseUrl?: string, model?: string): Promise<void>;
+  getSettings(): Promise<{ apiKey: string; baseUrl: string; model: string }>;
+}
+
+// ── AI Workspace Window API ──────────────────────────────────────────────────
+
+export interface AiWorkspaceApi {
+  open(workspaceId: number, label: string): Promise<void>;
+  close(workspaceId: number): Promise<void>;
+  isOpen(workspaceId: number): Promise<boolean>;
+  startStream(messages: import("./ai/types").AIMessage[], workspaceContext?: string): Promise<{ streamId: string }>;
+  stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
+  pickFiles(): Promise<string[]>;
+  parseAttachment(filePath: string): Promise<FileReadResult>;
+  buildContext(workspaceId: number): Promise<{ workspaceId: number }>;
+  onStreamChunk(callback: (chunk: import("./ai/windowTypes").AIWorkspaceStreamChunk) => void): () => void;
+}
+
+// ── AI Conversation API (Phase 2-D-1) ────────────────────────────────────────
+
+export interface AiConversationApi {
+  list(workspaceId: number | null): Promise<AIConversation[]>;
+  get(id: string): Promise<AIConversation | null>;
+  create(workspaceId: number | null, title?: string, model?: string): Promise<AIConversation>;
+  updateTitle(id: string, title: string): Promise<AIConversation>;
+  delete(id: string): Promise<void>;
+  listMessages(conversationId: string): Promise<AIConversationMessage[]>;
+  addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string): Promise<AIConversationMessage>;
+  deleteMessages(conversationId: string): Promise<void>;
+  getLastActive(workspaceId: number | null): Promise<AIConversation | null>;
+  touch(id: string): Promise<void>;
+}
+
+export interface WorkspaceApi {
+  ai: AIWindowApi;
+  aiWorkspace: AiWorkspaceApi;
+  aiConversation: AiConversationApi;
+  // Workspace CRUD
+  list(): Promise<Workspace[]>;
+  get(id: number): Promise<Workspace | null>;
+  create(data: Partial<WorkspaceInput>): Promise<Workspace>;
+  update(id: number, data: Partial<WorkspaceInput>): Promise<Workspace>;
+  delete(id: number): Promise<void>;
+
+  // Launch & tools
+  launch(id: number): Promise<LaunchResult>;
+  /** Execute a tool by its stable id (not display name). */
+  runTool(workspaceId: number, toolId: string): Promise<ToolRunResult>;
+
+  // Import / export / archive
+  exportWorkspace(id: number): Promise<ExportResult>;
+  importWorkspace(): Promise<Workspace | null>;
+  getWorkspaceArchive(id: number): Promise<WorkspaceArchive>;
+
+  // File / folder pickers
+  pickFolder(): Promise<string | null>;
+  pickFiles(): Promise<string[]>;
+  /** Open dialog filtered for programs (.exe, .lnk, .bat, .cmd). */
+  pickProgram(): Promise<string | null>;
+  /** Open dialog filtered for script files (.bat, .cmd, .ps1, .py, .js, etc.). */
+  pickScript(): Promise<string | null>;
+  getPathForFile(file: File): string;
+  readFileForAi(filePath: string): Promise<FileReadResult>;
+
+  // Tool target operations
+  /** Validate a tool target path or URL before adding. Returns Chinese error/warning messages. */
+  validateToolTarget(type: WorkspaceToolType, target: string): Promise<ToolTargetValidationResult>;
+  /** Try to open or run the target. For scripts, the caller must ask for confirmation first. */
+  testToolOpen(type: WorkspaceToolType, target: string): Promise<ToolTestResult>;
+  /** Resolve a Windows .lnk shortcut to its target executable. */
+  resolveShortcut(lnkPath: string): Promise<ShortcutResolveResult>;
+
+  // Installed apps search
+  /** Search installed applications by keyword. Returns all if keyword is empty. */
+  searchInstalledApps(keyword: string): Promise<InstalledApp[]>;
+  /** Force‑rebuild the installed apps cache by re‑scanning all locations. */
+  refreshInstalledAppsCache(): Promise<InstalledApp[]>;
+
+  // AI settings
+  getAiSettings(): Promise<AiSettings>;
+  saveAiSettings(settings: AiSettings): Promise<void>;
+  sendAiMessage(messages: ChatMessage[], settings: AiSettings): Promise<string>;
+
+  // Chat history
+  getChatHistory(workspaceId: number): Promise<ChatMessage[]>;
+  saveChatHistory(workspaceId: number, messages: ChatMessage[]): Promise<void>;
+
+  // Chat export
+  exportChatMarkdown(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
+  exportChatWord(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
+  exportChatPdf(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
+
+  // Context Builder
+  buildWorkspaceContext(workspaceId: number, options?: BuildContextOptions): Promise<BuiltContext>;
+
+  // Knowledge Vault
+  vaultList(): Promise<VaultItem[]>;
+  vaultCreate(item: Omit<VaultItem, "id" | "createdAt" | "updatedAt">): Promise<VaultItem>;
+  vaultUpdate(id: string, data: Partial<Omit<VaultItem, "id" | "createdAt" | "updatedAt">>): Promise<VaultItem>;
+  vaultDelete(id: string): Promise<void>;
+  vaultSearch(options: VaultSearchOptions): Promise<VaultSearchResult[]>;
+  vaultAddFile(filePath: string): Promise<VaultItem>;
+  vaultAddFolder(folderPath: string): Promise<VaultItem[]>;
+  vaultAddUrl(url: string, title?: string): Promise<VaultItem>;
+  vaultReparseFile(id: string): Promise<VaultItem>;
+  vaultAddNote(title: string, content: string): Promise<VaultItem>;
+  vaultUpdateNote(id: string, title: string, content: string): Promise<VaultItem>;
+  vaultListTags(): Promise<string[]>;
+  vaultAskAi(itemId: string): Promise<string>;
+  vaultAskAiStream(itemId: string): Promise<{ streamId: string }>;
+}

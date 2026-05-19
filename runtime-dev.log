@@ -1,0 +1,18 @@
+
+> workspace-drawer@1.0.0 dev
+> concurrently "npm:dev:renderer" "npm:dev:electron"
+
+[dev:renderer] 
+[dev:renderer] > workspace-drawer@1.0.0 dev:renderer
+[dev:renderer] > vite --host 127.0.0.1
+[dev:renderer] 
+[dev:electron] 
+[dev:electron] > workspace-drawer@1.0.0 dev:electron
+[dev:electron] > wait-on http://127.0.0.1:5173 && tsc -p tsconfig.node.json && electron .
+[dev:electron] 
+[dev:renderer] [2m10:46:09[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
+[dev:renderer] 
+[dev:renderer]   [32m[1mVITE[22m v8.0.13[39m  [2mready in [0m[1m289[22m[2m[0m ms[22m
+[dev:renderer] 
+[dev:renderer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m5173[22m/[39m
+[dev:electron] 
