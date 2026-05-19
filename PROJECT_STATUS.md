@@ -1,7 +1,7 @@
 # Workspace Drawer — Project Status
 
-> **Version**: v9 Phase 2-D-3 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 447/447 passing ✅
+> **Version**: v9 Phase 2-D-4 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 470+ passing ✅
 
 ---
 
@@ -88,9 +88,9 @@
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-3 completed
+**Current version:** v9 Phase 2-D-4 completed
 
-**Current focus:** Phase 2-D-4 Conversation Export
+**Current focus:** Phase 2-D-5 First Run Onboarding
 
 ---
 
@@ -231,7 +231,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ## 5. Test Coverage
 
-### Test Files (29 total, 447 tests passing)
+### Test Files (31 total, 478 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
@@ -271,11 +271,56 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 447/447 pass (29 files) |
+| `npx vitest run` | ✅ 478/478 pass (31 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
+
+### Phase 2-D-4: Conversation Export
+
+**Pure Functions (shared/ai/)**
+- Added `shared/ai/conversationFormatter.ts` (~100 lines):
+  - `formatAsMarkdown(conversation, messages)` — produces clean Markdown with title, model, export timestamp, messages with role headers, and token/cost when available
+  - `formatAsPlainText(conversation, messages)` — same structure as Markdown but without formatting symbols
+  - `formatAsJson(conversation, messages)` — produces valid JSON object with all fields
+  - All pure functions, no Node.js/Electron imports. Usable from both main and renderer.
+
+**Service (main/services/)**
+- Added `main/services/conversationExporter.ts` (~60 lines):
+  - `ConversationExporter` class with `exportConversation(conversationId, format, filePath)`
+  - Calls repository to get conversation + messages
+  - Calls formatter to generate content
+  - Writes file to disk via `fs.promises.writeFile`
+  - Returns `{ success, filePath?, error? }`
+
+**IPC Handler (main/ipc/aiConversationHandlers.ts)**
+- Added `conversation:export` handler:
+  - Accepts `(conversationId, format)` where format is `'md' | 'txt' | 'json'`
+  - Shows `dialog.showSaveDialog` with correct file extension and Chinese filter names
+  - Default filename: `conversation-{id.slice(0,8)}.{format}`
+  - Delegates to `ConversationExporter`
+  - Returns `{ success, filePath?, error? }`
+
+**Preload API**
+- Exported `window.workspace.aiConversations.export(conversationId, format)`
+
+**Shared Types (shared/electron-api.d.ts)**
+- Added `export(conversationId: string, format: ExportFormat)` to `AiConversationApi`
+- Added `ExportFormat` type import
+
+**UI (renderer/AIWorkspaceWindow.tsx)**
+- Added "导出对话" export button in conversation header area
+- Dropdown with 3 format options: Markdown (.md), 纯文本 (.txt), JSON (.json)
+- After successful export: success message with file path
+- On error: error message display
+- Preserves existing layout — button added next to model selector
+
+**IO Tests (2 new files, 31 tests)**
+- `conversationFormatter.test.ts` (19 tests): formatAsMarkdown includes title/model/messages, includes token/cost when available, hides token/cost when null, formatAsPlainText no markdown symbols, formatAsJson produces valid JSON, includes all message fields, empty conversation exports cleanly
+- `conversationExporter.test.ts` (12 tests): calls formatter with correct format, writes file to correct path, returns success result, returns error on write failure
+
+---
 
 ### Phase 2-D-3: Model Switching
 

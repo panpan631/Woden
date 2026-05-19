@@ -9,14 +9,17 @@
  * Uses AIConversationRepository for SQLite persistence.
  */
 
-import { ipcMain } from "electron";
+import { ipcMain, dialog } from "electron";
 import path from "node:path";
 import { app } from "electron";
 import { AIConversationRepository } from "../../database/aiConversationRepository";
+import { ConversationExporter } from "../services/conversationExporter";
+import type { ExportFormat } from "../../shared/ai/conversationFormatter";
 
 // ── Singleton ─────────────────────────────────────────────────────────────────
 
 let repository: AIConversationRepository | null = null;
+let exporter: ConversationExporter | null = null;
 
 async function getRepository(): Promise<AIConversationRepository> {
   if (!repository) {
@@ -25,6 +28,14 @@ async function getRepository(): Promise<AIConversationRepository> {
     repository = await AIConversationRepository.open(dbPath);
   }
   return repository;
+}
+
+async function getExporter(): Promise<ConversationExporter> {
+  if (!exporter) {
+    const repo = await getRepository();
+    exporter = new ConversationExporter(repo);
+  }
+  return exporter;
 }
 
 // ── Register handlers ─────────────────────────────────────────────────────────
@@ -164,6 +175,56 @@ export function registerAiConversationHandlers(): void {
     ): Promise<ReturnType<AIConversationRepository["getConversationUsage"]>> => {
       const repo = await getRepository();
       return repo.getConversationUsage(conversationId);
+    }
+  );
+
+  // ── Export (Phase 2-D-4) ──────────────────────────────────────────────────
+
+  ipcMain.handle(
+    "conversation:export",
+    async (
+      _event,
+      conversationId: string,
+      format: ExportFormat
+    ): Promise<{ success: boolean; filePath?: string; error?: string }> => {
+      try {
+        // ── File extension map ──
+        const extensionMap: Record<ExportFormat, string> = {
+          md: "Markdown 文件 (*.md);;*.md",
+          txt: "文本文件 (*.txt);;*.txt",
+          json: "JSON 文件 (*.json);;*.json",
+        };
+
+        const filterNameMap: Record<ExportFormat, string> = {
+          md: "导出对话为 Markdown",
+          txt: "导出对话为 纯文本",
+          json: "导出对话为 JSON",
+        };
+
+        // ── Show save dialog ──
+        const result = await dialog.showSaveDialog({
+          title: filterNameMap[format] ?? "导出对话",
+          filters: [
+            {
+              name: filterNameMap[format] ?? "导出文件",
+              extensions: [format],
+            },
+          ],
+          defaultPath: `conversation-${conversationId.slice(0, 8)}.${format}`,
+        });
+
+        if (result.canceled || !result.filePath) {
+          return { success: false, error: "用户取消了导出" };
+        }
+
+        // ── Perform export ──
+        const exp = await getExporter();
+        return exp.exportConversation(conversationId, format, result.filePath);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "导出对话时发生未知错误";
+        return { success: false, error: message };
+      }
     }
   );
 }

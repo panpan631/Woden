@@ -117,17 +117,19 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - ✅ `shared/ai/costCalculator.ts` — ~80 lines (Phase 2-D-2: token/cost pure functions)
 - ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
 - ✅ `shared/ai/modelCatalog.ts` — ~40 lines (Phase 2-D-3: model definitions and normalization)
+- ✅ `shared/ai/conversationFormatter.ts` — ~100 lines (Phase 2-D-4: conversation export formatters)
 - ✅ `renderer/App.tsx` — ~200 lines
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
-- ✅ `renderer/AIWorkspaceWindow.tsx` — ~450 lines (streaming + conversation sidebar + usage display)
+- ✅ `renderer/AIWorkspaceWindow.tsx` — ~480 lines (streaming + conversation sidebar + usage display + export button)
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
 - ✅ `database/vaultRepository.ts` — ~260 lines
 - ✅ `database/workspaceRepository.ts` — ~200 lines
 - ✅ `database/aiConversationRepository.ts` — ~350 lines (Phase 2-D-1 + Phase 2-D-2: token/cost columns + aggregation)
+- ✅ `main/services/conversationExporter.ts` — ~60 lines (Phase 2-D-4: export service)
 - ✅ `main/ipc/aiHandlers.ts` — ~170 lines
 - ✅ `main/ipc/vaultHandlers.ts` — ~80 lines
 - ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
-- ✅ `main/ipc/aiConversationHandlers.ts` — ~110 lines (11 thin IPC channels)
+- ✅ `main/ipc/aiConversationHandlers.ts` — ~130 lines (13 thin IPC channels, including export)
 
 ### Files That Exceed Guidelines
 

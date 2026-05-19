@@ -173,6 +173,9 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("conversation:touch", id),
     getUsageSummary: (conversationId: string) =>
       ipcRenderer.invoke("conversation:getUsageSummary", conversationId),
+    /** Phase 2-D-4: Export conversation to a local file. */
+    export: (conversationId: string, format: "md" | "txt" | "json") =>
+      ipcRenderer.invoke("conversation:export", conversationId, format),
   },
 };
 

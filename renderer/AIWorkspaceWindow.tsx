@@ -12,6 +12,10 @@
  * - Usage footer under assistant messages
  * - Conversation aggregate usage summary in header
  *
+ * Phase 2-D-4: Conversation Export
+ * - Export button in header with format selection menu
+ * - Supports Markdown, Plain Text, and JSON export
+ *
  * Renders a multi-turn chat interface with streaming output,
  * stop generation, drag-and-drop/file picker attachments,
  * and workspace context injection.
@@ -40,6 +44,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
 } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
@@ -64,12 +69,14 @@ interface ConversationListItem {
   messages: AIConversationMessage[];
 }
 
+type ExportFormat = "md" | "txt" | "json";
+
 // ── Auto-title helper (pure function, no IPC) ────────────────────────────────
 
 export function generateAutoTitle(content: string): string {
   const cleaned = content.replace(/\s+/g, " ").trim();
   if (cleaned.length <= 40) return cleaned;
-  return cleaned.slice(0, 40) + "…";
+  return cleaned.slice(0, 40) + "\u2026";
 }
 
 // ── URL parameter parsing ────────────────────────────────────────────────────
@@ -79,7 +86,7 @@ function getUrlParams(): { workspaceId: number; label: string } {
   const searchParams = new URLSearchParams(hash.split("?")[1] ?? "");
   return {
     workspaceId: parseInt(searchParams.get("workspaceId") ?? "0", 10),
-    label: searchParams.get("label") ?? "AI 助手",
+    label: searchParams.get("label") ?? "AI \u52a9\u624b",
   };
 }
 
@@ -102,9 +109,9 @@ export function AIWorkspaceWindow() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50">
             <Bot size={24} className="text-red-400" />
           </div>
-          <h3 className="text-sm font-semibold text-zinc-800">AI 工作空间 API 未就绪</h3>
+          <h3 className="text-sm font-semibold text-zinc-800">AI \u5de5\u4f5c\u7a7a\u95f4 API \u672a\u5c31\u7eea</h3>
           <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-            预加载脚本可能未正确加载。请检查 preload 路径配置并重启应用。
+            \u9884\u52a0\u8f7d\u811a\u672c\u53ef\u80fd\u672a\u6b63\u786e\u52a0\u8f7d\u3002\u8bf7\u68c0\u67e5 preload \u8def\u5f84\u914d\u7f6e\u5e76\u91cd\u542f\u5e94\u7528\u3002
           </p>
         </div>
       </div>
@@ -143,9 +150,15 @@ export function AIWorkspaceWindow() {
   // Phase 2-D-3: Model switching
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
 
+  // Phase 2-D-4: Export
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportSuccess, setExportSuccess] = useState<string | null>(null);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   // ── Load conversations on mount ────────────────────────────────────────
 
@@ -250,7 +263,6 @@ export function AIWorkspaceWindow() {
           const finalContent = chunk.fullContent ?? streamingContent;
           const activeId = activeConversationIdRef.current;
           if (activeId && finalContent) {
-            // Phase 2-D-2: Extract usage from chunk if available, calculate cost
             let usage:
               | {
                   promptTokens: number | null;
@@ -394,6 +406,7 @@ export function AIWorkspaceWindow() {
       }
       setStreamingContent("");
       setError(null);
+      setExportSuccess(null);
     },
     [activeConversationId, loadConversations, loadConversationUsage]
   );
@@ -404,7 +417,7 @@ export function AIWorkspaceWindow() {
     try {
       const conv = await window.workspace.aiConversation.create(
         effectiveWorkspaceId,
-        "新对话",
+        "\u65b0\u5bf9\u8bdd",
         selectedModel
       );
       if (activeConversationId) {
@@ -419,6 +432,7 @@ export function AIWorkspaceWindow() {
       setStreamingContent("");
       setError(null);
       setConversationUsage(null);
+      setExportSuccess(null);
     } catch (err) {
       console.warn("Failed to create conversation:", err);
     }
@@ -498,6 +512,53 @@ export function AIWorkspaceWindow() {
     [activeConversationId, conversations, loadConversationUsage]
   );
 
+  // ── Phase 2-D-4: Export conversation ──────────────────────────────────
+
+  const handleExport = useCallback(
+    async (format: ExportFormat) => {
+      if (!activeConversationId) return;
+      setExportMenuOpen(false);
+      setExportSuccess(null);
+      setExporting(true);
+
+      try {
+        const result = await window.workspace.aiConversation.export(
+          activeConversationId,
+          format
+        );
+
+        if (result.success && result.filePath) {
+          setExportSuccess(`\u5bf9\u8bdd\u5df2\u5bfc\u51fa\u5230: ${result.filePath}`);
+          setTimeout(() => setExportSuccess(null), 8000);
+        } else {
+          setError(result.error ?? "\u5bfc\u51fa\u5931\u8d25");
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "\u5bfc\u51fa\u5bf9\u8bdd\u65f6\u53d1\u751f\u9519\u8bef");
+      } finally {
+        setExporting(false);
+      }
+    },
+    [activeConversationId]
+  );
+
+  // ── Close export menu on outside click ────────────────────────────────
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    }
+    if (exportMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [exportMenuOpen]);
+
   // ── Send message / start streaming ─────────────────────────────────────
 
   const handleSend = useCallback(async () => {
@@ -512,7 +573,7 @@ export function AIWorkspaceWindow() {
       try {
         const conv = await window.workspace.aiConversation.create(
           effectiveWorkspaceId,
-          "新对话",
+          "\u65b0\u5bf9\u8bdd",
           selectedModel
         );
         convId = conv.id;
@@ -522,7 +583,7 @@ export function AIWorkspaceWindow() {
           { conversation: conv, messages: [] },
         ]);
       } catch (err) {
-        setError("创建对话失败");
+        setError("\u521b\u5efa\u5bf9\u8bdd\u5931\u8d25");
         return;
       }
     }
@@ -530,7 +591,7 @@ export function AIWorkspaceWindow() {
     let userContent = text;
     if (attachments.length > 0) {
       const attachmentTexts = attachments.map(
-        (a) => `[附件: ${a.name}]\n${a.content.slice(0, 2000)}`
+        (a) => `[\u9644\u4ef6: ${a.name}]\n${a.content.slice(0, 2000)}`
       );
       userContent = `${text ? text + "\n\n" : ""}${attachmentTexts.join("\n\n---\n\n")}`;
     }
@@ -544,7 +605,7 @@ export function AIWorkspaceWindow() {
       setMessages((prev) => [...prev, savedMessage]);
 
       const conv = conversations.find((c) => c.conversation.id === convId);
-      if (conv && conv.conversation.title === "新对话") {
+      if (conv && conv.conversation.title === "\u65b0\u5bf9\u8bdd") {
         const autoTitle = generateAutoTitle(userContent);
         if (autoTitle) {
           await window.workspace.aiConversation.updateTitle(convId, autoTitle);
@@ -591,7 +652,7 @@ export function AIWorkspaceWindow() {
       setStreamId(sid);
     } catch (err) {
       setStreaming(false);
-      setError(err instanceof Error ? err.message : "发送消息失败");
+      setError(err instanceof Error ? err.message : "\u53d1\u9001\u6d88\u606f\u5931\u8d25");
     }
   }, [
     input,
@@ -610,7 +671,7 @@ export function AIWorkspaceWindow() {
     if (streamId) {
       await window.workspace.aiWorkspace.stopStream(streamId);
       if (streamingContent) {
-        const partialContent = streamingContent + "\n\n[生成已停止]";
+        const partialContent = streamingContent + "\n\n[\u751f\u6210\u5df2\u505c\u6b62]";
         const activeId = activeConversationIdRef.current;
         if (activeId) {
           try {
@@ -709,7 +770,7 @@ export function AIWorkspaceWindow() {
           {
             name: file.name,
             path: "",
-            content: `[拖放文件: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
+            content: `[\u62d6\u653e\u6587\u4ef6: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
           },
         ]);
       }
@@ -752,10 +813,10 @@ export function AIWorkspaceWindow() {
     const diffHour = Math.floor(diffMs / 3600000);
     const diffDay = Math.floor(diffMs / 86400000);
 
-    if (diffMin < 1) return "刚刚";
-    if (diffMin < 60) return `${diffMin} 分钟前`;
-    if (diffHour < 24) return `${diffHour} 小时前`;
-    if (diffDay < 7) return `${diffDay} 天前`;
+    if (diffMin < 1) return "\u521a\u521a";
+    if (diffMin < 60) return `${diffMin} \u5206\u949f\u524d`;
+    if (diffHour < 24) return `${diffHour} \u5c0f\u65f6\u524d`;
+    if (diffDay < 7) return `${diffDay} \u5929\u524d`;
 
     return d.toLocaleDateString("zh-CN", {
       month: "numeric",
@@ -777,7 +838,7 @@ export function AIWorkspaceWindow() {
     if (cost) parts.push(cost);
     return (
       <p className="text-[10px] text-zinc-400 mt-1">
-        {parts.join(" · ")}
+        {parts.join(" \u00b7 ")}
       </p>
     );
   };
@@ -789,7 +850,7 @@ export function AIWorkspaceWindow() {
       <div className="flex h-screen items-center justify-center bg-zinc-50">
         <div className="flex items-center gap-2 text-sm text-zinc-500">
           <Bot size={18} className="animate-pulse" />
-          正在加载…
+          {"\u6b63\u5728\u52a0\u8f7d\u2026"}
         </div>
       </div>
     );
@@ -817,7 +878,7 @@ export function AIWorkspaceWindow() {
         {/* Sidebar Header */}
         <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-3">
           <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
-            对话
+            {"\u5bf9\u8bdd"}
           </span>
           <Button
             variant="ghost"
@@ -839,7 +900,7 @@ export function AIWorkspaceWindow() {
             className="w-full justify-start gap-1.5 text-xs"
           >
             <Plus size={13} />
-            新建对话
+            {"\u65b0\u5efa\u5bf9\u8bdd"}
           </Button>
         </div>
 
@@ -847,14 +908,14 @@ export function AIWorkspaceWindow() {
         <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
           {loadingConversations && conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
-              <p className="text-xs text-zinc-400">加载中…</p>
+              <p className="text-xs text-zinc-400">{"\u52a0\u8f7d\u4e2d\u2026"}</p>
             </div>
           ) : conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
               <MessageSquare size={20} className="mx-auto mb-2 text-zinc-300" />
-              <p className="text-xs text-zinc-400">暂无对话</p>
+              <p className="text-xs text-zinc-400">{"\u6682\u65e0\u5bf9\u8bdd"}</p>
               <p className="text-[11px] text-zinc-300 mt-1">
-                点击上方按钮创建
+                {"\u70b9\u51fb\u4e0a\u65b9\u6309\u94ae\u521b\u5efa"}
               </p>
             </div>
           ) : (
@@ -872,13 +933,7 @@ export function AIWorkspaceWindow() {
                   )}
                   onClick={() => void switchConversation(conv.id)}
                 >
-                  {/* Icon */}
-                  <MessageSquare
-                    size={13}
-                    className="shrink-0 opacity-60"
-                  />
-
-                  {/* Title & Time */}
+                  <MessageSquare size={13} className="shrink-0 opacity-60" />
                   <div className="flex-1 min-w-0">
                     {renamingId === conv.id ? (
                       <input
@@ -902,14 +957,12 @@ export function AIWorkspaceWindow() {
                         <p className="text-[10px] text-zinc-400 mt-0.5">
                           {formatTime(conv.updatedAt)}
                           {conv.workspaceId === null && (
-                            <span className="ml-1 text-zinc-300">· 全局</span>
+                            <span className="ml-1 text-zinc-300">\u00b7 \u5168\u5c40</span>
                           )}
                         </p>
                       </>
                     )}
                   </div>
-
-                  {/* Actions */}
                   <div
                     className={cn(
                       "flex items-center gap-0.5",
@@ -946,10 +999,10 @@ export function AIWorkspaceWindow() {
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(e, conv.id, conv.title)}
-                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-100 opacity-0 group-hover:opacity-100"
                           title="重命名"
                         >
-                          <Edit3 size={10} />
+                          <Edit3 size={11} />
                         </button>
                         <button
                           type="button"
@@ -957,10 +1010,10 @@ export function AIWorkspaceWindow() {
                             e.stopPropagation();
                             setDeleteConfirmId(conv.id);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:text-red-500 hover:bg-red-50"
+                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-red-50 hover:text-red-500 opacity-0 group-hover:opacity-100"
                           title="删除"
                         >
-                          <Trash2 size={10} />
+                          <Trash2 size={11} />
                         </button>
                       </>
                     )}
@@ -972,254 +1025,265 @@ export function AIWorkspaceWindow() {
         </div>
       </aside>
 
-      {/* Sidebar toggle button (when closed) */}
-      {!sidebarOpen && (
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          className="absolute left-0 top-1/2 -translate-y-1/2 z-10 h-10 w-5 flex items-center justify-center bg-white border border-zinc-200 rounded-r-md shadow-sm text-zinc-400 hover:text-zinc-700"
-          title="打开侧栏"
-        >
-          <ChevronRight size={13} />
-        </button>
-      )}
-
       {/* ── Main Chat Area ── */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* ── Header ── */}
-        <header className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 py-3">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-1 flex-col min-w-0">
+        {/* Chat Header */}
+        <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 shrink-0">
+          <div className="flex items-center gap-3">
             {!sidebarOpen && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setSidebarOpen(true)}
-                className="h-7 w-7 p-0 text-zinc-400 hover:text-zinc-700 mr-1"
-                title="打开侧栏"
+                className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-700"
+                title="展开侧栏"
               >
                 <ChevronRight size={14} />
               </Button>
             )}
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-              <Bot size={15} />
-            </div>
-            <div>
-              <h1 className="text-sm font-semibold text-zinc-900 leading-tight">
-                AI 工作台
+            <div className="flex items-center gap-2">
+              <Bot size={18} className="text-blue-500" />
+              <h1 className="text-sm font-semibold text-zinc-800">
+                {activeConversationId
+                  ? conversations.find((c) => c.conversation.id === activeConversationId)?.conversation.title ?? label
+                  : label}
               </h1>
-              <p className="text-xs text-zinc-400">
-                {effectiveWorkspaceId !== null
-                  ? `当前工作空间：${label}`
-                  : "当前工作空间：无（全局对话）"}
-              </p>
-              {/* ── Phase 2-D-2: Conversation usage summary ── */}
-              {conversationUsage && conversationUsage.totalTokens > 0 && (
-                <p className="text-[10px] text-zinc-400 mt-0.5">
-                  累计 {formatTokenCount(conversationUsage.totalTokens)} tokens · {formatCost(conversationUsage.totalCostUsd)}
-                </p>
-              )}
             </div>
+            {activeConversationId && conversationUsage && (
+              <div className="hidden sm:flex items-center gap-2 ml-2 text-[10px] text-zinc-400 border-l border-zinc-200 pl-3">
+                <span>
+                  {conversationUsage.totalTokens !== null
+                    ? formatTokenCount(conversationUsage.totalTokens) + " tokens"
+                    : ""}
+                </span>
+                {conversationUsage.totalCostUsd !== null && (
+                  <span>{formatCost(conversationUsage.totalCostUsd)}</span>
+                )}
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-3">
-            {/* ── Phase 2-D-3: Model Selector ── */}
-            <ModelSelector
-              value={selectedModel}
-              disabled={streaming}
-              onChange={handleModelChange}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClear}
-              className="text-zinc-400 hover:text-zinc-700"
-              title="清空对话（仅清空显示，不影响已保存的消息）"
-            >
-              <Trash2 size={14} />
-            </Button>
+
+          <div className="flex items-center gap-2">
+            {/* Phase 2-D-3: Model Selector */}
+            {activeConversationId && (
+              <ModelSelector value={selectedModel} onChange={handleModelChange} />
+            )}
+
+            {/* Phase 2-D-4: Export Button */}
+            {activeConversationId && messages.length > 0 && (
+              <div className="relative" ref={exportMenuRef}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setExportMenuOpen((prev) => !prev)}
+                  disabled={exporting}
+                  className="h-7 text-xs gap-1 text-zinc-500 hover:text-zinc-700"
+                  title="导出对话"
+                >
+                  <Download size={13} />
+                  <span className="hidden sm:inline">导出</span>
+                </Button>
+                {exportMenuOpen && (
+                  <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-zinc-200 rounded-lg shadow-lg z-50 py-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("md")}
+                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                    >
+                      Markdown (.md)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("txt")}
+                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                    >
+                      纯文本 (.txt)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("json")}
+                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                    >
+                      JSON (.json)
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
-        {/* ── Drag overlay hint ── */}
-        {dragOver && (
-          <div className="fixed inset-0 z-10 flex items-center justify-center bg-blue-50/80 backdrop-blur-[2px] pointer-events-none">
-            <div className="rounded-2xl bg-white px-6 py-4 shadow-lg ring-1 ring-blue-200">
-              <p className="text-sm font-medium text-blue-700">释放以添加文件</p>
-            </div>
+        {/* Export Success Banner */}
+        {exportSuccess && (
+          <div className="bg-green-50 border-b border-green-200 px-4 py-2">
+            <p className="text-xs text-green-700 flex items-center gap-1">
+              <Check size={12} className="text-green-500" />
+              {exportSuccess}
+            </p>
           </div>
         )}
 
-        {/* ── Messages area ── */}
+        {/* Messages Area */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          {messages.length === 0 && !streamingContent && (
+          {messages.length === 0 && !streaming ? (
             <div className="flex h-full items-center justify-center">
-              <div className="max-w-xs text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100">
-                  <Bot size={22} className="text-zinc-400" />
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-800">
-                  {label} — AI 助手
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
-                  {effectiveWorkspaceId !== null
-                    ? "工作空间上下文已加载。输入问题开始对话，或拖放文件以附加。"
-                    : "输入问题开始全局对话，或从工作空间卡片打开以使用工作空间上下文。"}
+              <div className="text-center max-w-sm">
+                <Bot size={40} className="mx-auto mb-4 text-zinc-300" />
+                <h2 className="text-base font-medium text-zinc-600 mb-1">
+                  {activeConversationId ? "开始对话" : "创建工作区AI对话"}
+                </h2>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  {activeConversationId
+                    ? "在下方输入消息，与AI助手讨论工作区相关的问题。"
+                    : "点击左侧「新建对话」按钮开始。支持文件拖拽、粘贴附件等。\n\n工作区AI会基于您的工作区上下文进行智能分析。"}
                 </p>
               </div>
             </div>
-          )}
+          ) : (
+            <>
+              {messages.map((msg) => (
+                <div
+                  key={msg.id || Math.random().toString()}
+                  className={cn(
+                    "flex gap-3",
+                    msg.role === "user" ? "justify-end" : "justify-start"
+                  )}
+                >
+                  {msg.role === "assistant" && (
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100">
+                      <Bot size={14} className="text-blue-600" />
+                    </div>
+                  )}
+                  <div
+                    className={cn(
+                      "max-w-[75%] rounded-2xl px-4 py-2.5",
+                      msg.role === "user"
+                        ? "bg-blue-500 text-white rounded-br-md"
+                        : "bg-white border border-zinc-200 text-zinc-800 rounded-bl-md"
+                    )}
+                  >
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                      {msg.content}
+                    </p>
+                    {msg.role === "assistant" && renderMessageUsage(msg)}
+                    <p
+                      className={cn(
+                        "text-[10px] mt-1",
+                        msg.role === "user" ? "text-blue-200" : "text-zinc-400"
+                      )}
+                    >
+                      {formatTime(msg.createdAt)}
+                    </p>
+                  </div>
+                  {msg.role === "user" && (
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200">
+                      <User size={14} className="text-zinc-500" />
+                    </div>
+                  )}
+                </div>
+              ))}
 
-          {messages.map((msg, i) => (
-            <motion.div
-              key={msg.id || i}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.15 }}
-              className={cn(
-                "flex gap-3",
-                msg.role === "user" ? "justify-end" : "justify-start"
-              )}
-            >
-              {msg.role === "assistant" && (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  <Bot size={14} />
+              {/* Streaming message */}
+              {streaming && streamingContent && (
+                <div className="flex gap-3 justify-start">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100">
+                    <Bot size={14} className="text-blue-600" />
+                  </div>
+                  <div className="max-w-[75%] rounded-2xl px-4 py-2.5 bg-white border border-zinc-200 text-zinc-800 rounded-bl-md">
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                      {streamingContent}
+                      <span className="inline-block w-1.5 h-4 bg-blue-500 animate-pulse ml-0.5" />
+                    </p>
+                  </div>
                 </div>
               )}
-              <div
-                className={cn(
-                  "max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words",
-                  msg.role === "user"
-                    ? "bg-blue-500 text-white"
-                    : "bg-white border border-zinc-200 text-zinc-800"
-                )}
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-medium opacity-60">
-                    {msg.role === "user" ? "你" : "AI"}
-                  </span>
-                  <span className="text-[9px] opacity-40">{formatTime(msg.createdAt)}</span>
-                </div>
-                {msg.content}
-                {/* ── Phase 2-D-2: Message usage footer ── */}
-                {msg.role === "assistant" && renderMessageUsage(msg)}
-              </div>
-              {msg.role === "user" && (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
-                  <User size={14} />
-                </div>
-              )}
-            </motion.div>
-          ))}
-
-          {/* ── Streaming content ── */}
-          {streamingContent && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.15 }}
-              className="flex gap-3 justify-start"
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                <Bot size={14} />
-              </div>
-              <div className="max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words bg-white border border-zinc-200 text-zinc-800">
-                {streamingContent}
-                <span className="inline-block w-1.5 h-4 ml-0.5 bg-blue-500 animate-pulse rounded-sm" />
-              </div>
-            </motion.div>
+            </>
           )}
-
-          {/* ── Error display ── */}
-          {error && (
-            <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
           <div ref={chatEndRef} />
         </div>
 
-        {/* ── Attachments bar ── */}
-        {attachments.length > 0 && (
-          <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-2">
-            <div className="flex flex-wrap gap-2">
-              {attachments.map((att, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-1.5 rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-600"
-                >
-                  <FileIcon size={12} />
-                  <span className="max-w-[120px] truncate">{att.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(i)}
-                    className="ml-0.5 text-zinc-400 hover:text-red-500"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
+        {/* Error Banner */}
+        {error && (
+          <div className="mx-4 mb-2">
+            <div className="flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2">
+              <span className="text-xs text-red-600 flex-1">{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="text-red-400 hover:text-red-600"
+              >
+                <X size={14} />
+              </button>
             </div>
           </div>
         )}
 
-        {/* ── Input area ── */}
-        <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3">
-          <div className="flex items-end gap-2">
-            <div className="flex-1 relative">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="输入消息…"
-                disabled={streaming}
-                rows={2}
-                className={cn(
-                  "w-full resize-none rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm",
-                  "focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent",
-                  "placeholder:text-zinc-400",
-                  streaming && "opacity-50 cursor-not-allowed"
-                )}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
+        {/* Attachments */}
+        {attachments.length > 0 && (
+          <div className="flex flex-wrap gap-2 px-4 pb-2">
+            {attachments.map((att, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-1.5 rounded-lg bg-zinc-100 border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600"
+              >
+                <FileIcon size={12} />
+                <span className="max-w-[120px] truncate">{att.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeAttachment(idx)}
+                  className="text-zinc-400 hover:text-red-500 ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Input Area */}
+        <div className="border-t border-zinc-200 bg-white px-4 py-3">
+          <div className="flex items-end gap-2 rounded-xl border border-zinc-300 bg-white px-3 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400 transition-colors">
+            <button
+              type="button"
+              onClick={handlePickFiles}
+              className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
+              title="添加附件"
+            >
+              <Paperclip size={16} />
+            </button>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
+              rows={1}
+              className="flex-1 resize-none text-sm bg-transparent outline-none text-zinc-800 placeholder:text-zinc-400 min-h-[24px] max-h-[120px]"
+              style={{ fieldSizing: "content" }}
+            />
+            {streaming ? (
               <button
                 type="button"
-                onClick={handlePickFiles}
-                disabled={streaming}
-                className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors",
-                  streaming && "opacity-50 cursor-not-allowed"
-                )}
-                title="附加文件"
+                onClick={handleStop}
+                className="shrink-0 rounded-lg bg-red-500 p-1.5 text-white hover:bg-red-600 transition-colors"
+                title="停止生成"
               >
-                <Paperclip size={16} />
+                <Square size={16} />
               </button>
-
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors"
-                  title="停止生成"
-                >
-                  <Square size={14} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSend}
-                  disabled={!input.trim() && attachments.length === 0}
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-colors",
-                    (!input.trim() && attachments.length === 0) && "opacity-50 cursor-not-allowed"
-                  )}
-                  title="发送"
-                >
-                  <Send size={14} />
-                </button>
-              )}
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleSend()}
+                disabled={!input.trim() && attachments.length === 0}
+                className="shrink-0 rounded-lg bg-blue-500 p-1.5 text-white hover:bg-blue-600 disabled:bg-zinc-300 disabled:cursor-not-allowed transition-colors"
+                title="发送"
+              >
+                <Send size={16} />
+              </button>
+            )}
           </div>
+          <p className="mt-1.5 text-[10px] text-zinc-400 text-center">
+            AI 回复仅供参考，请验证重要信息
+          </p>
         </div>
       </div>
     </div>

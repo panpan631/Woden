@@ -312,6 +312,8 @@ export interface AiConversationApi {
   touch(id: string): Promise<void>;
   /** Phase 2-D-2: Get aggregate usage summary for a conversation. */
   getUsageSummary(conversationId: string): Promise<ConversationUsageSummary>;
+  /** Phase 2-D-4: Export conversation to a local file. */
+  export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
 }
 
 export interface WorkspaceApi {

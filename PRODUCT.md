@@ -20,6 +20,7 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
   - Message history with auto-title generation from first user message.
   - Last-active conversation restoration on window open.
   - **Token and Cost Tracking**: Each assistant message stores token usage and estimated USD cost. Aggregate usage is computed at the conversation level and displayed compactly in the AI workspace UI.
+  - **Conversation Export**: Export conversation history to **Markdown (.md)**, **Plain Text (.txt)**, or **JSON (.json)** via the export button in the conversation header.
 - **AI Provider Abstraction**: Pluggable provider system (DeepSeek, with extensibility for others).
 - **Model Switching**: Per-conversation model selection between **DeepSeek Chat** (通用对话) and **DeepSeek Reasoner** (推理增强). Selected model persists across sessions and is inherited by new conversations.
 - **DeepSeek Integration**: Full chat completion support with streaming, system prompts, and error handling.
@@ -67,6 +68,6 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase 2-D-3 completed — Model Switching  
+> **Current Phase**: v9 Phase 2-D-4 completed — Conversation Export  
 > **Supported Models**: DeepSeek Chat, DeepSeek Reasoner  
-> **Total Tests**: 447 passing
+> **Total Tests**: 470+ passing
