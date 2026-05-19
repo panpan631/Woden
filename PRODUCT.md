@@ -1,6 +1,6 @@
 # 工作空间抽屉 (Workspace Drawer) — 产品项目文档
 
-> **文档版本**：v9（2026-05-19）
+> **文档版本**：v9（2026-05-20）
 > **状态**：开发中（dev 模式可运行，核心功能完整）
 > **编码要求**：本文件和所有源码均使用 UTF-8（无 BOM），所有用户界面文本保持简体中文。
 > **下次继续开发时**：先完整阅读本文档，再从「待开发功能」章节开始。
@@ -239,7 +239,7 @@ WorkspaceDrawer/
 │   │   ├── aiHandlers.ts             # AI IPC 处理器（发送/流式/会话管理）
 │   │   ├── vaultHandlers.ts          # 知识库 IPC 处理器（CRUD/搜索）
 │   │   ├── aiWorkspaceHandlers.ts    # AI 工作台窗口 IPC 处理器
-│   │   └── aiConversationHandlers.ts # 对话持久化 IPC 通道存根（尚无实现，Phase 2-D-1）
+│   │   └── aiConversationHandlers.ts # 对话持久化 IPC 通道（10 个通道，Phase 2-D-1）
 │   ├── launchWorkspace.ts       # 工作空间启动逻辑
 │   ├── deepseek.ts              # DeepSeek 调用
 │   ├── aiSettings.ts            # AI 设置读写和 safeStorage 加密
@@ -523,35 +523,42 @@ type ViewMode = "list" | "create" | "edit" | "ai-chat" | "settings";
 
 ## 11. 测试覆盖
 
-当前测试文件（20 个）：
+当前测试文件（24 个，349 个测试全部通过）：
 
 ```text
 tests/
-├── setup.ts                       ← v8：Vitest 全局设置（framer-motion mock）
-├── WorkspaceCard.test.tsx         ← v8：组件测试（18 个用例）
-├── contextBuilder.test.ts         ← v8：上下文构建器测试（16 个用例）
-├── urlParser.test.ts              ← v8：URL 解析器测试（17 个用例）
-├── fileParser.test.ts             ← v8：文件解析器测试（需要 pdf-parse 可选依赖）
-├── vaultRepository.test.ts        ← v8：知识库仓储测试（14 个用例）
-├── enrichUrls.test.ts             ← v7：URL 分类函数
-├── buildWorkspacePrompt.test.ts   ← v7：系统 Prompt 组装
-├── toolRunner.test.ts             ← v7：工具执行服务（依赖注入）
-├── workspaceValidation.test.ts
-├── workspaceRepository.test.ts
-├── workspaceForm.test.ts
-├── launchWorkspace.test.ts
-├── appSearchAliases.test.ts
-├── appSearchRanker.test.ts
-├── installedAppsCache.test.ts
-├── installedAppsScanner.test.ts
-└── windowsRegistryApps.test.ts
+├── setup.ts                                 ← v8：Vitest 全局设置
+├── aiConversationRepository.test.ts         ← NEW v9 Phase 2-D-1：对话持久化（43 个用例）
+├── aiClient.test.ts                         ← v9：AI Client 测试（18 个用例）
+├── aiWorkspaceWindow.test.ts                ← v9：AI 工作台窗口测试（18 个用例）
+├── WorkspaceCard.test.tsx                   ← v8：组件测试（18 个用例）
+├── contextBuilder.test.ts                   ← v8：上下文构建器测试（16 个用例）
+├── urlParser.test.ts                        ← v8：URL 解析器测试（17 个用例）
+├── fileParser.test.ts                       ← v8：文件解析器测试（19 个用例）
+├── vaultRepository.test.ts                  ← v8：知识库仓储测试（19 个用例）
+├── enrichUrls.test.ts                       ← v7：URL 分类函数（12 个用例）
+├── buildWorkspacePrompt.test.ts             ← v7：系统 Prompt 组装（12 个用例）
+├── toolRunner.test.ts                       ← v7：工具执行服务（12 个用例）
+├── toolValidator.test.ts                    ← v9：工具验证器（28 个用例）
+├── VaultComponents.test.tsx                 ← v9：知识库子组件（9 个用例）
+├── appSearchAliases.test.ts                 ← 应用别名搜索（24 个用例）
+├── appSearchRanker.test.ts                  ← 应用排名（22 个用例）
+├── installedAppsCache.test.ts               ← 应用缓存（16 个用例）
+├── installedAppsScanner.test.ts             ← 应用扫描（11 个用例）
+├── windowsRegistryApps.test.ts              ← 注册表应用（11 个用例）
+├── workspaceValidation.test.ts              ← 工作空间校验（3 个用例）
+├── workspaceRepository.test.ts              ← 工作空间仓储（3 个用例）
+├── workspaceForm.test.ts                    ← 表单逻辑（3 个用例）
+├── launchWorkspace.test.ts                  ← 启动逻辑（5 个用例）
+├── deepseekCompat.test.ts                   ← DeepSeek 兼容性（5 个用例）
+├── ipcRegistration.test.ts                  ← IPC 注册验证（5 个用例）
 ```
 
-当前验证结果（2026-05-19 v9）：
+当前验证结果（2026-05-20 v9 Phase 2-D-1）：
 
 - `npx tsc -p tsconfig.node.json --noEmit` ✅ 通过
 - `npx tsc -p tsconfig.json --noEmit` ✅ 通过
-- `npx vitest run` ✅ 通过：20/20 测试文件，283 个测试通过
+- `npx vitest run` ✅ 通过：24/24 测试文件，349 个测试通过（+43 从 306 基线）
 - `npm run dev` ✅ 烟测通过
 
 ---
@@ -623,6 +630,7 @@ tests/
 | v9 Phase 2-C-1 | 2026-05-19 | **Independent AI Workspace Window**：独立AI工作台窗口、工作区感知、流式对话、文件附件拾取、上下文构建 |
 | v9 Phase 2-D-0 | 2026-05-19 | **Sidebar AI Workspace Entry**：侧边栏"AI工作台"入口、无工作区模式、窗口单例、会话隔离 |
 | v9 Phase 2-D-0.5 | 2026-05-19 | **AI and Architecture Stabilization**：sendDeepSeekMessage迁移至AIClient、流式输出接线、KnowledgeVaultPage拆分(~190行)、IPC清理(~40行)、283测试通过 ✅ |
+| v9 Phase 2-D-1 | 2026-05-20 | **Conversation Persistence**：SQLite对话持久化、多会话支持、工作空间作用域隔离、最后活跃恢复、对话列表侧边栏、43个新增测试、349测试通过 ✅ |
 
 ---
 

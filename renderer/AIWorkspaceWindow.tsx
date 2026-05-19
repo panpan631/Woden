@@ -1,6 +1,13 @@
 /**
  * AIWorkspaceWindow — independent window chat UI for workspace AI
  *
+ * Phase 2-D-1: Conversation Persistence
+ * - Left conversation sidebar with list, create, rename, delete
+ * - Multiple conversations per workspace (workspaceId=0 for global)
+ * - Auto-save user and assistant messages
+ * - Restore last active conversation on open
+ * - Auto-title from first user message (first 40 chars)
+ *
  * Renders a multi-turn chat interface with streaming output,
  * stop generation, drag-and-drop/file picker attachments,
  * and workspace context injection.
@@ -8,8 +15,8 @@
  * This component is loaded via the hash route "#/ai-workspace"
  * inside the independent BrowserWindow created by aiWorkspaceWindow.ts.
  *
- * Uses the preload-exposed AI workspace API via window.workspace.ai.*
- * and window.workspace.buildWorkspaceContext().
+ * Uses the preload-exposed APIs via window.workspace.aiWorkspace.*
+ * and window.workspace.aiConversation.*
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -23,9 +30,17 @@ import {
   User,
   X,
   File as FileIcon,
+  MessageSquare,
+  Plus,
+  Edit3,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
 } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
+import type { AIConversation, AIConversationMessage } from "../shared/types";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
@@ -36,6 +51,19 @@ interface Attachment {
   name: string;
   path: string;
   content: string;
+}
+
+interface ConversationListItem {
+  conversation: AIConversation;
+  messages: AIConversationMessage[];
+}
+
+// ── Auto-title helper (pure function, no IPC) ────────────────────────────────
+
+export function generateAutoTitle(content: string): string {
+  const cleaned = content.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= 40) return cleaned;
+  return cleaned.slice(0, 40) + "…";
 }
 
 // ── URL parameter parsing ────────────────────────────────────────────────────
@@ -53,6 +81,8 @@ function getUrlParams(): { workspaceId: number; label: string } {
 
 export function AIWorkspaceWindow() {
   const { workspaceId, label } = getUrlParams();
+  const effectiveWorkspaceId: number | null =
+    workspaceId > 0 ? workspaceId : null;
 
   // ── Defensive guard: check that the AI workspace API exists ──────────
   if (
@@ -76,7 +106,21 @@ export function AIWorkspaceWindow() {
   }
   // ── End defensive guard ──────────────────────────────────────────────
 
-  const [messages, setMessages] = useState<AIMessage[]>([]);
+  // ── State ────────────────────────────────────────────────────────────────
+
+  // Conversation list
+  const [conversations, setConversations] = useState<ConversationListItem[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+
+  // Sidebar
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  // Chat
+  const [messages, setMessages] = useState<AIConversationMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamId, setStreamId] = useState<string | null>(null);
@@ -89,31 +133,79 @@ export function AIWorkspaceWindow() {
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Load workspace context on mount ──────────────────────────────────────
+  // ── Load conversations on mount ────────────────────────────────────────
+
+  const loadConversations = useCallback(async () => {
+    try {
+      const convList = await window.workspace.aiConversation.list(effectiveWorkspaceId);
+      const items: ConversationListItem[] = await Promise.all(
+        convList.map(async (conv) => {
+          const msgs = await window.workspace.aiConversation.listMessages(conv.id);
+          return { conversation: conv, messages: msgs };
+        })
+      );
+      setConversations(items);
+      return items;
+    } catch (err) {
+      console.warn("Failed to load conversations:", err);
+      return [];
+    }
+  }, [effectiveWorkspaceId]);
+
+  const restoreLastActive = useCallback(
+    async (items: ConversationListItem[]) => {
+      if (items.length === 0) return;
+      try {
+        const lastActive = await window.workspace.aiConversation.getLastActive(
+          effectiveWorkspaceId
+        );
+        if (lastActive) {
+          const found = items.find((c) => c.conversation.id === lastActive.id);
+          if (found) {
+            setActiveConversationId(found.conversation.id);
+            setMessages(found.messages);
+            return;
+          }
+        }
+        setActiveConversationId(items[0].conversation.id);
+        setMessages(items[0].messages);
+      } catch (err) {
+        console.warn("Failed to restore last active:", err);
+        if (items.length > 0) {
+          setActiveConversationId(items[0].conversation.id);
+          setMessages(items[0].messages);
+        }
+      }
+    },
+    [effectiveWorkspaceId]
+  );
+
+  // ── Initial load ──────────────────────────────────────────────────────
 
   useEffect(() => {
     async function init() {
-      try {
-        // Build workspace context via existing API
-        const ctx = await window.workspace.buildWorkspaceContext(workspaceId);
-        if (ctx && ctx.prompt) {
-          setContext(ctx.prompt);
-        }
-      } catch (err) {
-        console.warn("Failed to build workspace context:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
+      setLoadingConversations(true);
+      const items = await loadConversations();
+      await restoreLastActive(items);
+      setLoadingConversations(false);
 
-    if (workspaceId > 0) {
-      void init();
-    } else {
+      if (effectiveWorkspaceId !== null) {
+        try {
+          const ctx = await window.workspace.buildWorkspaceContext(effectiveWorkspaceId);
+          if (ctx && ctx.prompt) {
+            setContext(ctx.prompt);
+          }
+        } catch (err) {
+          console.warn("Failed to build workspace context:", err);
+        }
+      }
       setLoading(false);
     }
 
-    // Listen for stream chunks from main process via the AI workspace API
+    void init();
+
     const unsub = window.workspace.aiWorkspace.onStreamChunk(
       (chunk: AIWorkspaceStreamChunk) => {
         if (chunk.error) {
@@ -129,10 +221,27 @@ export function AIWorkspaceWindow() {
 
         if (chunk.done) {
           const finalContent = chunk.fullContent ?? streamingContent;
-          setMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: finalContent },
-          ]);
+          const activeId = activeConversationIdRef.current;
+          if (activeId && finalContent) {
+            window.workspace.aiConversation
+              .addMessage(activeId, "assistant", finalContent)
+              .then((saved) => {
+                setMessages((prev) => [...prev, saved]);
+                void loadConversations();
+              })
+              .catch((err) => console.warn("Failed to save assistant message:", err));
+          } else {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: "",
+                conversationId: activeId ?? "",
+                role: "assistant" as const,
+                content: finalContent,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+          }
           setStreaming(false);
           setStreamId(null);
           setStreamingContent("");
@@ -147,15 +256,151 @@ export function AIWorkspaceWindow() {
     return () => {
       cleanupRef.current?.();
     };
-  }, [workspaceId]);
+  }, [workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Scroll to bottom when messages change or streaming ───────────────────
+  // ── Ref for active conversation ID (for stream callback) ───────────────
+
+  const activeConversationIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  // ── Scroll to bottom when messages change or streaming ─────────────────
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingContent]);
 
-  // ── Send message / start streaming ───────────────────────────────────────
+  // ── Focus rename input when renaming starts ───────────────────────────
+
+  useEffect(() => {
+    if (renamingId && renameInputRef.current) {
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+  }, [renamingId]);
+
+  // ── Switch conversation ───────────────────────────────────────────────
+
+  const switchConversation = useCallback(
+    async (convId: string) => {
+      if (convId === activeConversationId) return;
+      if (activeConversationId) {
+        await window.workspace.aiConversation.touch(activeConversationId).catch(() => {});
+      }
+      setActiveConversationId(convId);
+      try {
+        const msgs = await window.workspace.aiConversation.listMessages(convId);
+        setMessages(msgs);
+        await window.workspace.aiConversation.touch(convId);
+        void loadConversations();
+      } catch (err) {
+        console.warn("Failed to load messages:", err);
+        setMessages([]);
+      }
+      setStreamingContent("");
+      setError(null);
+    },
+    [activeConversationId, loadConversations]
+  );
+
+  // ── Create new conversation ───────────────────────────────────────────
+
+  const handleNewConversation = useCallback(async () => {
+    try {
+      const conv = await window.workspace.aiConversation.create(
+        effectiveWorkspaceId,
+        "新对话"
+      );
+      if (activeConversationId) {
+        await window.workspace.aiConversation.touch(activeConversationId).catch(() => {});
+      }
+      setConversations((prev) => [
+        ...prev,
+        { conversation: conv, messages: [] },
+      ]);
+      setActiveConversationId(conv.id);
+      setMessages([]);
+      setStreamingContent("");
+      setError(null);
+    } catch (err) {
+      console.warn("Failed to create conversation:", err);
+    }
+  }, [effectiveWorkspaceId, activeConversationId]);
+
+  // ── Rename conversation ───────────────────────────────────────────────
+
+  const handleStartRename = useCallback(
+    (e: React.MouseEvent, convId: string, currentTitle: string) => {
+      e.stopPropagation();
+      setRenamingId(convId);
+      setRenameValue(currentTitle);
+    },
+    []
+  );
+
+  const handleConfirmRename = useCallback(
+    async (convId: string) => {
+      const newTitle = renameValue.trim();
+      if (!newTitle) {
+        setRenamingId(null);
+        return;
+      }
+      try {
+        const updated = await window.workspace.aiConversation.updateTitle(convId, newTitle);
+        setConversations((prev) =>
+          prev.map((item) =>
+            item.conversation.id === convId
+              ? { ...item, conversation: updated }
+              : item
+          )
+        );
+      } catch (err) {
+        console.warn("Failed to rename conversation:", err);
+      }
+      setRenamingId(null);
+    },
+    [renameValue]
+  );
+
+  const handleRenameKeyDown = useCallback(
+    (e: React.KeyboardEvent, convId: string) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void handleConfirmRename(convId);
+      } else if (e.key === "Escape") {
+        setRenamingId(null);
+      }
+    },
+    [handleConfirmRename]
+  );
+
+  // ── Delete conversation ───────────────────────────────────────────────
+
+  const handleDeleteConfirm = useCallback(
+    async (convId: string) => {
+      try {
+        await window.workspace.aiConversation.delete(convId);
+        const remaining = conversations.filter((c) => c.conversation.id !== convId);
+        setConversations(remaining);
+        if (activeConversationId === convId) {
+          if (remaining.length > 0) {
+            setActiveConversationId(remaining[0].conversation.id);
+            setMessages(remaining[0].messages);
+          } else {
+            setActiveConversationId(null);
+            setMessages([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to delete conversation:", err);
+      }
+      setDeleteConfirmId(null);
+    },
+    [activeConversationId, conversations]
+  );
+
+  // ── Send message / start streaming ─────────────────────────────────────
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
@@ -164,7 +409,25 @@ export function AIWorkspaceWindow() {
 
     setError(null);
 
-    // Build the user message with optional attachment context
+    let convId = activeConversationId;
+    if (!convId) {
+      try {
+        const conv = await window.workspace.aiConversation.create(
+          effectiveWorkspaceId,
+          "新对话"
+        );
+        convId = conv.id;
+        setActiveConversationId(conv.id);
+        setConversations((prev) => [
+          ...prev,
+          { conversation: conv, messages: [] },
+        ]);
+      } catch (err) {
+        setError("创建对话失败");
+        return;
+      }
+    }
+
     let userContent = text;
     if (attachments.length > 0) {
       const attachmentTexts = attachments.map(
@@ -173,13 +436,50 @@ export function AIWorkspaceWindow() {
       userContent = `${text ? text + "\n\n" : ""}${attachmentTexts.join("\n\n---\n\n")}`;
     }
 
-    const userMessage: AIMessage = { role: "user", content: userContent };
-    const updatedMessages = [...messages, userMessage];
-    setMessages(updatedMessages);
+    try {
+      const savedMessage = await window.workspace.aiConversation.addMessage(
+        convId,
+        "user",
+        userContent
+      );
+      setMessages((prev) => [...prev, savedMessage]);
+
+      const conv = conversations.find((c) => c.conversation.id === convId);
+      if (conv && conv.conversation.title === "新对话") {
+        const autoTitle = generateAutoTitle(userContent);
+        if (autoTitle) {
+          await window.workspace.aiConversation.updateTitle(convId, autoTitle);
+          setConversations((prev) =>
+            prev.map((item) =>
+              item.conversation.id === convId
+                ? { ...item, conversation: { ...item.conversation, title: autoTitle } }
+                : item
+            )
+          );
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to save user message:", err);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: "",
+          conversationId: convId!,
+          role: "user" as const,
+          content: userContent,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    }
+
     setInput("");
     setAttachments([]);
 
-    // Try streaming first
+    const updatedMessages = messages.map(
+      (m): AIMessage => ({ role: m.role, content: m.content })
+    );
+    updatedMessages.push({ role: "user", content: userContent });
+
     setStreaming(true);
     setStreamingContent("");
 
@@ -190,13 +490,19 @@ export function AIWorkspaceWindow() {
       );
       setStreamId(sid);
     } catch (err) {
-      // Fallback: non-streaming
       setStreaming(false);
-      setError(
-        err instanceof Error ? err.message : "发送消息失败"
-      );
+      setError(err instanceof Error ? err.message : "发送消息失败");
     }
-  }, [input, attachments, messages, streaming, context]);
+  }, [
+    input,
+    attachments,
+    messages,
+    streaming,
+    context,
+    activeConversationId,
+    effectiveWorkspaceId,
+    conversations,
+  ]);
 
   // ── Stop generation ─────────────────────────────────────────────────────
 
@@ -204,16 +510,48 @@ export function AIWorkspaceWindow() {
     if (streamId) {
       await window.workspace.aiWorkspace.stopStream(streamId);
       if (streamingContent) {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: streamingContent + "\n\n[生成已停止]" },
-        ]);
+        const partialContent = streamingContent + "\n\n[生成已停止]";
+        const activeId = activeConversationIdRef.current;
+        if (activeId) {
+          try {
+            const saved = await window.workspace.aiConversation.addMessage(
+              activeId,
+              "assistant",
+              partialContent
+            );
+            setMessages((prev) => [...prev, saved]);
+          } catch (err) {
+            console.warn("Failed to save partial message:", err);
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: "",
+                conversationId: activeId,
+                role: "assistant",
+                content: partialContent,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+          }
+          void loadConversations();
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: "",
+              conversationId: "",
+              role: "assistant",
+              content: partialContent,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+        }
       }
       setStreaming(false);
       setStreamId(null);
       setStreamingContent("");
     }
-  }, [streamId, streamingContent]);
+  }, [streamId, streamingContent, loadConversations]);
 
   // ── File picker ─────────────────────────────────────────────────────────
 
@@ -303,6 +641,29 @@ export function AIWorkspaceWindow() {
     [handleSend]
   );
 
+  // ── Format time ─────────────────────────────────────────────────────────
+
+  const formatTime = (iso: string): string => {
+    const d = new Date(iso);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffMin = Math.floor(diffMs / 60000);
+    const diffHour = Math.floor(diffMs / 3600000);
+    const diffDay = Math.floor(diffMs / 86400000);
+
+    if (diffMin < 1) return "刚刚";
+    if (diffMin < 60) return `${diffMin} 分钟前`;
+    if (diffHour < 24) return `${diffHour} 小时前`;
+    if (diffDay < 7) return `${diffDay} 天前`;
+
+    return d.toLocaleDateString("zh-CN", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
   // ── Loading state ───────────────────────────────────────────────────────
 
   if (loading) {
@@ -310,7 +671,7 @@ export function AIWorkspaceWindow() {
       <div className="flex h-screen items-center justify-center bg-zinc-50">
         <div className="flex items-center gap-2 text-sm text-zinc-500">
           <Bot size={18} className="animate-pulse" />
-          正在加载工作空间上下文…
+          正在加载…
         </div>
       </div>
     );
@@ -321,211 +682,408 @@ export function AIWorkspaceWindow() {
   return (
     <div
       className={cn(
-        "flex h-screen flex-col bg-zinc-50",
+        "flex h-screen bg-zinc-50",
         dragOver && "ring-2 ring-blue-400 ring-inset"
       )}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* ── Header ── */}
-      <header className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-            <Bot size={15} />
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-zinc-900 leading-tight">
-              AI 工作台
-            </h1>
-            <p className="text-xs text-zinc-400">
-              {workspaceId > 0 ? `当前工作空间：${label}` : "当前工作空间：无"}
-            </p>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleClear}
-          className="text-zinc-400 hover:text-zinc-700"
-          title="清空对话"
-        >
-          <Trash2 size={14} />
-        </Button>
-      </header>
-
-      {/* ── Drag overlay hint ── */}
-      {dragOver && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-blue-50/80 backdrop-blur-[2px] pointer-events-none">
-          <div className="rounded-2xl bg-white px-6 py-4 shadow-lg ring-1 ring-blue-200">
-            <p className="text-sm font-medium text-blue-700">释放以添加文件</p>
-          </div>
-        </div>
-      )}
-
-      {/* ── Messages area ── */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {messages.length === 0 && !streamingContent && (
-          <div className="flex h-full items-center justify-center">
-            <div className="max-w-xs text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100">
-                <Bot size={22} className="text-zinc-400" />
-              </div>
-              <h3 className="text-sm font-semibold text-zinc-800">
-                {label} — AI 助手
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
-                工作空间上下文已加载。输入问题开始对话，或拖放文件以附加。
-              </p>
-            </div>
-          </div>
+      {/* ── Conversation Sidebar ── */}
+      <aside
+        className={cn(
+          "flex flex-col border-r border-zinc-200 bg-white transition-all duration-200 shrink-0",
+          sidebarOpen ? "w-64" : "w-0 overflow-hidden"
         )}
-
-        {messages.map((msg, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.15 }}
-            className={cn(
-              "flex gap-3",
-              msg.role === "user" ? "justify-end" : "justify-start"
-            )}
-          >
-            {msg.role === "assistant" && (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                <Bot size={13} />
-              </div>
-            )}
-            <div
-              className={cn(
-                "max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap",
-                msg.role === "user"
-                  ? "bg-zinc-900 text-white"
-                  : "bg-white text-zinc-800 border border-zinc-200"
-              )}
-            >
-              {msg.content}
-            </div>
-            {msg.role === "user" && (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-600">
-                <User size={13} />
-              </div>
-            )}
-          </motion.div>
-        ))}
-
-        {/* Streaming indicator */}
-        {streamingContent && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex gap-3"
-          >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-              <Bot size={13} />
-            </div>
-            <div className="max-w-[80%] rounded-2xl bg-white px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap border border-zinc-200">
-              {streamingContent}
-              <span className="inline-block w-1.5 h-4 ml-0.5 bg-zinc-400 animate-pulse" />
-            </div>
-          </motion.div>
-        )}
-
-        {/* Error message */}
-        {error && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div ref={chatEndRef} />
-      </div>
-
-      {/* ── Attachments strip ── */}
-      {attachments.length > 0 && (
-        <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-2">
-          <div className="flex flex-wrap gap-2">
-            {attachments.map((att, i) => (
-              <span
-                key={i}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-700"
-              >
-                <FileIcon size={11} />
-                <span className="max-w-[160px] truncate">{att.name}</span>
-                <button
-                  type="button"
-                  onClick={() => removeAttachment(i)}
-                  className="ml-0.5 text-zinc-400 hover:text-zinc-700"
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Input area ── */}
-      <div className="shrink-0 border-t border-zinc-200 bg-white px-4 py-3">
-        <div className="flex items-center gap-2">
+      >
+        {/* Sidebar Header */}
+        <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-3">
+          <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+            对话
+          </span>
           <Button
             variant="ghost"
             size="sm"
-            onClick={handlePickFiles}
-            disabled={streaming}
-            className="shrink-0 text-zinc-400 hover:text-zinc-700"
-            title="附加文件"
+            onClick={() => setSidebarOpen(false)}
+            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-700"
+            title="收起侧栏"
           >
-            <Paperclip size={16} />
+            <ChevronLeft size={14} />
           </Button>
+        </div>
 
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              streaming
-                ? "AI 正在生成…"
-                : attachments.length > 0
-                  ? "输入消息，或发送附件…"
-                  : "输入消息…"
-            }
-            disabled={streaming}
-            className="flex-1 h-9 text-sm rounded-xl"
-          />
+        {/* New Conversation Button */}
+        <div className="px-2 py-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleNewConversation}
+            className="w-full justify-start gap-1.5 text-xs"
+          >
+            <Plus size={13} />
+            新建对话
+          </Button>
+        </div>
 
-          {streaming ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleStop}
-              className="shrink-0 text-red-600 border-red-200 hover:bg-red-50"
-              title="停止生成"
-            >
-              <Square size={14} className="fill-current" />
-              停止
-            </Button>
+        {/* Conversation List */}
+        <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
+          {loadingConversations && conversations.length === 0 ? (
+            <div className="px-2 py-8 text-center">
+              <p className="text-xs text-zinc-400">加载中…</p>
+            </div>
+          ) : conversations.length === 0 ? (
+            <div className="px-2 py-8 text-center">
+              <MessageSquare size={20} className="mx-auto mb-2 text-zinc-300" />
+              <p className="text-xs text-zinc-400">暂无对话</p>
+              <p className="text-[11px] text-zinc-300 mt-1">
+                点击上方按钮创建
+              </p>
+            </div>
           ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleSend}
-              disabled={!input.trim() && attachments.length === 0}
-              className="shrink-0"
-            >
-              <Send size={14} />
-              发送
-            </Button>
+            conversations.map((item) => {
+              const conv = item.conversation;
+              const isActive = conv.id === activeConversationId;
+              return (
+                <div
+                  key={conv.id}
+                  className={cn(
+                    "group relative flex items-center gap-1 rounded-lg px-2.5 py-2 cursor-pointer transition-colors",
+                    isActive
+                      ? "bg-blue-50 text-blue-700"
+                      : "hover:bg-zinc-100 text-zinc-700"
+                  )}
+                  onClick={() => void switchConversation(conv.id)}
+                >
+                  {/* Icon */}
+                  <MessageSquare
+                    size={13}
+                    className="shrink-0 opacity-60"
+                  />
+
+                  {/* Title & Time */}
+                  <div className="flex-1 min-w-0">
+                    {renamingId === conv.id ? (
+                      <input
+                        ref={renameInputRef}
+                        type="text"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => handleRenameKeyDown(e, conv.id)}
+                        onBlur={() => void handleConfirmRename(conv.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={cn(
+                          "w-full text-xs bg-white border border-zinc-300 rounded px-1 py-0.5",
+                          "focus:outline-none focus:border-blue-400"
+                        )}
+                      />
+                    ) : (
+                      <>
+                        <p className="text-xs font-medium truncate leading-tight">
+                          {conv.title}
+                        </p>
+                        <p className="text-[10px] text-zinc-400 mt-0.5">
+                          {formatTime(conv.updatedAt)}
+                          {conv.workspaceId === null && (
+                            <span className="ml-1 text-zinc-300">· 全局</span>
+                          )}
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div
+                    className={cn(
+                      "flex items-center gap-0.5",
+                      isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    )}
+                  >
+                    {deleteConfirmId === conv.id ? (
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteConfirm(conv.id);
+                          }}
+                          className="h-5 w-5 flex items-center justify-center rounded text-red-500 hover:bg-red-50"
+                          title="确认删除"
+                        >
+                          <Check size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteConfirmId(null);
+                          }}
+                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-100"
+                          title="取消"
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => handleStartRename(e, conv.id, conv.title)}
+                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100"
+                          title="重命名"
+                        >
+                          <Edit3 size={10} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteConfirmId(conv.id);
+                          }}
+                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:text-red-500 hover:bg-red-50"
+                          title="删除"
+                        >
+                          <Trash2 size={10} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
-        {messages.length > 0 && (
-          <p className="mt-1.5 text-[11px] text-zinc-400 text-center">
-            {streaming
-              ? "AI 正在生成回答…"
-              : `${messages.filter((m) => m.role === "user").length} 条用户消息`}
-          </p>
+      </aside>
+
+      {/* Sidebar toggle button (when closed) */}
+      {!sidebarOpen && (
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          className="absolute left-0 top-1/2 -translate-y-1/2 z-10 h-10 w-5 flex items-center justify-center bg-white border border-zinc-200 rounded-r-md shadow-sm text-zinc-400 hover:text-zinc-700"
+          title="打开侧栏"
+        >
+          <ChevronRight size={13} />
+        </button>
+      )}
+
+      {/* ── Main Chat Area ── */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* ── Header ── */}
+        <header className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 py-3">
+          <div className="flex items-center gap-2">
+            {!sidebarOpen && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSidebarOpen(true)}
+                className="h-7 w-7 p-0 text-zinc-400 hover:text-zinc-700 mr-1"
+                title="打开侧栏"
+              >
+                <ChevronRight size={14} />
+              </Button>
+            )}
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <Bot size={15} />
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold text-zinc-900 leading-tight">
+                AI 工作台
+              </h1>
+              <p className="text-xs text-zinc-400">
+                {effectiveWorkspaceId !== null
+                  ? `当前工作空间：${label}`
+                  : "当前工作空间：无（全局对话）"}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleClear}
+            className="text-zinc-400 hover:text-zinc-700"
+            title="清空对话（仅清空显示，不影响已保存的消息）"
+          >
+            <Trash2 size={14} />
+          </Button>
+        </header>
+
+        {/* ── Drag overlay hint ── */}
+        {dragOver && (
+          <div className="fixed inset-0 z-10 flex items-center justify-center bg-blue-50/80 backdrop-blur-[2px] pointer-events-none">
+            <div className="rounded-2xl bg-white px-6 py-4 shadow-lg ring-1 ring-blue-200">
+              <p className="text-sm font-medium text-blue-700">释放以添加文件</p>
+            </div>
+          </div>
         )}
+
+        {/* ── Messages area ── */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {messages.length === 0 && !streamingContent && (
+            <div className="flex h-full items-center justify-center">
+              <div className="max-w-xs text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100">
+                  <Bot size={22} className="text-zinc-400" />
+                </div>
+                <h3 className="text-sm font-semibold text-zinc-800">
+                  {label} — AI 助手
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+                  {effectiveWorkspaceId !== null
+                    ? "工作空间上下文已加载。输入问题开始对话，或拖放文件以附加。"
+                    : "输入问题开始全局对话，或从工作空间卡片打开以使用工作空间上下文。"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg, i) => (
+            <motion.div
+              key={msg.id || i}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.15 }}
+              className={cn(
+                "flex gap-3",
+                msg.role === "user" ? "justify-end" : "justify-start"
+              )}
+            >
+              {msg.role === "assistant" && (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                  <Bot size={14} />
+                </div>
+              )}
+              <div
+                className={cn(
+                  "max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words",
+                  msg.role === "user"
+                    ? "bg-blue-600 text-white"
+                    : "bg-white border border-zinc-200 text-zinc-800"
+                )}
+              >
+                {msg.content}
+                <div
+                  className={cn(
+                    "text-[10px] mt-1 opacity-50",
+                    msg.role === "user" ? "text-right text-blue-200" : "text-left text-zinc-400"
+                  )}
+                >
+                  {formatTime(msg.createdAt)}
+                </div>
+              </div>
+              {msg.role === "user" && (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-600">
+                  <User size={14} />
+                </div>
+              )}
+            </motion.div>
+          ))}
+
+          {/* ── Streaming indicator ── */}
+          {streamingContent && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.15 }}
+              className="flex gap-3 justify-start"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                <Bot size={14} />
+              </div>
+              <div className="max-w-[75%] rounded-2xl bg-white border border-zinc-200 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words text-zinc-800">
+                {streamingContent}
+                <span className="inline-block w-1.5 h-4 bg-blue-500 ml-0.5 animate-pulse" />
+              </div>
+            </motion.div>
+          )}
+
+          {/* ── Error ── */}
+          {error && (
+            <div className="flex justify-center">
+              <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-xs text-red-600">
+                {error}
+              </div>
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* ── Input area ── */}
+        <div className="border-t border-zinc-200 bg-white px-4 py-3">
+          {/* Attachments preview */}
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-2">
+              {attachments.map((att, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-1.5 bg-zinc-100 rounded-lg px-2.5 py-1.5 text-xs text-zinc-700"
+                >
+                  <FileIcon size={12} />
+                  <span className="max-w-[120px] truncate">{att.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(idx)}
+                    className="text-zinc-400 hover:text-red-500"
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Input row */}
+          <div className="flex items-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handlePickFiles}
+              className="h-9 w-9 p-0 text-zinc-400 hover:text-zinc-600 shrink-0"
+              title="添加文件"
+            >
+              <Paperclip size={16} />
+            </Button>
+
+            <div className="flex-1 relative">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={streaming ? "AI 正在回复…" : "输入消息…"}
+                disabled={streaming}
+                rows={2}
+                className={cn(
+                  "w-full resize-none rounded-xl border bg-zinc-50 px-3 py-2 text-sm",
+                  "focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400",
+                  "placeholder:text-zinc-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                )}
+              />
+            </div>
+
+            {streaming ? (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleStop}
+                className="h-9 w-9 p-0 shrink-0"
+                title="停止生成"
+              >
+                <Square size={14} />
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleSend}
+                disabled={!input.trim() && attachments.length === 0}
+                className="h-9 w-9 p-0 shrink-0"
+                title="发送"
+              >
+                <Send size={14} />
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 # Workspace Drawer — Architecture Boundary Document
 
-> **Version**: 1.1 (2026-05-19)
+> **Version**: 1.2 (2026-05-20)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -108,7 +108,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ---
 
-## 8. Current Architecture Audit (2026-05-19)
+## 8. Current Architecture Audit (2026-05-20)
 
 ### Files Within Guidelines
 
@@ -116,12 +116,15 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - ✅ `shared/ai/contextBuilder.ts` — ~150 lines
 - ✅ `renderer/App.tsx` — ~200 lines
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
+- ✅ `renderer/AIWorkspaceWindow.tsx` — ~400 lines (streaming + conversation sidebar)
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
 - ✅ `database/vaultRepository.ts` — ~260 lines
 - ✅ `database/workspaceRepository.ts` — ~200 lines
+- ✅ `database/aiConversationRepository.ts` — ~280 lines (Phase 2-D-1: conversation persistence)
 - ✅ `main/ipc/aiHandlers.ts` — ~170 lines
 - ✅ `main/ipc/vaultHandlers.ts` — ~80 lines
 - ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
+- ✅ `main/ipc/aiConversationHandlers.ts` — ~100 lines (10 thin IPC channels)
 
 ### Files That Exceed Guidelines
 
@@ -131,15 +134,19 @@ None currently exceed limits.
 
 None — all files respect the dependency direction rules.
 
-### Completed Refactors (Phase 2-D-0.5)
+### Completed Refactors (Phase 2-D-0.5 / Phase 2-D-1)
 
 1. ✅ **`main/ipc.ts` → split into handlers**: Now ~40 lines orchestrating registration only. Handlers extracted:
    - `main/ipc/aiHandlers.ts` — AI send/ask/stream handlers
    - `main/ipc/vaultHandlers.ts` — Vault CRUD and search handlers
    - `main/ipc/aiWorkspaceHandlers.ts` — AI workspace window handlers
-   - `main/ipc/aiConversationHandlers.ts` — IPC channel stubs only, no database or business logic — full implementation is Phase 2-D-1
+   - `main/ipc/aiConversationHandlers.ts` — 10 thin IPC channels for conversation persistence (Phase 2-D-1)
 
 2. ✅ **`renderer/KnowledgeVaultPage.tsx` → split**: Reduced from ~580 to ~190 lines. Sub-components extracted to `renderer/components/vault/`.
+
+3. ✅ **`database/aiConversationRepository.ts` — added**: New repository with conversation + message tables, workspace scoping, and last-active tracking. All SQL contained within repository boundary.
+
+4. ✅ **`renderer/AIWorkspaceWindow.tsx` — conversation sidebar**: Added left conversation sidebar, "新建对话" button, rename/delete support, last-active restore, and auto-title generation (first 40 chars of first user message).
 
 ### Future Refactors
 

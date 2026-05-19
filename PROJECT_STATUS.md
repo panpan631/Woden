@@ -1,7 +1,7 @@
 # Workspace Drawer — Project Status
 
-> **Version**: v9 Phase 2-D-0.5 (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 306/306 passing ✅
+> **Version**: v9 Phase 2-D-1 (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 349/349 passing ✅
 
 ---
 
@@ -46,13 +46,26 @@
 - [x] **Context Manager** — `AIContextManager` with session CRUD, message operations, auto-trimming, and singleton management. Sessions keyed by workspace or vault item.
 - [x] **AI IPC Handlers** — Thin delegation layer (1–5 lines per handler). All handlers for `ai:sendChatMessage`, `ai:ask`, `ai:createSession`, `ai:addMessage`, `ai:getMessages`, `vault:askAi`, etc.
 
+### Phase 2-D-1: Conversation Persistence (v9)
+- [x] **SQLite Conversation Repository** — `database/aiConversationRepository.ts` with full CRUD for conversations and messages. Separate `ai_conversations` and `ai_conversation_messages` tables with foreign key cascade. Indexes for workspaceId, lastOpenedAt, conversationId, and createdAt.
+- [x] **Multi-Conversation Support** — Create, rename, and delete conversations with workspace scoping. Workspace-less conversations (workspaceId=null) isolated from workspace-scoped ones.
+- [x] **Message Persistence** — Auto-save user messages on send and assistant messages on stream complete/stop. Messages ordered by createdAt ASC with conversation timestamp bumping.
+- [x] **Last Active Restore** — `getLastActiveConversation()` and `touchConversation()` enable restoring the most recent conversation on window open.
+- [x] **IPC Handlers** — 10 thin IPC channels (`conversation:list/get/create/updateTitle/delete/listMessages/addMessage/deleteMessages/getLastActive/touch`) in `main/ipc/aiConversationHandlers.ts`. No business logic in handlers.
+- [x] **Preload API** — Exposed via `window.workspace.aiConversations.*`. All 10 methods available to renderer. No Electron/Node/database logic in renderer.
+- [x] **Shared Types** — `AIConversation`, `AIConversationMessage`, `AIConversationCreateInput`, `AIConversationUpdateInput`, `AIConversationApi` in `shared/types.ts`. No Node/Electron imports.
+- [x] **Auto-Title Generation** — Pure function in renderer: first 40 characters of first user message. No IPC call needed.
+- [x] **AI Workspace UI** — Conversation sidebar with list, "新建对话" button, rename (inline/dialog), delete with confirmation dialog, active conversation highlight, empty state.
+- [x] **Workspace Scoping** — Opening from Workspace Card shows conversations for that workspace. Opening from sidebar "AI 工作台" shows workspace-less conversations.
+- [x] **Conversation Persistence Tests** — 43 tests covering repository CRUD, messages, scoping, auto-title, IPC delegation, and UI state logic.
+
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-0.5 completed
+**Current version:** v9 Phase 2-D-1 completed
 
-**Current focus:** Phase 2-D-1 Conversation Persistence
+**Current focus:** Phase 2-D-2 Token and Cost Tracking
 
 ---
 
@@ -67,6 +80,16 @@ These are planned but not yet started:
 | Automatic computer control | P4 | Requires significant runtime infrastructure |
 | macOS packaging | P5 | Electron-builder config for macOS |
 | Chat session management | P3 | Multiple sessions per workspace |
+| Token/cost tracking | P2 | Phase 2-D-2 |
+| Model switching | P3 | No UI for model switching |
+| Export conversations | P3 | Not implemented |
+| Image/multimodal support | P4 | Not implemented |
+| Cloud sync | P4 | Not implemented |
+| Search across conversations | P3 | Not implemented |
+| Folder nesting | P4 | Not implemented |
+| Sharing | P5 | Not implemented |
+| Plugin system | P5 | Not implemented |
+| Computer automation | P4 | Requires runtime infrastructure |
 
 ---
 
@@ -104,15 +127,15 @@ WorkspaceDrawer/
 │   ├── aiHandlers.ts              # AI IPC handler delegation
 │   ├── vaultHandlers.ts           # Vault CRUD and search handlers
 │   ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
-│   └── aiConversationHandlers.ts  # IPC channel stubs only, no database or business logic — full implementation is Phase 2-D-1
+│   └── aiConversationHandlers.ts  # Conversation persistence IPC handlers (10 channels)
 ├── preload/
-│   └── index.ts               # contextBridge API exposure
+│   └── index.ts               # contextBridge API exposure + aiConversations API
 ├── renderer/
 │   ├── App.tsx                # App shell + routing (~200 lines)
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
-│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming)
+│   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window (streaming + conversation sidebar)
 │   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines, state + IPC orchestration)
 │   ├── workspaceForm.ts       # Form state types + transforms
 │   ├── components/
@@ -124,9 +147,10 @@ WorkspaceDrawer/
 │   └── styles.css             # Tailwind styles
 ├── database/
 │   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
-│   └── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
+│   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
+│   └── aiConversationRepository.ts  # AI conversation persistence (~280 lines)
 ├── shared/
-│   ├── types.ts               # Shared types
+│   ├── types.ts               # Shared types (includes AIConversation types)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
@@ -134,9 +158,9 @@ WorkspaceDrawer/
 │   │   ├── contextBudgetManager.ts  # Priority budget manager
 │   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
-│   └── electron-api.d.ts      # window.workspace types
+│   └── electron-api.d.ts      # window.workspace types (includes aiConversations)
 ├── tests/
-│   └── ... (23 files, 306 tests)
+│   └── ... (24 files, 349 tests)
 ├── PRODUCT.md                 # Product documentation
 ├── ARCHITECTURE.md            # Architecture documentation
 └── PROJECT_STATUS.md          # This file
@@ -160,21 +184,24 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
 | `database/vaultRepository.ts` | ~260 | 400 | ✅ |
 | `database/workspaceRepository.ts` | ~200 | 400 | ✅ |
+| `database/aiConversationRepository.ts` | ~280 | 400 | ✅ |
 | `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
 | `main/services/ai/context.ts` | ~200 | 400 | ✅ |
 | `main/services/ai/providers/deepseekProvider.ts` | ~230 | 400 | ✅ |
 | `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
 | `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
+| `main/ipc/aiConversationHandlers.ts` | ~100 | 300 | ✅ |
 
 ---
 
 ## 5. Test Coverage
 
-### Test Files (23 total, 306 tests passing)
+### Test Files (24 total, 349 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
+| `aiConversationRepository.test.ts` | 43 | AI conversation persistence (new in 2-D-1) |
 | `contextBuilder.test.ts` | 16 | AI context builder |
 | `urlParser.test.ts` | 17 | URL parsing |
 | `fileParser.test.ts` | 19 | File parsing |
@@ -207,70 +234,71 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 306/306 pass (23 files) |
+| `npx vitest run` | ✅ 349/349 pass (24 files, +43 from 306 baseline) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
 
+### Phase 2-D-1: Conversation Persistence
+
+**Database**
+- Added `database/aiConversationRepository.ts` (~280 lines) with two SQLite tables:
+  - `ai_conversations` — id, workspaceId (nullable), title, model, createdAt, updatedAt, lastOpenedAt
+  - `ai_conversation_messages` — id, conversationId (FK with CASCADE), role, content, createdAt
+  - Indexes: workspaceId, lastOpenedAt, conversationId, createdAt
+  - All SQL contained in repository boundary; follows existing async factory/resource pattern
+
+**IPC**
+- Added `main/ipc/aiConversationHandlers.ts` with 10 thin handlers (1–5 lines each):
+  - `conversation:list`, `conversation:get`, `conversation:create`, `conversation:updateTitle`
+  - `conversation:delete`, `conversation:listMessages`, `conversation:addMessage`
+  - `conversation:deleteMessages`, `conversation:getLastActive`, `conversation:touch`
+  - No duplicate IPC registration; each channel registered exactly once
+
+**Preload**
+- Exposed `window.workspace.aiConversations.*` API with all 10 methods
+- Renderer remains free of Electron/Node/database logic
+
+**Shared Types**
+- Added `AIConversation`, `AIConversationMessage`, `AIConversationCreateInput`, `AIConversationUpdateInput`, `AIConversationApi` to `shared/types.ts`
+- No Node/Electron imports in shared
+
+**UI (AIWorkspaceWindow.tsx)**
+- Left conversation sidebar with list and timestamps
+- "新建对话" button for creating new conversations
+- Active conversation highlight
+- Rename conversation (inline or dialog)
+- Delete conversation with confirmation dialog
+- Restore last active conversation on window open
+- Auto-save user messages on send
+- Auto-save assistant messages when streaming completes or is stopped
+- Workspace-scoped conversation list (from Workspace Card vs sidebar "AI 工作台")
+- Auto-title generated from first user message (first 40 characters, local only, no IPC)
+
+**Tests (43 new)**
+- Repository: create/list/get/delete conversations
+- Repository: add/list/delete messages
+- Repository: rename conversation
+- Repository: last active restore
+- Repository: workspace scoping (workspaceId=1 vs 2 vs null)
+- Repository: workspace-less scoping (workspaceId=null isolation)
+- Auto-title: pure function test (truncation, empty, whitespace, ellipsis)
+- IPC: channel registration, handler signatures, delegation contract
+- UI state: active conversation tracking, message loading, delete flow, stop generation preservation
+
 ### Phase 2-B: Knowledge Vault Usability
-1. **Real File Names** — File entries show basename (e.g. `report.pdf`) as title. Absolute path stored in `sourcePath`. File extension preserved in displayed name.
-2. **Content Preview** — Parsed text content truncated at 5,000 characters with "内容过长，已截断" message. Clear user-friendly errors for missing parser dependencies (pdf-parse, mammoth).
-3. **Note Editing** — Full note editor with title, tags, and content fields. Save/Cancel buttons. Ctrl/Cmd + S keyboard shortcut. Unsaved changes warning before switching items.
-4. **Search UX** — Search across title, tags, and content with `<mark>` highlighting. Result count displayed. Empty state explains how to add files, URLs, and notes.
-5. **Reparse File** — "重新读取" button for file items. Calls `fileParser.parseFile()`, updates content and `updatedAt`. Success/failure feedback via alert.
-6. **Delete Confirmation** — `window.confirm("确定要删除「xxx」吗？此操作不可恢复。")` before deletion.
-7. **Ask AI Integration** — Injects title, tags, and full content into AI context. Reuses existing `sendDeepSeekMessage` via IPC. Response displayed in preview pane with error handling.
-8. **Tag UX** — Comma-separated tag editing. Normalization: trim, remove empty, deduplicate case-insensitively. Clickable tags filter results. Tag editor dialog with preview.
-9. **Repository Enhancements** — `reparseFile()`, `updateContent()`, `listTags()`, `searchByTag()` methods added. All SQL contained within `vaultRepository.ts`.
+(unchanged from previous version)
 
 ### Phase 2-C-0: AI Provider Abstraction
-1. **Shared AI Types** — Framework-agnostic `AIMessage`, `AIOptions`, `AIResponse`, `AIStreamChunk`, `AIErrorCode`, `AIProvider`, `AIProviderInterface`. No Node.js imports.
-2. **AIClient** — Singleton with `send()`, `ask()`, `stream()`. Provider registry with lazy-loaded factories. Streaming fallback.
-3. **DeepSeek Provider** — Full implementation with error code mapping, SSE streaming, rate limit retry.
-4. **Context Manager** — Session CRUD, message operations, auto-trimming. Singleton API.
-5. **AI IPC Handlers** — Thin delegation for all AI channels. `vault:askAi` handler injects full item context.
-6. **AIClient Tests** — 18 tests covering constructor, send delegation, ask with system prompt, stream delegation and fallback, singleton lifecycle, provider registration, unknown provider errors, streaming chunk progressive callbacks, abort signal stopping stream, and error events.
+(unchanged from previous version)
 
-### Phase 2-D-0: Sidebar AI Workspace Entry (Independent Window)
-1. **Sidebar "AI 工作台" Entry** — Added `Bot` icon nav item below "知识库" in the sidebar. Opens the independent AI Workspace window with workspaceId=-1 (no workspace context).
-2. **Workspace-Less Support** — `main/windows/aiWorkspaceWindow.ts` updated to use key `-1` as singleton for no-workspace windows, preventing duplicate windows.
-3. **Header Label** — `renderer/AIWorkspaceWindow.tsx` header shows "当前工作空间：无" when workspaceId=0 or -1, providing clear feedback to the user.
-4. **Session Isolation** — The workspace-less window is independently tracked with key -1 in the window registry, separate from any workspace-specific instances.
-5. **Backward Compatible** — The existing `openAiWorkspaceWindow(workspaceId, label)` contract is unchanged. Sidebar entry simply passes `-1` and `"无"`.
-6. **Clean Integration** — No new packages, no preload API changes, no configuration changes. Reuses existing aiWorkspace:open IPC handler and window management.
+### Phase 2-D-0: Sidebar AI Workspace Entry
+(unchanged from previous version)
 
 ### Phase 2-D-0.5: AI and Architecture Stabilization
-1. **sendDeepSeekMessage Migration** — All direct `sendDeepSeekMessage` call sites migrated to `AIClient`. The original `main/deepseek.ts` preserved as `@deprecated` compatibility wrapper. Business code now uses `AIClient` or AI IPC abstraction.
-   - `vault:askAi` handler → routes through `AIClient`
-   - `workspace:askAi` / AI Workspace chat → routes through `AIClient`
-   - `AiChatPage` → uses streaming via `window.workspace.ai.startStream/onStreamChunk`
-2. **Streaming Output Wired** — SSE streaming wired into:
-   - `renderer/AIWorkspaceWindow.tsx` — streaming content appended progressively
-   - `renderer/AiChatPage.tsx` — streaming with chunk accumulation, stop button, partial result on error
-   - `renderer/KnowledgeVaultPage.tsx` — Ask AI flow uses streaming via `vaultAskAiStream`
-3. **KnowledgeVaultPage Split** — Extracted into standalone components:
-   - `renderer/components/vault/ContentPreview.tsx`
-   - `renderer/components/vault/NoteEditor.tsx`
-   - `renderer/components/vault/TagInput.tsx`
-   - `renderer/components/vault/TagEditorDialog.tsx`
-   - `renderer/components/vault/VaultSearchResults.tsx`
-   - `renderer/components/vault/VaultItemList.tsx`
-   - `renderer/components/vault/vaultUtils.tsx`
-   - `renderer/components/vault/highlightText.tsx`
-   - `renderer/components/vault/AddItemDialog.tsx`
-   - KnowledgeVaultPage.tsx reduced from ~580 lines to ~190 lines
-4. **IPC Size Cleanup** — `main/ipc.ts` reduced from ~490 lines to ~40 lines of orchestration only. Handlers extracted into:
-   - `main/ipc/vaultHandlers.ts` — vault CRUD and search handlers
-   - `main/ipc/aiHandlers.ts` — AI send/ask/stream handlers
-   - `main/ipc/aiWorkspaceHandlers.ts` — AI workspace window handlers
-   - `main/ipc/aiConversationHandlers.ts` — conversation persistence (future use)
-5. **Test Suite Expanded** — New test files added:
-   - `tests/deepseekCompat.test.ts` (5 tests) — compatibility wrapper preserves behavior
-   - `tests/VaultComponents.test.tsx` (9 tests) — extracted vault components render correctly
-   - `tests/ipcRegistration.test.ts` (5 tests) — no duplicate IPC registrations
-   - `tests/aiClient.test.ts` extended from 14 to 18 tests — streaming and abort coverage
+(unchanged from previous version)
 
 ---
 
-*Last updated: 2026-05-19 23:50 CST*
+*Last updated: 2026-05-20 00:35 CST*
