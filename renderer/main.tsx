@@ -3,46 +3,48 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 
-const applyTheme = (theme: string) => {
-  const root = document.documentElement;
-  root.classList.remove('light', 'dark');
-  if (theme === 'dark') {
-    root.classList.add('dark');
-  } else if (theme === 'light') {
-    root.classList.add('light');
-  } else {
-    // 跟随系统
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    root.classList.add(isDark ? 'dark' : 'light');
-  }
-};
+type ThemeMode = "system" | "light" | "dark";
 
-function listenSystemTheme() {
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  const handler = () => {
-    // Only apply system change if current setting is "system"
-    window.workspace.settings.getAll().then((s) => {
-      if (s?.theme === "system") {
-        applyTheme("system");
-      }
-    }).catch(() => {});
-  };
-  mq.addEventListener("change", handler);
+const themeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+function normalizeTheme(theme?: string | null): ThemeMode {
+  return theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
 }
 
-// Load settings and apply theme on startup
-(async () => {
+function resolveTheme(theme: ThemeMode) {
+  return theme === "system" ? (themeQuery.matches ? "dark" : "light") : theme;
+}
+
+function applyTheme(theme: ThemeMode) {
+  const resolvedTheme = resolveTheme(theme);
+  const root = document.documentElement;
+
+  root.classList.remove("light", "dark");
+  root.classList.add(resolvedTheme);
+  root.dataset.theme = resolvedTheme;
+  root.dataset.themeMode = theme;
+  root.style.colorScheme = resolvedTheme;
+}
+
+async function readTheme(): Promise<ThemeMode> {
   try {
-    const settings = await window.workspace.settings.getAll();
-    if (settings?.theme) {
-      applyTheme(settings.theme);
-    }
-    listenSystemTheme();
+    return normalizeTheme((await window.workspace.settings.getAll())?.theme);
   } catch {
-    applyTheme("system");
-    listenSystemTheme();
+    return "system";
   }
-})();
+}
+
+async function applySavedTheme() {
+  applyTheme(await readTheme());
+}
+
+themeQuery.addEventListener("change", () => {
+  void readTheme().then((theme) => {
+    if (theme === "system") applyTheme("system");
+  });
+});
+
+void applySavedTheme();
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
