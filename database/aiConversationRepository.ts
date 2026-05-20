@@ -301,6 +301,19 @@ export class AIConversationRepository {
   }
 
   /**
+   * List ALL conversations across all workspaces, including global ones.
+   * Used by backup/export to capture every conversation regardless of scope.
+   */
+  async listAllConversations(): Promise<AIConversation[]> {
+    const rows = this.query<ConversationRow>(
+      `SELECT * FROM ai_conversations
+       ORDER BY isPinned DESC, lastOpenedAt DESC`,
+      []
+    );
+    return rows.map(rowToConversation);
+  }
+
+  /**
    * Get a single conversation by ID.
    */
   async getConversation(id: string): Promise<AIConversation | null> {

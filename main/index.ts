@@ -5,7 +5,8 @@ import { VaultRepository } from "../database/vaultRepository";
 import { SkillRepository } from "../database/skillRepository";
 import { open as openSkillProjectRepo, close as closeSkillProjectRepo } from "../database/skillProjectRepository";
 import { open as openSkillCategoryRepo, close as closeSkillCategoryRepo } from "../database/skillCategoryRepository";
-import { open as openAiProviderRepo, close as closeAiProviderRepo, migrateLegacySettings } from "../database/aiProviderRepository";
+import { open as openAiProviderRepo, close as closeAiProviderRepo, setEncryptionFunctions, migrateLegacySettings } from "../database/aiProviderRepository";
+import { encryptApiKey, decryptApiKey } from "./services/security/apiKeyStorage";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
 import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
@@ -106,6 +107,7 @@ app.whenReady().then(async () => {
   registerSkillHandlers(skillRepository);
   await openSkillProjectRepo();
   registerSkillProjectHandlers();
+  setEncryptionFunctions(encryptApiKey, decryptApiKey);
   await openAiProviderRepo({
     dbPath: path.join(app.getPath("userData"), "workspace-drawer-ai-providers.sqlite"),
     wasmPath: getSqlWasmPath()

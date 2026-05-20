@@ -1,12 +1,12 @@
 # Woden — Project Status
 
 ## Current Version
-v9 Phase Workspace-AI completed (2026-05-21)
+v9 Pre-1.0 (Stabilization + v1.0 Preparation)
 
 ## Validation
 - TypeScript: clean
-- Tests: 601/601 passing
-- Tag: v9-workspace-ai
+- Tests: 601+/601+ passing
+- Tag: v9-pre-skill2-stabilization (current), v9-workspace-ai (previous)
 
 ## Completed Phases
 - Phase 2-D-0.5 ~ 2-D-5: AI稳定化、会话历史、Token统计、模型切换、对话导出、首次引导
@@ -22,6 +22,72 @@ v9 Phase Workspace-AI completed (2026-05-21)
 - Phase Skill-1.9: 暗色模式颜色对齐 Claude 风格、章节独立卡片 UI 强化、AI 对话框统一为 ChapterChat 组件
 - Phase Cleanup: 设置页清理 — 删除主题切换（仅保留亮色）、删除 AI 模型配置区块、删除崩溃日志显示、备份区块仅保留导入按钮；AI 对话列表 hover 按钮颜色修复
 - Phase Workspace-AI: 工作空间级 AI 对话 — 每个工作空间独立 AI 窗口、对话历史隔离、Workspace Context 自动注入
+- Phase Pre-Skill-2 Stabilization: 备份遗漏修复、API Key 安全加密存储、文档状态更新、main/ipc.ts 第一轮拆分
 
 ## Current Focus
-Phase Design-System（进行中）
+**v1.0 Readiness** — 在 v1.0 发布前完成以下核心能力：
+
+### 1. Phase Design-System (进行中)
+- renderer/styles/tokens.css 建立
+- 亮色/暗色完整变量定义
+- 所有组件迁移到 CSS 变量
+
+### 2. Phase AI-Provider Enhancement — 高优先级
+多 Provider 支持是 v1.0 发布关键能力：
+- OpenAI / Anthropic / Gemini / OpenRouter / Ollama
+- Provider fallback 和 health checks
+- 模型定价自动更新
+
+### 3. Phase Skill-Hub-v1 — 高优先级
+增加多场景内置技能是采纳关键：
+- 内置 5 个以上高质量 Skill
+- Writing / Research / Coding / Marketing 等场景
+- 技能分类筛选优化
+
+### 4. Knowledge Vault × Skill Integration — 高优先级
+知识库与技能联动是 WD 核心差异化：
+- Skill 引用 Vault 内容
+- AI 输出保存到 Vault
+- Vault 内容构建 Skill 上下文
+
+### 5. Phase Foundation-Hardening
+- Error handling and graceful degradation
+- Backup and restore UX
+- Local skill usage analytics
+- Database migration framework
+- Onboarding review
+- Workspace Context quality improvement
+
+## Upcoming Phases (按优先级排序)
+
+1. **Phase AI-Provider Enhancement** — 多模型支持（发布关键）
+2. **Phase Skill-Hub-v1** — 更多内置技能（采纳关键）
+3. **Knowledge Vault × Skill Integration** — 知识库与技能联动（核心差异化）
+4. **Phase Foundation-Hardening** — 基础加固
+5. **Skill Package Specification Draft** — 技能包格式文档（仅文档，不实现导入导出）
+6. **Phase Skill-Validator** — Agent Guardrails
+7. **Phase Skill-3** — AI 生成技能
+8. **Phase AI-Chat-Enhanced** — AI 对话增强
+9. **Phase Woden-Store** — 技能市场
+10. **Phase MCP-Plugin** — MCP 插件系统
+11. **v1.0 Release Preparation**
+
+## Strategic Priorities
+
+### v1.0 Release-Critical
+1. **Multi-Provider AI Support** — 用户必须能选择自己的 AI Provider
+2. **Phase Skill-Hub-v1** — 多场景内置技能提升开箱即用体验
+3. **Knowledge Vault × Skill Integration** — AI 资产沉淀闭环
+4. **Foundation-Hardening** — 稳定性和错误处理
+
+### v1.0 后（生态建设）
+- Skill Package (.wdskill) 导入导出 — 推迟至 v2.0，当前仅维护格式文档
+- Woden Store — 依赖技能生态成熟
+- MCP Plugin System — 依赖 Woden Store 生态
+- 技能安全层 — Store 上线前必须完成
+
+### 技术债务
+- Backup/Restore UX 完善
+- Database migration framework
+- Error boundary 覆盖
+- 统一主题变量迁移

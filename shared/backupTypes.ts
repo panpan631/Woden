@@ -67,7 +67,7 @@ export interface ImportPreview {
   };
 }
 
-export type SanitizedAiProvider = Omit<AiProviderRecord, "apiKey"> & { apiKey?: "" };
+export type SanitizedAiProvider = Omit<AiProviderRecord, "apiKey" | "encryptedApiKey"> & { apiKey?: "" };
 
 export interface WodenBackupData {
   version: "9";

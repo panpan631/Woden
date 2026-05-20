@@ -151,6 +151,7 @@ function createMockRepos(customizations?: {
       upsertFromBackup: vi.fn().mockResolvedValue(undefined),
     },
     conversationRepo: {
+      listAllConversations: vi.fn().mockResolvedValue(c.conversationList ?? []),
       listConversations: vi.fn().mockResolvedValue(c.conversationList ?? []),
       listMessages: vi.fn().mockResolvedValue(c.conversationMessages ?? []),
       getConversation: vi.fn().mockResolvedValue(c.getConversation ?? null),
@@ -218,7 +219,7 @@ describe("exportBackup", () => {
     // Verify data gathering calls
     expect(repos.workspaceRepo.list).toHaveBeenCalledOnce();
     expect(repos.vaultRepo.list).toHaveBeenCalledOnce();
-    expect(repos.conversationRepo.listConversations).toHaveBeenCalledWith(null);
+    expect(repos.conversationRepo.listAllConversations).toHaveBeenCalled();
     expect(repos.conversationRepo.listMessages).toHaveBeenCalledWith("conv-1");
 
     // Verify file written

@@ -161,6 +161,9 @@ export function AIWorkspaceWindow() {
     [conversations]
   );
 
+  // Copy message
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+
   // Phase 2-D-4: Export
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [conversationExportMenuId, setConversationExportMenuId] = useState<string | null>(null);
@@ -557,6 +560,18 @@ export function AIWorkspaceWindow() {
     },
     []
   );
+
+  // ── Copy message ────────────────────────────────────────────────────────
+
+  const handleCopyMessage = useCallback(async (messageId: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedMessageId(messageId);
+      setTimeout(() => setCopiedMessageId(null), 1000);
+    } catch (err) {
+      console.warn("Failed to copy message:", err);
+    }
+  }, []);
 
   // ── Phase 2-D-4: Export conversation ──────────────────────────────────
 
@@ -1232,22 +1247,31 @@ export function AIWorkspaceWindow() {
                   )}
                   <div
                     className={cn(
-                      "flex gap-2 max-w-[75%] rounded-2xl px-4 py-2.5",
+                      "max-w-[75%] rounded-2xl px-4 py-2.5",
                       msg.role === "user"
                         ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-br-md"
                         : "bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md"
                     )}
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       {msg.role === "assistant" ? (
                         <MarkdownRenderer content={msg.content} />
                       ) : (
                         <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                       )}
                       {msg.role === "assistant" && renderMessageUsage(msg)}
-                      <p className="text-[10px] mt-1 text-[var(--text-secondary)]">
-                        {formatTime(msg.createdAt)}
-                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <p className="text-[10px] text-[var(--text-secondary)]">
+                          {formatTime(msg.createdAt)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMessage(msg.id, msg.content)}
+                          className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
+                        >
+                          {copiedMessageId === msg.id ? "已复制" : "复制"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                   {msg.role === "user" && (

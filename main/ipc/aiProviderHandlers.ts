@@ -10,13 +10,33 @@ interface ProviderInput {
   model: string;
 }
 
+/**
+ * Strip internal-only encryptedApiKey before exposing to renderer.
+ */
+function toClientRecord(record: AiProviderRecord): AiProviderRecord {
+  return { ...record, encryptedApiKey: "" };
+}
+
 export function registerAiProviderHandlers(): void {
-  ipcMain.handle("aiProvider:list", (): AiProviderRecord[] => repo.listProviders());
-  ipcMain.handle("aiProvider:getActive", (): AiProviderRecord | null => repo.getActiveProvider());
-  ipcMain.handle("aiProvider:setActive", (_event, id: string): AiProviderRecord | null => repo.setActiveProvider(id));
-  ipcMain.handle("aiProvider:create", (_event, input: ProviderInput): AiProviderRecord => repo.createProvider(input));
-  ipcMain.handle("aiProvider:update", (_event, id: string, input: Partial<ProviderInput>): AiProviderRecord | null =>
-    repo.updateProvider(id, input)
+  ipcMain.handle("aiProvider:list", (): AiProviderRecord[] =>
+    repo.listProviders().map(toClientRecord)
   );
-  ipcMain.handle("aiProvider:delete", (_event, id: string): boolean => repo.deleteProvider(id));
+  ipcMain.handle("aiProvider:getActive", (): AiProviderRecord | null => {
+    const provider = repo.getActiveProvider();
+    return provider ? toClientRecord(provider) : null;
+  });
+  ipcMain.handle("aiProvider:setActive", (_event, id: string): AiProviderRecord | null => {
+    const provider = repo.setActiveProvider(id);
+    return provider ? toClientRecord(provider) : null;
+  });
+  ipcMain.handle("aiProvider:create", (_event, input: ProviderInput): AiProviderRecord =>
+    toClientRecord(repo.createProvider(input))
+  );
+  ipcMain.handle("aiProvider:update", (_event, id: string, input: Partial<ProviderInput>): AiProviderRecord | null => {
+    const updated = repo.updateProvider(id, input);
+    return updated ? toClientRecord(updated) : null;
+  });
+  ipcMain.handle("aiProvider:delete", (_event, id: string): boolean =>
+    repo.deleteProvider(id)
+  );
 }

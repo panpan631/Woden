@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
 > Last updated: 2026-05-21
-> Current version: v9 Phase Workspace-AI
+> Current version: v9 Pre-Skill-2 Stabilization
 
 ---
 
@@ -38,67 +38,62 @@
 
 ---
 
-## 📋 近期规划
+## 📋 v1.0 前优先事项
 
-### Phase Skill-1.x-fix — 体验细节修复
-- [ ] 重命名功能修复（window.prompt 被 Electron 屏蔽）
-- [ ] 技能卡片内容截断修复
-- [ ] 主题切换实际生效验证
-
-### Phase AI-Chat-Enhanced — AI 对话增强
-- [ ] 文件上传支持（PDF/TXT/MD/DOCX/CSV/图片）
-- [ ] / 快捷指令：
-  - /clear 清空对话
-  - /export 导出对话
-  - /save 保存到知识库
-  - /analyze 分析选中内容
-- [ ] 消息收藏/置顶
-- [ ] 对话搜索
-
-### Phase AI-Provider — 多模型支持
+### 1. Phase AI-Provider Enhancement — 多模型支持（发布关键）
 - [ ] OpenAI / GPT 系列接入
 - [ ] Anthropic / Claude 系列接入
 - [ ] Google Gemini 接入
 - [ ] OpenRouter（聚合入口）
-- [ ] Ollama（本地模型，预留接口）
+- [ ] Ollama（本地模型）
 - [ ] LM Studio（本地模型）
 - [ ] Azure OpenAI
 - [ ] 私有 OpenAI-compatible API
-- [ ] Provider 切换时自动测试连接
+- [ ] Provider fallback — 主 Provider 不可用时自动切换
+- [ ] Provider health checks — 定期检测 Provider 可用性
 - [ ] 模型定价自动更新
 
----
+### 2. Phase Skill-Hub-v1 — 更多内置技能（采纳关键）
+- [ ] 内置 5 个以上高质量 Skill
+- [ ] PM 场景技能（已内置：产品思考框架）
+- [ ] Writing 场景技能（文案写作、内容优化）
+- [ ] Research 场景技能（信息分析、总结提炼）
+- [ ] Coding 场景技能（代码审查、架构分析）
+- [ ] Marketing 场景技能（策略分析、竞品研究）
+- [ ] 技能分类筛选优化
 
-## 🗺️ 中期规划
-
-### Phase Skill-2 — .wdskill 格式
-- [ ] 定义 .wdskill 包格式：
-  - manifest.json（技能元信息）
-  - fields.json（表单字段定义）
-  - prompts.json（AI提示词模板）
-  - README.md（使用说明）
-  - icon.svg（技能图标）
-  - Permission Manifest（权限声明）
-- [ ] 导入 .wdskill 文件（拖入或点击导入）
-- [ ] 导出 .wdskill 文件（分享给他人）
-- [ ] 技能版本管理（升级/回滚）
-- [ ] 双击 .wdskill 文件自动导入（文件关联）
-
-### Phase Skill-1.x — Knowledge Vault 联动
+### 3. Phase Knowledge Vault × Skill Integration — 知识库与技能联动
 - [ ] Skill 表单可引用知识库内容
+- [ ] AI 输出可保存到知识库
+- [ ] 知识库内容可用于构建 Skill 上下文
 - [ ] AI 对话绑定到 Skill Project
 - [ ] 字段变更历史记录
 - [ ] Knowledge Vault 引用检查
 
-### Phase Skill-3 — AI 生成技能
-- [ ] 用自然语言描述需要的技能
-  例："帮我做一个钢琴老师备课工具"
-- [ ] AI 自动生成表单字段列表 + Prompt 模板
-- [ ] 用户确认字段和 Prompt
-- [ ] 保存为本地技能
-- [ ] 可导出为 .wdskill 分享
+### 4. Phase Foundation-Hardening — 基础加固
+- [ ] Error handling and graceful degradation
+- [ ] Backup and restore UX（用户界面完善）
+- [ ] Local skill usage analytics
+- [ ] Database migration framework
+- [ ] Onboarding review
+- [ ] Workspace Context quality improvement
 
-### Phase Skill-Validator — Agent Guardrails
+---
+
+## 📋 中期规划
+
+### 5. Skill Package Specification Draft — 技能包格式文档
+- [ ] .wdskill package format draft（仅文档）
+- [ ] manifest schema（技能元信息定义）
+- [ ] permission schema（权限声明定义）
+- [ ] validation rules（格式校验规则）
+- [ ] 暂不实现：
+  - 完整导入 UI
+  - 完整导出 UI
+  - Store 集成
+  - 社区分享
+
+### 6. Phase Skill-Validator — Agent Guardrails
 - [ ] 每次 AI 输出后经过 Validator 检查：
   - 字段是否完整
   - JSON 是否合法
@@ -108,6 +103,39 @@
 - [ ] Validator 集成到 Skill 执行链路
 - [ ] 错误提示友好化
 
+### Phase Skill-1.x-fix — 体验细节修复
+- [ ] 重命名功能修复（window.prompt 被 Electron 屏蔽）
+- [ ] 技能卡片内容截断修复
+- [ ] 主题切换实际生效验证
+
+### Phase AI-Chat-Enhanced — AI 对话增强
+- [ ] **Block-based AI output**
+  - Segment AI responses into independent, actionable blocks
+  - Copy individual blocks independently
+  - Save block to Knowledge Vault
+  - Save block to Skill step
+  - Export block (Markdown / Plain Text / JSON)
+- [ ] 文件上传支持（PDF/TXT/MD/DOCX/CSV/图片）
+- [ ] / 快捷指令：
+  - /clear 清空对话
+  - /export 导出对话
+  - /save 保存到知识库
+  - /analyze 分析选中内容
+- [ ] 消息收藏/置顶
+- [ ] 对话搜索
+
+---
+
+## 🔮 长期规划
+
+### Phase Skill-3 — AI 生成技能
+- [ ] 用自然语言描述需要的技能
+  例："帮我做一个钢琴老师备课工具"
+- [ ] AI 自动生成表单字段列表 + Prompt 模板
+- [ ] 用户确认字段和 Prompt
+- [ ] 保存为本地技能
+- [ ] 可导出为 .wdskill 分享
+
 ### Phase Skill-4 — 安全层
 - [ ] 导入技能包只能声明字段和 Prompt
 - [ ] 禁止执行任意代码
@@ -116,10 +144,6 @@
 - [ ] 权限声明机制（两级开发者体系）
   - 普通开发者：只能提交配置（表单+Prompt）
   - 认证开发者：可提交 MCP 插件（需人工审核）
-
----
-
-## 🔮 长期规划
 
 ### Phase Skill-5 — 多技能生态
 - [ ] 内置更多岗位技能包：
@@ -177,12 +201,10 @@
 
 | 版本 | 内容 |
 |------|------|
-| v1.0 | 当前版本（Skill-1.9，Design-System完成后发布） |
-| v1.1 | Skill-2 + AI-Provider 多模型 |
-| v1.2 | Skill-1.x Knowledge Vault 联动 + Workspace-AI |
-| v1.3 | Skill-3 AI 生成技能 + Skill-Validator |
-| v1.4 | AI-Chat-Enhanced + MCP 预留 |
-| v2.0 | Woden Store + 多技能生态 |
+| v1.0 | AI-Provider Enhancement + Skill-Hub-v1（5+ 内置 Skill）+ Knowledge Vault × Skill Integration + Foundation-Hardening |
+| v1.1 | Skill Package Specification Draft / Skill-Validator / AI-Chat-Enhanced |
+| v1.2 | AI Generated Skills + Store Preparation |
+| v2.0 | Woden Store + 多技能生态 + Skill Package 完整实现 |
 | v3.0 | MCP 插件系统 + 6-A/6-B 自动化 |
 
 ---
@@ -197,3 +219,4 @@
 - Woden Store 商业化需注册个体工商户或公司
 - 新增 Provider 定价需更新 shared/ai/modelPricing.ts
 - SkillMeta 字段（author/storeId/signature等）已预留，Store 上线时启用
+- **Skill Package (.wdskill) 推迟**：当前阶段不实现导入导出功能，仅维护格式文档。Skill Package 的完整实现将延后至生态成熟时。

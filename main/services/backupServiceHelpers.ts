@@ -47,9 +47,13 @@ export function gatherSkillProjects(repo?: SkillProjectBackupRepository): SkillP
   }
 }
 
+/**
+ * Gather AI providers for backup export.
+ * Strips both apiKey and encryptedApiKey to ensure no credentials leave the system.
+ */
 export function gatherAiProviders(repo?: AiProviderBackupRepository): WodenBackupData["data"]["aiProviders"] {
   try {
-    return (repo?.listProviders() ?? []).map(({ apiKey: _apiKey, ...provider }) => ({ ...provider, apiKey: "" }));
+    return (repo?.listProviders() ?? []).map(({ apiKey: _apiKey, encryptedApiKey: _encKey, ...provider }) => ({ ...provider, apiKey: "" }));
   } catch (error) {
     console.error("[Backup] Failed to gather AI providers:", error);
     return [];

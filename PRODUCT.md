@@ -27,6 +27,7 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
   - **Token and Cost Tracking**: Each assistant message stores token usage and estimated USD cost. Aggregate usage is computed at the conversation level and displayed compactly in the AI workspace UI.
   - **Conversation Export**: Export conversation history to **Markdown (.md)**, **Plain Text (.txt)**, or **JSON (.json)** via the export button in the conversation header.
 - **AI Provider Abstraction**: Pluggable provider system (DeepSeek, with extensibility for others).
+- **Multi-Provider AI Support (release-critical)**: Woden's release-readiness depends on supporting multiple AI providers — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, and more. Users must be able to choose their preferred provider, with automatic fallback and health checks.
 - **Model Switching**: Per-conversation model selection between **DeepSeek Chat** (通用对话) and **DeepSeek Reasoner** (推理增强). Selected model persists across sessions and is inherited by new conversations.
 - **DeepSeek Integration**: Full chat completion support with streaming, system prompts, and error handling.
 - **Context Building**: Automatic workspace context assembly from project files, app search results, and tool definitions.
@@ -59,6 +60,31 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
 
 ---
 
+## Block-Based AI Output
+
+Every AI response in Woden is composed of one or more **Blocks** — independent, actionable knowledge units.
+
+Each Block supports:
+- **Copy** — Copy block content independently
+- **Save to Knowledge Vault** — Persist block as a searchable vault note
+- **Save to Skill Step** — Attach block content to a specific Skill project step
+- **Export** — Export block in Markdown, Plain Text, or JSON format
+
+Future capabilities (Phase AI-Chat-Enhanced):
+- Tags and categorization
+- Rating and feedback
+- Workspace file links and references
+
+### Core Philosophy
+
+```
+AI Output → Structured Blocks → Knowledge Vault → Skills → Reusable Assets
+```
+
+This is Woden's key differentiator from ChatGPT, Claude, Gemini, and other generic AI chat tools. Instead of treating AI output as a monolithic message, Woden segments responses into granular, reusable blocks that feed directly into the user's knowledge base and skill workflows.
+
+---
+
 ## 产品定位补充：AI Skill Workspace
 
 Workspace Drawer 不定位为通用自动化平台，也不定位为 AI 应用开发平台。
@@ -83,12 +109,19 @@ Workspace Drawer 不定位为通用自动化平台，也不定位为 AI 应用�
 - 可安装 Skill，岗位/场景导向
 - 开箱即用，普通用户无需配置
 
+### v1.0 差异化优势
+
+- **Multi-Provider AI Support** — 发布关键能力。用户可选择自己的首选 AI Provider（OpenAI / Anthropic / Gemini / DeepSeek 等），支持自动 fallback 和健康检查。
+- **Knowledge Vault × Skill Integration** — 核心差异化。AI 输出可保存到知识库，Skill 可引用知识库内容，形成 AI 资产沉淀闭环。
+- **Phase Skill-Hub-v1** — 采纳关键。PM、Writing、Research、Coding、Marketing 等多场景内置技能（5 个以上高质量 Skill），开箱即用。
+- **Skill Package 是未来生态功能** — 当前阶段不实现 .wdskill 导入导出，仅维护格式文档。完整的技能包生态将在 v2.0 时推出。
+
 ### Skill 的形态
 
 结构化表单 + Prompt 模板 + AI 调用 + 保存/导出
 不是任意代码插件，不是复杂流程引擎
 
-### v1.0 发布时 Skill Hub 最低标准
+### v1.0 发布时最低标准
 
 - 侧边栏有"技能中心"一级入口
 - 内置 PM 思考框架，开箱即用
@@ -111,5 +144,5 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase Workspace-AI — 工作空间级 AI 对话
-> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner（更多 Provider 规划中）
+> **Current Phase**: v9 Pre-Skill-2 Stabilization — 稳定性修复阶段
+> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner（更多 Provider 已在路线图中）

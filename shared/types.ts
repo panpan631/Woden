@@ -118,6 +118,8 @@ export interface AiProviderRecord {
   isActive: boolean;
   isBuiltIn: boolean;
   createdAt: string;
+  /** @internal Encrypted API key stored in DB. Empty when exposed to renderer. */
+  encryptedApiKey: string;
 }
 
 export interface ChatMessage {
@@ -422,8 +424,8 @@ export interface AiProviderApi {
   list(): Promise<AiProviderRecord[]>;
   getActive(): Promise<AiProviderRecord | null>;
   setActive(id: string): Promise<AiProviderRecord | null>;
-  create(input: Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt">): Promise<AiProviderRecord>;
-  update(id: string, input: Partial<Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt">>): Promise<AiProviderRecord | null>;
+  create(input: Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt" | "encryptedApiKey">): Promise<AiProviderRecord>;
+  update(id: string, input: Partial<Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt" | "encryptedApiKey">>): Promise<AiProviderRecord | null>;
   delete(id: string): Promise<boolean>;
 }
 

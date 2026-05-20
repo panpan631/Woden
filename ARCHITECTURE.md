@@ -1,6 +1,6 @@
 # Gizmo — Architecture Boundary Document
 
-> **Version**: 1.5 (2026-05-21)
+> **Version**: 1.6 (2026-05-21)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -589,3 +589,174 @@ interface SkillProjectRecord {
 - 所有 AI 调用必须走 AIClient
 - 所有持久化必须走 repository
 - 所有系统能力必须走 IPC
+
+---
+
+## 13. Future Architecture — Roadmap Priorities (v1.0 Preparation)
+
+The following architectural decisions and planned modules reflect the reprioritized roadmap,
+where Phase Skill-2 (.wdskill import/export) has been deferred in favor of v1.0-critical capabilities.
+
+### Multi-Provider AI Architecture (Phase AI-Provider Enhancement)
+
+**Decision**: Extend the existing pluggable provider system to support OpenAI, Anthropic, Gemini,
+OpenRouter, Ollama, LM Studio, Azure OpenAI, and custom OpenAI-compatible APIs.
+
+**Architecture**:
+```
+shared/ai/
+  providerTypes.ts          — Provider interface, model catalog schema, fallback config
+  modelPricing.ts           — (existing) Extended with all provider pricing
+
+main/services/ai/
+  providers/
+    deepseekProvider.ts     — (existing)
+    openaiProvider.ts       — OpenAI / GPT series
+    anthropicProvider.ts    — Anthropic / Claude series
+    geminiProvider.ts       — Google Gemini
+    openRouterProvider.ts   — OpenRouter aggregation
+    ollamaProvider.ts       — Local models (Ollama)
+    lmStudioProvider.ts     — Local models (LM Studio)
+    azureProvider.ts        — Azure OpenAI
+    customProvider.ts       — Generic OpenAI-compatible API
+  providerRegistry.ts       — Provider registration and lookup
+  fallbackManager.ts        — Automatic fallback on provider failure
+  healthChecker.ts          — Periodic provider health checks
+
+main/ipc/
+  providerHandlers.ts       — Provider management IPC (existing aiProviderHandlers.ts extended)
+
+renderer/components/ai/
+  ModelSelector.tsx         — (existing) Extended with provider grouping
+  ProviderConfigPanel.tsx   — Per-provider configuration UI
+  FallbackConfigDialog.tsx  — Fallback chain configuration
+```
+
+**Key properties**:
+- Each provider implements a common `AIProvider` interface
+- ProviderRegistry manages available providers and their health status
+- FallbackManager intercepts failed requests and retries with next provider in chain
+- HealthChecker runs periodic pings to detect connectivity issues
+
+### Knowledge Vault × Skill Integration Architecture
+
+**Decision**: Allow Skill projects to reference Knowledge Vault content, and enable AI output
+to be saved directly to the Vault.
+
+**Architecture**:
+```
+shared/ai/
+  vaultSkillTypes.ts        — Cross-reference types between Vault and Skill
+
+main/services/
+  vaultSkillBridge.ts       — Bridge logic: attach vault references to Skill context
+
+main/ipc/
+  vaultSkillHandlers.ts     — IPC for vault-skill cross-references
+
+renderer/components/skills/
+  SkillVaultReference.tsx   — Vault content picker within Skill form
+  SkillVaultSaveDialog.tsx  — Save AI output to Vault dialog
+```
+
+**Data flow**:
+```
+Skill form references Vault entry
+  → vault ID stored in Skill project formData
+  → On AI action, vault content injected into prompt context
+  → AI output can be saved back to Vault via "Save to Vault" action
+```
+
+### Skill Package Specification Draft (Deferred Implementation)
+
+**Decision**: Phase Skill-2 (.wdskill import/export) is deferred. Only the package format
+specification will be drafted as documentation. No import/export UI, no Store integration,
+no community sharing features will be implemented at this stage.
+
+**Scope of draft**:
+- `.wdskill` package format specification (manifest schema, field schema, prompt schema)
+- Permission manifest schema
+- Validation rules documentation
+- No code implementation
+
+**Rationale**: Without a mature Skill Store ecosystem, broad user base, and community
+contribution pipeline, implementing .wdskill import/export provides minimal user value.
+The format draft ensures architectural readiness for when the ecosystem is ready.
+
+### Foundation-Hardening Architecture
+
+**Decision**: Improve error handling, backup UX, and observability before v1.0.
+
+**Scope**:
+- Global error boundaries in renderer
+- Graceful degradation for IPC failures
+- Backup/Restore user interface improvements (progress indicators, conflict resolution)
+- Local skill usage analytics (track usage counts, completion rates)
+- Database migration framework (schema version tracking, migration scripts)
+- Onboarding flow review and polish
+- Workspace Context quality improvements (better file selection, smarter truncation)
+
+---
+
+## 14. Future Architecture — Block-Based AI Output (Phase AI-Chat-Enhanced)
+
+### Overview
+
+The Block-Based AI Output system transforms the current monolithic AI message model into a structured, composable block architecture. Each AI response is segmented into one or more **Blocks**, where each Block is an independent, actionable knowledge unit.
+
+### Architecture
+
+```
+AI Stream Response
+  → Block Segmentation Engine
+      → Block 1 (text analysis)
+      → Block 2 (code snippet)
+      → Block 3 (actionable insight)
+  → Each Block has its own:
+      - ID, type, content, metadata
+      - Action menu (Copy, Save to Vault, Save to Skill, Export)
+```
+
+### Planned Modules (not yet implemented)
+
+```
+shared/ai/
+  blockTypes.ts              — Block interface, block type enums, block metadata types
+
+main/services/
+  blockSegmentationService.ts  — AI response → block segmentation logic
+  blockActionService.ts        — Block action dispatch (copy, save, export)
+
+main/ipc/
+  blockHandlers.ts             — Block-related IPC handlers
+
+renderer/components/ai/
+  BlockRenderer.tsx            — Render a single block with action menu
+  BlockActionMenu.tsx          — Per-block action buttons
+
+database/
+  blockRepository.ts           — Block persistence (optional caching)
+```
+
+### Data Flow
+
+```
+AI stream response received
+  → BlockSegmentationService segments content into Block[]
+  → Each Block rendered in BlockRenderer with BlockActionMenu
+  → User clicks action:
+      Copy → navigator.clipboard.writeText(block.content)
+      Save to Vault → IPC → vaultRepository.create(block)
+      Save to Skill → IPC → skillProjectRepository.saveBlock(block)
+      Export → IPC → conversationExporter.exportBlock(block, format)
+```
+
+### Integration Points
+
+- **Knowledge Vault**: Blocks saved to vault become searchable notes with source reference back to the original conversation.
+- **Skill Steps**: Blocks can be attached to specific Skill project steps, building a reusable asset library per project.
+- **Export Pipeline**: Existing conversation export system extended to support per-block export in Markdown, Plain Text, and JSON.
+
+### Rationale
+
+This architecture transforms Woden's AI output from a passive chat log into an active asset generation pipeline. Users can selectively capture, organize, and reuse AI-generated knowledge — a capability that generic AI chat tools do not provide.

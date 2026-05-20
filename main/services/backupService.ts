@@ -232,8 +232,8 @@ export class BackupService {
   private async gatherConversations(): Promise<ConversationBackup[]> {
     const result: ConversationBackup[] = [];
 
-    // List all conversations (pass null to get all workspaces)
-    const conversations = await this.conversationRepo.listConversations(null);
+    // List ALL conversations across all workspaces (including workspace-scoped)
+    const conversations = await this.conversationRepo.listAllConversations();
 
     for (const conversation of conversations) {
       try {

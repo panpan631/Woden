@@ -84,6 +84,7 @@ function makeRepos() {
     isActive: true,
     isBuiltIn: false,
     createdAt: "2026-01-01T00:00:00.000Z",
+    encryptedApiKey: "enc:encrypted-secret",
   };
 
   return {
@@ -102,10 +103,12 @@ function makeRepos() {
       upsertFromBackup: vi.fn().mockResolvedValue(undefined),
     },
     conversationRepo: {
+      listAllConversations: vi.fn().mockResolvedValue([conversation]),
       listConversations: vi.fn().mockResolvedValue([conversation]),
       listMessages: vi.fn().mockResolvedValue([]),
       getConversation: vi.fn().mockResolvedValue(null),
       deleteConversation: vi.fn().mockResolvedValue(undefined),
+      clearAll: vi.fn().mockResolvedValue(undefined),
       updateConversationTitle: vi.fn().mockResolvedValue(undefined),
       updateConversationModel: vi.fn().mockResolvedValue(undefined),
       deleteMessages: vi.fn().mockResolvedValue(undefined),
