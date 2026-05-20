@@ -42,6 +42,41 @@
 
 ---
 
+### Phase Skill-0 — 技能中心骨架（发布前完成）
+- [ ] 侧边栏新增"技能中心"一级入口
+- [ ] 技能列表页，展示已安装技能
+- [ ] 内置 PM 思考框架（来自 pm_thinking.html）
+- [ ] Skill 项目本地保存（skillRepository）
+- [ ] 普通用户无需任何说明即可上手
+
+### Phase Skill-1 — PM 思考框架完整实现
+- [ ] 创造模式（产品构建）
+- [ ] 分析模式（产品分析）
+- [ ] 框架表单填写
+- [ ] Prompt 自动生成
+- [ ] 发送到 AI 工作台
+- [ ] 保存历史记录
+- [ ] 导出分析结果（Markdown/PDF）
+
+### Phase Skill-2 — 技能包格式
+- [ ] 定义 .wdskill 包格式
+- [ ] manifest.json + schema.json + prompts.json
+- [ ] 导入 .wdskill 文件
+- [ ] 导出 .wdskill 文件
+
+### Phase Skill-3 — AI 生成技能
+- [ ] 用自然语言描述需要的技能
+- [ ] AI 生成 .wdskill 草稿
+- [ ] 用户确认字段和 Prompt
+- [ ] 保存为本地技能，可导出
+
+### Phase Skill-4 — 安全层
+- [ ] 禁止任意代码执行
+- [ ] Skill schema 校验
+- [ ] Prompt 模板变量校验
+
+---
+
 ## Deferred
 
 - Phase 4 — Cloud Sync 云同步（跨设备同步工作空间与知识库）
@@ -58,3 +93,4 @@
 - Cloud Sync and Plugin System are intentionally deferred
   until core desktop experience is complete.
 - New provider pricing must be added to shared/ai/modelPricing.ts when added.
+- Skill Hub phases take priority over deferred Cloud Sync/Plugin System items.

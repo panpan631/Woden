@@ -54,6 +54,44 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
 
 ---
 
+## 产品定位补充：AI Skill Workspace
+
+Workspace Drawer 不定位为通用自动化平台，也不定位为 AI 应用开发平台。
+
+**长期定位：本地优先的 AI Skill Workspace**
+用户可以安装、导入和运行面向岗位/场景的技能工作流，用 AI 完成具体工作。
+
+### 与现有平台的区别
+
+| 类型 | 代表产品 | WD 避免的问题 | WD 的替代方案 |
+|------|----------|--------------|--------------|
+| 自动化工作流 | n8n / Zapier | 节点编排复杂，普通用户难上手 | 开箱即用的技能模板 |
+| AI 应用平台 | Dify / Flowise | 要求用户"开发 AI 应用" | 直接完成工作，无需开发 |
+| Agent 框架 | LangGraph | 复杂控制流，面向开发者 | 结构化表单+Prompt，面向普通用户 |
+| 企业流程平台 | Power Automate | 重云端、重权限、重企业流程 | 本地优先，个人工作资产沉淀 |
+
+### WD 核心差异化
+
+- 本地优先，桌面端
+- 个人工作资产沉淀
+- AI 工作台 + Knowledge Vault
+- 可安装 Skill，岗位/场景导向
+- 开箱即用，普通用户无需配置
+
+### Skill 的形态
+
+结构化表单 + Prompt 模板 + AI 调用 + 保存/导出
+不是任意代码插件，不是复杂流程引擎
+
+### v1.0 发布时 Skill Hub 最低标准
+
+- 侧边栏有"技能中心"一级入口
+- 内置 PM 思考框架，开箱即用
+- 填表 → AI 分析 → 保存结果 → 导出
+- 普通用户无需任何说明即可上手
+
+---
+
 ## Architecture
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed architecture decisions, module hierarchy, and data flow.

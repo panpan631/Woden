@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   ClipboardCopy,
+  Download,
+  Upload,
   Eye,
   EyeOff,
   Info,
@@ -11,6 +13,7 @@ import {
   XCircle
 } from "lucide-react";
 import type { AiSettings } from "../shared/types";
+import type { BackupResult } from "../shared/backupTypes";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
 import { Field } from "./components/ui/field";
@@ -49,6 +52,42 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
       setNotice({ type: "error", message: err instanceof Error ? err.message : "保存失败" });
     } finally {
       setSaving(false);
+    }
+  }
+
+  // ── Backup / Restore ────────────────────────────────────────────
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupResult, setBackupResult] = useState<BackupResult | null>(null);
+
+  async function handleExportBackup() {
+    setBackupLoading(true);
+    setBackupResult(null);
+    try {
+      const result = await window.workspace.backup.export();
+      setBackupResult(result);
+    } catch (err) {
+      setBackupResult({
+        success: false,
+        error: err instanceof Error ? err.message : "导出失败",
+      });
+    } finally {
+      setBackupLoading(false);
+    }
+  }
+
+  async function handleImportBackup() {
+    setBackupLoading(true);
+    setBackupResult(null);
+    try {
+      const result = await window.workspace.backup.import();
+      setBackupResult(result);
+    } catch (err) {
+      setBackupResult({
+        success: false,
+        error: err instanceof Error ? err.message : "导入失败",
+      });
+    } finally {
+      setBackupLoading(false);
     }
   }
 
@@ -188,6 +227,90 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                   placeholder="deepseek-chat"
                 />
               </Field>
+            </CardContent>
+          </Card>
+
+          {/* ── Backup & Restore ─────────────────────────────────── */}
+          <Card>
+            <CardHeader>
+              <h3 className="text-sm font-semibold text-zinc-900">备份与恢复</h3>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <p className="text-sm text-zinc-600">
+                导出所有工作空间、知识库条目和 AI 对话到单个 JSON 文件，或从备份文件恢复数据。
+              </p>
+
+              {backupResult && (
+                <div
+                  className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
+                    backupResult.success
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-red-200 bg-red-50 text-red-800"
+                  }`}
+                >
+                  {backupResult.success ? (
+                    <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+                  ) : (
+                    <XCircle size={16} className="mt-0.5 shrink-0" />
+                  )}
+                  <div>
+                    <p className="font-medium">
+                      {backupResult.success ? "操作成功" : "操作失败"}
+                    </p>
+                    {backupResult.success && backupResult.stats && (
+                      <ul className="mt-1 list-inside list-disc text-xs opacity-80">
+                        <li>工作空间: {backupResult.stats.workspaces}</li>
+                        <li>知识库条目: {backupResult.stats.vaultItems}</li>
+                        <li>AI 对话: {backupResult.stats.conversations}</li>
+                        <li>消息: {backupResult.stats.messages}</li>
+                      </ul>
+                    )}
+                    {!backupResult.success && backupResult.error && (
+                      <p className="mt-1 text-xs opacity-80">{backupResult.error}</p>
+                    )}
+                    {backupResult.success && backupResult.filePath && (
+                      <p className="mt-1 text-xs opacity-70">
+                        文件: {backupResult.filePath}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleExportBackup()}
+                  disabled={backupLoading}
+                >
+                  {backupLoading ? (
+                    <RefreshCw size={15} className="animate-spin" />
+                  ) : (
+                    <Download size={15} />
+                  )}
+                  导出备份
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleImportBackup()}
+                  disabled={backupLoading}
+                >
+                  {backupLoading ? (
+                    <RefreshCw size={15} className="animate-spin" />
+                  ) : (
+                    <Upload size={15} />
+                  )}
+                  导入备份
+                </Button>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
+                <Info size={13} className="mt-0.5 shrink-0 text-amber-500" />
+                <span>
+                  <strong>注意：</strong>导入备份会合并现有数据。如果现有记录与备份中的 ID 冲突，会被备份数据覆盖。
+                  建议在导入前先导出当前数据作为预防措施。
+                </span>
+              </div>
             </CardContent>
           </Card>
 

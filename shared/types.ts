@@ -321,7 +321,13 @@ export interface OnboardingApi {
   complete(): Promise<void>;
 }
 
+export interface BackupApi {
+  export(): Promise<import("./backupTypes").BackupResult>;
+  import(): Promise<import("./backupTypes").BackupResult>;
+}
+
 export interface WorkspaceApi {
+  backup: BackupApi;
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;

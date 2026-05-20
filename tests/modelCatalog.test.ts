@@ -129,7 +129,7 @@ describe("normalizeModel", () => {
   });
 
   it("returns default for unknown model", () => {
-    expect(normalizeModel("gpt-4")).toBe(DEFAULT_AI_MODEL);
+    expect(normalizeModel("bogusmodel")).toBe(DEFAULT_AI_MODEL);
   });
 
   it("returns default for null", () => {

@@ -257,3 +257,77 @@ rcedit runs successfully, custom icon is embedded in Woden.exe.
 **Affected files**:
 - scripts/prepare-electron-builder-win-cache.cjs (new)
 - package.json build:win script (prepend cache preparation step)
+
+---
+
+## 11. Skill Hub Architecture Principles
+
+未来 WD 支持 Skill Hub，承载面向不同岗位的 AI 技能工作流。
+
+### 设计原则
+
+1. **Skill 不是 Settings**
+   - Settings 只放配置项
+   - Skill Hub 是侧边栏一级工作入口，用户每天使用
+
+2. **Skill 不是任意代码插件**
+   - 早期 Skill 必须是声明式结构
+   - 推荐结构：schema + form + prompt template + storage + AI action
+   - 禁止导入任意 JS 执行代码
+
+3. **Skill 不是 n8n 式节点编排**
+   - 不在早期实现复杂 DAG、循环、条件分支
+   - 避免把 WD 变成通用自动化平台
+
+4. **Skill 不是 Dify 式 AI App Builder**
+   - 不要求用户构建 AI 应用
+   - Skill 应该开箱即用，面向具体工作场景
+
+5. **Skill 必须复用 WD 现有能力**
+   - AIClient、Conversation Persistence
+   - Knowledge Vault、Export
+   - Token/Cost Tracking、Backup/Restore
+
+6. **Skill 数据隔离原则**
+   - 每个 Skill 的数据存在独立的 skillProject 里
+   - 不同 Skill 之间数据不共享
+   - Skill 卸载后数据可选择保留或清除
+
+### 目录结构
+
+```
+shared/skills/
+database/skillRepository.ts
+main/ipc/skillHandlers.ts
+renderer/SkillsPage.tsx
+renderer/components/skills/
+```
+
+### 核心类型
+
+```ts
+interface SkillDefinition {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  version: string;
+  kind: "built-in" | "imported" | "ai-generated";
+}
+
+interface SkillProject {
+  id: string;
+  skillId: string;
+  name: string;
+  data: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+### 安全边界
+- renderer 不执行导入 Skill 中的任意代码
+- imported Skill 只能声明表单、字段、Prompt 模板和动作
+- 所有 AI 调用必须走 AIClient
+- 所有持久化必须走 repository
+- 所有系统能力必须走 IPC

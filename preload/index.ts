@@ -182,6 +182,12 @@ const workspaceApi: WorkspaceApi = {
     isFirstRun: () => ipcRenderer.invoke("onboarding:isFirstRun"),
     complete: () => ipcRenderer.invoke("onboarding:complete"),
   },
+
+  // ── Backup & Restore (Phase 2-D-6) ───────────────────────────────
+  backup: {
+    export: () => ipcRenderer.invoke("backup:export"),
+    import: () => ipcRenderer.invoke("backup:import"),
+  },
 };
 
 contextBridge.exposeInMainWorld("workspace", workspaceApi);

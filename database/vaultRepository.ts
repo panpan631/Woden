@@ -265,6 +265,30 @@ export class VaultRepository {
     });
   }
 
+  /**
+   * Upsert a vault item from a backup with a specific ID and timestamps.
+   * Used by Phase 2-D-6 backup restore to preserve original IDs.
+   */
+  async upsertFromBackup(item: VaultItem): Promise<void> {
+    this.db.run(
+      `INSERT OR REPLACE INTO vault_items
+        (id, title, type, pathOrUrl, tags, extractedText, sourcePath, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        item.id,
+        item.title,
+        item.type,
+        item.pathOrUrl,
+        JSON.stringify(item.tags),
+        item.extractedText ?? "",
+        item.sourcePath ?? null,
+        item.createdAt,
+        item.updatedAt,
+      ]
+    );
+    await this.persist();
+  }
+
   async close(): Promise<void> {
     await this.persist();
     this.db.close();

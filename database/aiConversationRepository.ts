@@ -606,6 +606,70 @@ export class AIConversationRepository {
     await this.persist();
   }
 
+  // ── Backup Restore (Phase 2-D-6) ────────────────────────────────────────────
+
+  /**
+   * Upsert a full conversation with all its messages from a backup.
+   * Used by Phase 2-D-6 backup restore to preserve original IDs and timestamps.
+   */
+  async upsertFromBackup(conv: {
+    conversation: { id: string; workspaceId: number | null; title: string; model: string; createdAt: string; updatedAt: string; lastOpenedAt: string; totalPromptTokens: number | null; totalCompletionTokens: number | null; totalTokens: number | null; totalCostUsd: number | null };
+    messages: { id: string; conversationId: string; role: string; content: string; createdAt: string; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; estimatedCostUsd: number | null }[];
+  }): Promise<void> {
+    const c = conv.conversation;
+    const normalizedWsId = normalizeWorkspaceId(c.workspaceId);
+
+    // Insert or replace conversation
+    this.db.run(
+      `INSERT OR REPLACE INTO ai_conversations
+        (id, workspaceId, title, model, createdAt, updatedAt, lastOpenedAt,
+         totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        c.id,
+        normalizedWsId,
+        c.title,
+        c.model,
+        c.createdAt,
+        c.updatedAt,
+        c.lastOpenedAt,
+        c.totalPromptTokens ?? 0,
+        c.totalCompletionTokens ?? 0,
+        c.totalTokens ?? 0,
+        c.totalCostUsd ?? 0,
+      ]
+    );
+
+    // Delete any existing messages for this conversation
+    this.db.run(
+      "DELETE FROM ai_conversation_messages WHERE conversationId = ?",
+      [c.id]
+    );
+
+    // Insert all messages
+    for (const msg of conv.messages) {
+      this.db.run(
+        `INSERT OR REPLACE INTO ai_conversation_messages
+          (id, conversationId, role, content, createdAt,
+           promptTokens, completionTokens, totalTokens, estimatedCostUsd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          msg.id,
+          msg.conversationId,
+          msg.role,
+          msg.content,
+          msg.createdAt,
+          msg.promptTokens ?? null,
+          msg.completionTokens ?? null,
+          msg.totalTokens ?? null,
+          msg.estimatedCostUsd ?? null,
+        ]
+      );
+    }
+
+    await this.persist();
+  }
+
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   /**

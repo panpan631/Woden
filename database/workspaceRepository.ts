@@ -183,6 +183,34 @@ export class WorkspaceRepository {
     await this.persist();
   }
 
+  /**
+   * Upsert a workspace from a backup with a specific ID and timestamps.
+   * Used by Phase 2-D-6 backup restore to preserve original IDs.
+   */
+  async upsertFromBackup(ws: Workspace): Promise<void> {
+    this.db.run(
+      `INSERT OR REPLACE INTO workspaces
+        (id, name, description, projectFolder, openProjectFolderOnLaunch,
+         commands, urls, files, aiContext, tools, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ws.id,
+        ws.name,
+        ws.description,
+        ws.projectFolder,
+        ws.openProjectFolderOnLaunch ? 1 : 0,
+        JSON.stringify(ws.commands),
+        JSON.stringify(ws.urls),
+        JSON.stringify(ws.files),
+        ws.aiContext,
+        JSON.stringify(ws.tools),
+        ws.createdAt,
+        ws.updatedAt,
+      ]
+    );
+    await this.persist();
+  }
+
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
