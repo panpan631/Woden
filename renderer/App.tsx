@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { ToolIcon } from "./components/ToolBuilder";
 import { WorkspaceCard } from "./components/WorkspaceCard";
-import type { LaunchResult, Workspace } from "../shared/types";
+import type { LaunchResult, UpdateInfo, Workspace } from "../shared/types";
 import {
   emptyFormState,
   formStateToInput,
@@ -43,6 +43,13 @@ type ViewMode = "list" | "create" | "edit" | "settings" | "vault";
 interface Notice {
   tone: "success" | "error";
   message: string;
+}
+
+// ── Update notification state ─────────────────────────────────────────────
+
+interface UpdateNotificationState {
+  info: UpdateInfo | null;
+  dismissed: boolean;
 }
 
 // ── Sidebar helpers ───────────────────────────────────────────────────────────
@@ -196,6 +203,10 @@ export function App() {
   const [runningTool, setRunningTool] = useState<string | null>(null);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<Workspace | null>(null);
   const [deletingWorkspaceId, setDeletingWorkspaceId] = useState<number | null>(null);
+  const [updateNotification, setUpdateNotification] = useState<UpdateNotificationState>({
+    info: null,
+    dismissed: false,
+  });
 
   const filteredWorkspaces = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -229,6 +240,21 @@ export function App() {
   }
 
   useEffect(() => { void loadWorkspaces(); }, []);
+
+  // ── Update notification on mount ──────────────────────────────────────
+  useEffect(() => {
+    async function checkUpdate() {
+      try {
+        const result = await window.workspace.updates.checkForUpdates();
+        if (result) {
+          setUpdateNotification({ info: result, dismissed: false });
+        }
+      } catch {
+        // Silently ignore – app starts normally on failure
+      }
+    }
+    void checkUpdate();
+  }, []);
 
   // ── Notice helpers ────────────────────────────────────────────────────────
 
@@ -529,8 +555,37 @@ export function App() {
       {/* ── Main panel ── */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
 
-        {/* Notice banner */}
-        {notice && mode !== "settings" && (
+      {/* Update notification banner */}
+      {updateNotification.info && !updateNotification.dismissed && (
+        <div className="flex shrink-0 items-center justify-between border-b border-sky-200 bg-sky-50 px-6 py-2.5 text-sm text-sky-800">
+          <span>
+            发现新版本 {updateNotification.info.latestVersion}{" "}
+            <button
+              type="button"
+              className="ml-1 font-semibold underline underline-offset-2 hover:text-sky-600"
+              onClick={() => {
+                void window.workspace.updates.openDownloadPage(
+                  updateNotification.info!.releaseUrl,
+                );
+              }}
+            >
+              立即下载
+            </button>
+          </span>
+          <button
+            type="button"
+            className="ml-4 h-7 w-7 shrink-0 opacity-50 hover:opacity-100"
+            onClick={() =>
+              setUpdateNotification((prev) => ({ ...prev, dismissed: true }))
+            }
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Notice banner */}
+      {notice && mode !== "settings" && (
           <div
             className={`flex shrink-0 items-center justify-between border-b px-6 py-2.5 text-sm ${
               notice.tone === "success"

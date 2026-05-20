@@ -7,6 +7,7 @@ import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
 import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
 import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
 import { registerBackupHandlers } from "./ipc/backupHandlers";
+import { registerUpdateHandlers } from "./ipc/updateHandlers";
 
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
@@ -70,6 +71,7 @@ app.whenReady().then(async () => {
   registerAiConversationHandlers();
   setUserDataPath(app.getPath("userData"));
   registerOnboardingHandlers();
+  registerUpdateHandlers(app.getVersion());
   registerBackupHandlers(() => mainWindow);
   buildMenu();
   createWindow();

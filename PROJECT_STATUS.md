@@ -1,7 +1,7 @@
 # Woden — Project Status
 
-> **Version**: v9 Phase UI-1 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 475/475 passing ✅
+> **Version**: v9 Phase 3-B completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 485/485 passing ✅
 
 ---
 
@@ -107,26 +107,35 @@
 - [x] **App Rename** — "Workspace Drawer" → "Woden" everywhere: `main/index.ts` (BrowserWindow title, about panel), `renderer/App.tsx` (sidebar brand), `renderer/components/onboarding/FirstRunOnboarding.tsx` (welcome title)
 - [x] **Default Menu Removal** — `Menu.setApplicationMenu(null)` in `main/index.ts` removes Electron default menu bar completely
 - [x] **AI Workspace Window Size** — `aiWorkspaceWindow.ts` default size set to 1200×800 (minimum 1000×700), opens maximized on non-Linux
-- [x] **Unified Color System** — CSS variables applied in `renderer/styles.css`:
-  - Sidebar: #ffffff background
-  - Sidebar text: #1a1a1a, icon: #6b7280
-  - Sidebar active bg: #f3f4f6
-  - Main: #f9fafb background (#f8fafc for onboarding)
-  - Primary accent: #0ea5e9 (sky blue)
-  - Primary button: #1a1a1a background, white text
-  - Borders: #e5e7eb
-  - Text primary: #1a1a1a, secondary: #6b7280
-- [x] **Sidebar Restyling** — `renderer/App.tsx` sidebar redesigned Claude.ai-inspired white style: white background, dark text, light gray (#f3f4f6) active state, dark brand icon, search input with light gray background, clean bottom nav with icon+label items
-- [x] **Onboarding Restyling** — `FirstRunOnboarding.tsx` redesigned with white card on light gray (#f8fafc) background, subtle sky blue accent circles, sky blue step indicators, clean typography
+- [x] **Unified Color System** — CSS variables applied in `renderer/styles.css`
+- [x] **Sidebar Restyling** — `renderer/App.tsx` sidebar redesigned Claude.ai-inspired white style
+- [x] **Onboarding Restyling** — `FirstRunOnboarding.tsx` redesigned with white card on light gray background
 - [x] **Validation** — TypeScript clean, 475/475 tests pass
+
+### Phase 3-A: Windows Packaging (v9)
+- [x] **package.json Configuration** — NSIS installer, icon, productName, appId
+- [x] **Build Scripts** — `build:win` script added
+- [x] **Validation** — TypeScript clean, 475/475 tests pass
+
+### Phase 3-B: Update Notification (v9)
+- [x] **Update Checker Service** — `main/services/updateChecker.ts` with `checkForUpdates()` fetches latest release from GitHub API. Pure service, no IPC, no Electron imports.
+- [x] **Version Comparison** — `compareVersions()` function handles semver comparison with `v` prefix support.
+- [x] **IPC Handlers** — `main/ipc/updateHandlers.ts` registers `update:check` and `update:openDownloadPage` channels.
+- [x] **Shared Types** — `UpdateInfo`, `UpdateApi` interfaces added to `shared/types.ts`. `updates` property on `WorkspaceApi`.
+- [x] **Preload API** — `window.workspace.updates.checkForUpdates()` and `.openDownloadPage(url)` exposed.
+- [x] **Main Integration** — `registerUpdateHandlers()` called in `app.whenReady()` with `app.getVersion()`.
+- [x] **UI Banner** — `renderer/App.tsx` shows subtle sky-blue banner "发现新版本 vX.X.X [立即下载]" with dismiss button. Banner only shows when newer version found.
+- [x] **Graceful Failure** — Network errors, parse errors, timeouts all silently return null. App starts normally.
+- [x] **Timeout** — 5-second fetch timeout. Returns null on timeout.
+- [x] **Tests** — 11 tests covering happy path, up-to-date, network error, HTTP error, malformed response, version comparison, and timeout.
 
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase UI-1 completed
+**Current version:** v9 Phase 3-B completed
 
-**Current focus:** Phase 3-B Windows Autoupdate / macOS Packaging
+**Current focus:** Phase 3-C Crash Logs
 
 ---
 
@@ -157,7 +166,7 @@ These are planned but not yet started:
 ```
 WorkspaceDrawer/
 ├── main/                       # Electron main process
-│   ├── index.ts               # App lifecycle, window, menus, DB init + onboarding registration
+│   ├── index.ts               # App lifecycle, window, menus, DB init + onboarding + update registration
 │   ├── ipc.ts                 # IPC orchestration only (~40 lines, handlers extracted)
 │   ├── deepseek.ts            # DeepSeek API calls (deprecated wrapper)
 │   ├── aiSettings.ts          # API key management
@@ -170,6 +179,7 @@ WorkspaceDrawer/
 │   │   ├── macos/             # macOS stubs
 │   │   └── linux/             # Linux stubs
 │   ├── services/
+│   │   ├── updateChecker.ts   # GitHub release version check (Phase 3-B)
 │   │   ├── ai/                # AI Provider Abstraction
 │   │   ├── firstRunDetector.ts # First-run detection
 │   │   ├── conversationExporter.ts # Conversation export
@@ -178,15 +188,16 @@ WorkspaceDrawer/
 │   │   ├── fileParser.ts      # File content extraction
 │   │   └── ...                # App search, aliases, ranker, cache, registry
 │   └── ipc/
+│       ├── updateHandlers.ts           # Update check IPC handlers (Phase 3-B)
 │       ├── aiHandlers.ts              # AI IPC handler delegation
 │       ├── vaultHandlers.ts           # Vault CRUD and search handlers
 │       ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
 │       ├── aiConversationHandlers.ts  # Conversation persistence + export IPC handlers
 │       └── onboardingHandlers.ts      # Onboarding IPC handlers
 ├── preload/
-│   └── index.ts               # contextBridge API + aiConversations + onboarding
+│   └── index.ts               # contextBridge API + aiConversations + onboarding + updates
 ├── renderer/
-│   ├── App.tsx                # App shell + sidebar + routing + onboarding overlay (~270 lines)
+│   ├── App.tsx                # App shell + sidebar + routing + onboarding overlay + update banner
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
@@ -194,7 +205,7 @@ WorkspaceDrawer/
 │   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines)
 │   ├── components/
 │   │   ├── ai/ModelSelector.tsx  # Model dropdown selector
-│   │   ├── onboarding/FirstRunOnboarding.tsx  # 5-step onboarding overlay (white bg, updated in UI-1)
+│   │   ├── onboarding/FirstRunOnboarding.tsx  # 4-step onboarding overlay
 │   │   ├── ui/card.tsx        # Premium Card component
 │   │   ├── WorkspaceCard.tsx  # Compact premium card (~200 lines)
 │   │   └── ...                # Tool builder, context panel, vault sub-components
@@ -204,7 +215,7 @@ WorkspaceDrawer/
 │   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
 │   └── aiConversationRepository.ts  # AI conversation persistence + token/cost + model (~350 lines)
 ├── shared/
-│   ├── types.ts               # Shared types (+ OnboardingApi)
+│   ├── types.ts               # Shared types (+ OnboardingApi + UpdateApi)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
@@ -218,10 +229,11 @@ WorkspaceDrawer/
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
 │   └── electron-api.d.ts      # window.workspace types
 ├── tests/
+│   ├── updateChecker.test.ts        # 11 tests (Phase 3-B)
 │   ├── firstRun.test.ts            # 8 tests
 │   ├── conversationFormatter.test.ts  # 19 tests
 │   ├── conversationExporter.test.ts    # 12 tests
-│   └── ... (29 other files, 475 tests total)
+│   └── ... (30 other files, 485 tests total)
 └── docs/ (PRODUCT.md, ARCHITECTURE.md, PROJECT_STATUS.md, NEXT_STEPS.md)
 ```
 
@@ -237,6 +249,8 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | File | Lines | Limit | Status |
 |------|-------|-------|--------|
 | `main/ipc.ts` | ~40 (orchestration only) | 500 | ✅ |
+| `main/services/updateChecker.ts` | ~80 | 300 | ✅ |
+| `main/ipc/updateHandlers.ts` | ~30 | 300 | ✅ |
 | `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
 | `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/onboardingHandlers.ts` | ~50 | 300 | ✅ |
@@ -244,7 +258,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `main/services/firstRunDetector.ts` | ~60 | 300 | ✅ |
 | `shared/ai/conversationFormatter.ts` | ~100 | 300 | ✅ |
 | `shared/ai/modelCatalog.ts` | ~40 | 300 | ✅ |
-| `renderer/App.tsx` | ~270 | 400 | ✅ |
+| `renderer/App.tsx` | ~310 | 400 | ✅ |
 | `renderer/components/onboarding/FirstRunOnboarding.tsx` | ~120 | 400 | ✅ |
 | `renderer/styles.css` | ~60 | 500 | ✅ |
 | `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
@@ -262,12 +276,13 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ## 5. Test Coverage
 
-### Test Files (30 total, 475 tests passing)
+### Test Files (31 total, 485 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
 | `aiConversationRepository.test.ts` | 56 | AI conversation persistence + token/cost + model switching |
 | `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
+| `updateChecker.test.ts` | 11 | Update checker service |
 | `costCalculator.test.ts` | 20 | Cost calculation pure functions |
 | `modelPricing.test.ts` | 14 | Model pricing defaults |
 | `modelCatalog.test.ts` | 11 | Model catalog |
@@ -305,76 +320,52 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 475/475 pass (30 files) |
+| `npx vitest run` | ✅ 485/485 pass (31 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
 
-### Phase UI-1: Visual Redesign
+### Phase 3-B: Update Notification
 
-**App Rename**
-- `main/index.ts`: BrowserWindow title changed from "Workspace Drawer" to "Gizmo", about panel updated, icon path added (`icon: path.join(__dirname, '../../build/icon.ico')`) for title bar and taskbar icon
-- `renderer/App.tsx`: Sidebar brand title changed from "Workspace Drawer" to "Gizmo"
-- `renderer/components/onboarding/FirstRunOnboarding.tsx`: Welcome step title updated to "欢迎使用 Gizmo"
+**Update Checker Service (main/services/updateChecker.ts)**
+- `checkForUpdates(currentVersion)` — fetches `https://api.github.com/repos/panpan631/woden/releases/latest`
+- `compareVersions(a, b)` — pure semver comparison with `v` prefix support
+- 5-second timeout via `AbortController`
+- Returns `UpdateInfo` if newer version found, `null` if up-to-date or on error
+- Never throws — all errors (network, parse, timeout) return null silently
 
-**Default Menu Removal**
-- `main/index.ts`: Added `Menu.setApplicationMenu(null)` after `app.whenReady()` to remove the default Electron menu bar (文件/编辑/视图/窗口/帮助)
+**IPC Handlers (main/ipc/updateHandlers.ts)**
+- `update:check` — triggers `checkForUpdates(appVersion)`, returns `UpdateInfo | null`
+- `update:openDownloadPage` — opens release URL in default browser via `shell.openExternal()`
 
-**AI Workspace Window Size**
-- `main/windows/aiWorkspaceWindow.ts`: Default window size increased to 1200×800 (minimum 1000×700)
-- On non-Linux platforms, window opens maximized by default
+**Shared Types (shared/types.ts)**
+- `UpdateInfo` interface: `currentVersion`, `latestVersion`, `releaseUrl`, `releaseNotes`
+- `UpdateApi` interface: `checkForUpdates()`, `openDownloadPage(url)`
+- `updates: UpdateApi` added to `WorkspaceApi`
 
-**Unified Color System**
-- `renderer/styles.css`: Added CSS custom properties for the complete color system:
-  - `--sidebar-bg: #0f1729` (deep navy)
-  - `--sidebar-text: #e2e8f0` (light gray)
-  - `--sidebar-active: #1e3a5f` (medium navy)
-  - `--main-bg: #ffffff` (white)
-  - `--primary-accent: #0ea5e9` (sky blue)
-  - `--primary-button-bg: #0ea5e9`, `--primary-button-text: #ffffff`
-  - `--border-color: #e2e8f0`
-  - `--text-primary: #0f172a`, `--text-secondary: #64748b`
+**Preload API (preload/index.ts)**
+- `window.workspace.updates.checkForUpdates()` — invokes `update:check`
+- `window.workspace.updates.openDownloadPage(url)` — invokes `update:openDownloadPage`
 
-**Sidebar Restyling (renderer/App.tsx)**
-- Sidebar background set to `var(--sidebar-bg)` (#0f1729)
-- Sidebar text and icons use `var(--sidebar-text)` (#e2e8f0) with opacity variations
-- Active navigation items highlighted with `var(--sidebar-active)` (#1e3a5f)
-- Search input styled with translucent white background (`rgba(255,255,255,0.06)`)
-- Brand area shows "Gizmo" with sky blue accent icon
-- Bottom navigation section separated with subtle border
+**Main Integration (main/index.ts)**
+- `registerUpdateHandlers(app.getVersion())` called in `app.whenReady()` alongside other handlers
 
-**Onboarding Restyling (renderer/components/onboarding/FirstRunOnboarding.tsx)**
-- Background changed from dark indigo gradient (`bg-gradient-to-br from-indigo-900 via-slate-900 to-slate-950`) to `#f8fafc` light gray
-- Card background changed from `bg-slate-800/60` to `bg-white` with `var(--border-color)` border
-- Step indicators use `var(--primary-accent)` for active/completed states
-- Icon background uses `rgba(14,165,233,0.1)` with `var(--primary-accent)` icon color
-- Text colors use `var(--text-primary)` and `var(--text-secondary)`
-- Button styling unchanged (already uses the `variant="primary"` system)
+**UI Banner (renderer/App.tsx)**
+- `useEffect` on mount calls `checkForUpdates()`
+- If `UpdateInfo` returned, shows subtle sky-blue banner: "发现新版本 vX.X.X [立即下载]"
+- Clicking "立即下载" calls `openDownloadPage(releaseUrl)`
+- Dismissible with × button — `dismissed` state
+- No banner shown if already on latest version or check fails
 
 **Validation**
+- `npx tsc -p tsconfig.node.json --noEmit` — ✅ 0 errors
 - `npx tsc -p tsconfig.json --noEmit` — ✅ 0 errors
-- `npx vitest run` — ✅ 475/475 tests passing (30 files)
-- No business logic, IPC handlers, database code, test files, routing, or component functionality changed
+- `npx vitest run` — ✅ 485/485 tests passing (31 files)
 
 ### Phase 3-A: Windows Packaging
 
-**package.json Configuration**
-- `name` changed to `gizmo`, description updated to `Gizmo — Windows productivity tool built with Electron`
-- `build.win.target` set to `["nsis"]` for Windows installer output
-- `build.win.icon` set to `build/icon.ico`
-- `build.productName` set to `"Gizmo"`
-- `build.appId` set to `"com.gizmo.app"`
-- `build.directories.output` set to `"release"` (existing convention, separate from Vite's `dist/`)
-- NSIS config: non-one-click installer, allow custom installation directory, custom installer/uninstaller icons, desktop + Start Menu shortcuts, shortcut name set to `Gizmo`
-- Existing `package:win` and `package:win:installer` scripts preserved
-- New `build:win` script added: `npm run build && electron-builder --win nsis --publish never`
-
-**Validation (Phase 3-A)**
-- `npx tsc -p tsconfig.node.json --noEmit` — ✅ 0 errors
-- `npx tsc -p tsconfig.json --noEmit` — ✅ 0 errors
-- `npx vitest run` — ✅ 475/475 tests passing (30 files)
-- `npm run dev` unchanged — Vite dev server and Electron dev mode unaffected
+(completed in v9, see above)
 
 ### Phase 2-D-5: First Run Onboarding
 
@@ -390,7 +381,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 (unchanged from previous version)
 
-*Last updated: 2026-05-20 04:17 CST*
+*Last updated: 2026-05-20 12:41 CST*
 
 ---
 

@@ -1,7 +1,7 @@
-# Workspace Drawer — Feature Roadmap
+# Woden — Feature Roadmap
 
 > Last updated: 2026-05-20
-> Current version: v9 Phase 3-A completed
+> Current version: v9 Phase 3-B completed
 
 ---
 
@@ -14,20 +14,11 @@
 - [x] Phase 2-D-4 — 对话导出
 - [x] Phase 2-D-5 — 首次使用引导
 - [x] Phase 3-A — Windows 打包 (electron-builder/.exe/图标/versionName/build:win 脚本)
+- [x] Phase 3-B — 更新通知 (GitHub 版本检测 + 非侵入式横幅 + 浏览器打开下载页)
 
 ---
 
 ## Upcoming
-
-### Phase 2-D-6 — 完整备份与恢复
-- 导出全部数据（工作空间 + 知识库 + 对话记录）
-- 导入恢复全部数据
-- 换电脑 / 重装系统后完整恢复
-
-### Phase 3-B — 自动更新
-- 软件内检测新版本
-- 一键更新
-- 更新日志显示
 
 ### Phase 3-C — 崩溃日志
 - 本地错误日志文件
@@ -89,8 +80,8 @@
 ## Notes
 
 - Phase 2-D-5 已完成：检测首次启动 → 弹出 4 步引导（欢迎、API Key 设置、隐私说明、免费额度）→ 标记完成
+- Phase 3-B 已完成：GitHub API 版本检测，非侵入式顶部横幅，浏览器打开下载页，无自动下载/安装
 - Phase 6-B depends on Phase 6-A being stable first.
-- Cloud Sync and Plugin System are intentionally deferred
-  until core desktop experience is complete.
+- Cloud Sync and Plugin System are intentionally deferred until core desktop experience is complete.
 - New provider pricing must be added to shared/ai/modelPricing.ts when added.
 - Skill Hub phases take priority over deferred Cloud Sync/Plugin System items.

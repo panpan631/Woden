@@ -188,6 +188,12 @@ const workspaceApi: WorkspaceApi = {
     export: () => ipcRenderer.invoke("backup:export"),
     import: () => ipcRenderer.invoke("backup:import"),
   },
+
+  // ── Update Notification (Phase 3-B) ──────────────────────────────
+  updates: {
+    checkForUpdates: () => ipcRenderer.invoke("update:check"),
+    openDownloadPage: (url: string) => ipcRenderer.invoke("update:openDownloadPage", url),
+  },
 };
 
 contextBridge.exposeInMainWorld("workspace", workspaceApi);

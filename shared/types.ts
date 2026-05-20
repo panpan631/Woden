@@ -259,6 +259,20 @@ export interface AIConversationRepository {
   touchConversation(id: string): Promise<void>;
 }
 
+// ── Update types (Phase 3-B) ─────────────────────────────────────────────────
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  releaseUrl: string;
+  releaseNotes: string;
+}
+
+export interface UpdateApi {
+  checkForUpdates(): Promise<UpdateInfo | null>;
+  openDownloadPage(url: string): Promise<void>;
+}
+
 // ── IPC API surface ───────────────────────────────────────────────────────────
 
 export interface AIWindowApi {
@@ -332,6 +346,7 @@ export interface WorkspaceApi {
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;
   onboarding: OnboardingApi;
+  updates: UpdateApi;
   // Workspace CRUD
   list(): Promise<Workspace[]>;
   get(id: number): Promise<Workspace | null>;

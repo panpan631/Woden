@@ -118,7 +118,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
 - ✅ `shared/ai/modelCatalog.ts` — ~40 lines (Phase 2-D-3: model definitions and normalization)
 - ✅ `shared/ai/conversationFormatter.ts` — ~100 lines (Phase 2-D-4: conversation export formatters)
-- ✅ `renderer/App.tsx` — ~220 lines (Phase 2-D-5: onboarding overlay integration)
+- ✅ `renderer/App.tsx` — ~310 lines (Phase 2-D-5: onboarding overlay + Phase 3-B: update banner)
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
 - ✅ `renderer/AIWorkspaceWindow.tsx` — ~480 lines (streaming + conversation sidebar + usage display + export button)
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
@@ -133,6 +133,8 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 - ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
 - ✅ `main/ipc/aiConversationHandlers.ts` — ~130 lines (13 thin IPC channels, including export)
 - ✅ `main/ipc/onboardingHandlers.ts` — ~50 lines (Phase 2-D-5: onboarding IPC channels)
+- ✅ `main/services/updateChecker.ts` — ~80 lines (Phase 3-B: GitHub release version check)
+- ✅ `main/ipc/updateHandlers.ts` — ~30 lines (Phase 3-B: update check IPC channels)
 
 ### Files That Exceed Guidelines
 
@@ -141,6 +143,17 @@ None currently exceed limits.
 ### Boundary Violations Found
 
 None — all files respect the dependency direction rules.
+
+### Phase 3-B: Update Notification
+
+Added update checker infrastructure:
+- `main/services/updateChecker.ts` — `checkForUpdates()` fetches latest GitHub release, `compareVersions()` for semver comparison with `v` prefix support. Pure service, no IPC, no Electron imports.
+- `main/ipc/updateHandlers.ts` — `update:check` and `update:openDownloadPage` thin IPC handlers.
+- `shared/types.ts` — `UpdateInfo`, `UpdateApi` interfaces, `updates` property on `WorkspaceApi`.
+- `preload/index.ts` — `window.workspace.updates.checkForUpdates()` and `.openDownloadPage(url)` exposed.
+- `main/index.ts` — `registerUpdateHandlers(app.getVersion())` called in `app.whenReady()`.
+- `renderer/App.tsx` — Update banner "发现新版本 vX.X.X [立即下载]" on mount, dismissible.
+- `tests/updateChecker.test.ts` — 11 tests covering happy path, up-to-date, errors, version comparison, timeout.
 
 ### Completed Refactors (Phase 2-D-0.5 / Phase 2-D-1)
 
@@ -233,6 +246,53 @@ When adding a new AI provider or model (e.g. in `modelPricing.ts` or via a provi
 **Decision**: Use `sql.js` (WASM SQLite) instead of `better-sqlite3`.
 
 **Rationale**: `better-sqlite3` requires native compilation and caused build failures in early development. `sql.js` runs entirely in user space. The tradeoff is higher memory usage and no concurrent write support, which is acceptable for a single-user desktop app.
+
+### DR-005: GitHub Push Configuration (Windows)
+
+**Problem**: git push to GitHub fails on Windows with "Connection reset" or "Failed to connect to github.com port 443".
+
+**Root cause**: GitHub is blocked in China. Requires proxy to push.
+
+**Solution**:
+1. Use MonoCloud or other proxy software
+2. Set proxy port in Git config (MonoCloud default port: 7078):
+
+   ```
+   git config --global http.proxy http://127.0.0.1:7078
+   git config --global https.proxy http://127.0.0.1:7078
+   ```
+
+3. Recommended node: Japan node (fastest for GitHub access)
+4. After pushing, optionally unset proxy:
+   ```
+   git config --global --unset http.proxy
+   git config --global --unset https.proxy
+   ```
+
+**Large file issue**:
+GitHub has a 100MB file size limit.
+The following must be in .gitignore before first push:
+- `node_modules/`
+- `release/`
+- `dist/`
+- `dist-electron/`
+- `release-native-icon/`
+- `build/`
+- `*.exe`
+- `*.asar`
+
+If large files were already committed, use:
+```
+git filter-branch --force --index-filter \
+  "git rm -r --cached --ignore-unmatch release/ node_modules/ dist/ dist-electron/ release-native-icon/" \
+  --prune-empty --tag-name-filter cat -- --all
+```
+
+Then force push:
+```
+git push origin --force --all
+git push origin --force --tags
+```
 
 ### DR-004: Windows Icon Embedding Fix (Phase 3-A)
 
