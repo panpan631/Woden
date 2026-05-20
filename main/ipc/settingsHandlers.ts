@@ -64,7 +64,6 @@ export const SETTINGS_CHANNELS = {
   SET_MINIMIZE_TO_TRAY: "settings:setMinimizeToTray",
   SET_FONT_SIZE: "settings:setFontSize",
   GET_ALL: "settings:getAll",
-  SET_THEME: "settings:setTheme",
   SET_LANGUAGE: "settings:setLanguage",
 } as const;
 
@@ -100,14 +99,6 @@ export function registerSettingsHandlers(): void {
   ipcMain.handle(SETTINGS_CHANNELS.SET_FONT_SIZE, async (_event, size: "small" | "medium" | "large") => {
     const settings = await loadSettings();
     settings.fontSize = size;
-    await saveSettings(settings);
-    return { success: true };
-  });
-
-  // ── Set Theme ───────────────────────────────────────────────────────────────
-  ipcMain.handle(SETTINGS_CHANNELS.SET_THEME, async (_event, theme: "system" | "light" | "dark") => {
-    const settings = await loadSettings();
-    settings.theme = theme;
     await saveSettings(settings);
     return { success: true };
   });

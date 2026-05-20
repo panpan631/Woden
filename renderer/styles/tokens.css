@@ -1,0 +1,293 @@
+/* ================================================
+   Woden Design Tokens
+   亮色模式（默认）
+   ================================================ */
+:root,
+:root.light {
+  /* 背景层次 */
+  --bg-app: #f5f5f5;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --bg-tertiary: #f3f4f6;
+  --bg-hover: #f3f4f6;
+
+  /* 侧边栏 */
+  --sidebar-bg: #ffffff;
+  --sidebar-border: #e5e7eb;
+  --sidebar-hover: #f3f4f6;
+  --sidebar-active: #e5e7eb;
+  --sidebar-text: #374151;
+  --sidebar-text-active: #111827;
+
+  /* 内容区 */
+  --content-bg: #ffffff;
+  --content-border: #e5e7eb;
+
+  /* 卡片 */
+  --card-bg: #ffffff;
+  --card-border: #e5e7eb;
+  --card-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  --card-hover: #f9fafb;
+
+  /* 文字 */
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --text-muted: #9ca3af;
+  --text-disabled: #d1d5db;
+
+  /* 输入框 */
+  --input-bg: #ffffff;
+  --input-border: #d1d5db;
+  --input-border-focus: #6b7280;
+  --input-text: #111827;
+  --input-placeholder: #9ca3af;
+
+  /* 按钮 - Primary */
+  --btn-primary-bg: #111827;
+  --btn-primary-text: #ffffff;
+  --btn-primary-hover: #1f2937;
+  --btn-primary-border: transparent;
+
+  /* 按钮 - Secondary */
+  --btn-secondary-bg: #f3f4f6;
+  --btn-secondary-text: #374151;
+  --btn-secondary-hover: #e5e7eb;
+  --btn-secondary-border: #e5e7eb;
+
+  /* 按钮 - Ghost */
+  --btn-ghost-bg: transparent;
+  --btn-ghost-text: #374151;
+  --btn-ghost-hover: #f3f4f6;
+
+  /* 边框 */
+  --border-color: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  /* 状态色 */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-info: #3b82f6;
+
+  /* Badge */
+  --badge-bg: #f3f4f6;
+  --badge-text: #374151;
+  --badge-border: #e5e7eb;
+
+  /* 分隔线 */
+  --divider: #e5e7eb;
+
+  /* 字体大小 */
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  /* 字体粗细 */
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* 圆角 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-full: 9999px;
+
+  /* 图标尺寸 */
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --icon-xl: 24px;
+
+  /* 侧边栏宽度 */
+  --sidebar-width: 240px;
+  --sidebar-collapsed: 0px;
+
+  /* 动画 */
+  --transition-fast: 100ms ease;
+  --transition-base: 150ms ease;
+  --transition-slow: 250ms ease;
+
+  /* Z-index */
+  --z-dropdown: 100;
+  --z-modal: 200;
+  --z-tooltip: 300;
+  --z-toast: 400;
+
+  /* ======================================== */
+  /* Backward-compatible aliases              */
+  /* ======================================== */
+  --accent: var(--btn-primary-bg);
+  --accent-hover: var(--btn-primary-hover);
+  --border-color: var(--content-border);
+  --border-strong: var(--input-border);
+  --button-primary-bg: var(--btn-primary-bg);
+  --button-primary-text: var(--btn-primary-text);
+  --sidebar-icon: var(--sidebar-text);
+  --sidebar-active-bg: var(--sidebar-active);
+  --sidebar-active-text: var(--sidebar-text-active);
+  --main-bg: var(--bg-app);
+}
+
+/* ================================================
+   暗色模式 — 深灰风格（对齐 Claude/VS Code）
+   ================================================ */
+:root.dark {
+  /* 背景层次 */
+  --bg-app: #111214;
+  --bg-primary: #1e1f22;
+  --bg-secondary: #2b2d31;
+  --bg-tertiary: #313338;
+  --bg-hover: #35373c;
+
+  /* 侧边栏 */
+  --sidebar-bg: #1e1f22;
+  --sidebar-border: #2e3035;
+  --sidebar-hover: #35373c;
+  --sidebar-active: #404249;
+  --sidebar-text: #949ba4;
+  --sidebar-text-active: #dbdee1;
+
+  /* 内容区 */
+  --content-bg: #2b2d31;
+  --content-border: #3f4147;
+
+  /* 卡片 */
+  --card-bg: #313338;
+  --card-border: #3f4147;
+  --card-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  --card-hover: #383a40;
+
+  /* 文字 */
+  --text-primary: #dbdee1;
+  --text-secondary: #949ba4;
+  --text-muted: #5c6069;
+  --text-disabled: #3f4147;
+
+  /* 输入框 */
+  --input-bg: #1e1f22;
+  --input-border: #3f4147;
+  --input-border-focus: #5c6069;
+  --input-text: #dbdee1;
+  --input-placeholder: #5c6069;
+
+  /* 按钮 - Primary */
+  --btn-primary-bg: #dbdee1;
+  --btn-primary-text: #1e1f22;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-border: transparent;
+
+  /* 按钮 - Secondary */
+  --btn-secondary-bg: #313338;
+  --btn-secondary-text: #dbdee1;
+  --btn-secondary-hover: #3f4147;
+  --btn-secondary-border: #3f4147;
+
+  /* 按钮 - Ghost */
+  --btn-ghost-bg: transparent;
+  --btn-ghost-text: #949ba4;
+  --btn-ghost-hover: #35373c;
+
+  /* 边框 */
+  --border-color: #3f4147;
+  --border-strong: #5c6069;
+
+  /* 状态色（暗色下稍亮） */
+  --color-success: #23a559;
+  --color-warning: #f0b232;
+  --color-error: #f23f42;
+  --color-info: #5865f2;
+
+  /* Badge */
+  --badge-bg: #313338;
+  --badge-text: #949ba4;
+  --badge-border: #3f4147;
+
+  /* 分隔线 */
+  --divider: #3f4147;
+
+  /* 字体大小（与亮色相同） */
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  /* 字体粗细（与亮色相同） */
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* 间距（与亮色相同） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* 圆角（与亮色相同） */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-full: 9999px;
+
+  /* 图标尺寸（与亮色相同） */
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --icon-xl: 24px;
+
+  /* 侧边栏宽度（与亮色相同） */
+  --sidebar-width: 240px;
+  --sidebar-collapsed: 0px;
+
+  /* 动画（与亮色相同） */
+  --transition-fast: 100ms ease;
+  --transition-base: 150ms ease;
+  --transition-slow: 250ms ease;
+
+  /* Z-index（与亮色相同） */
+  --z-dropdown: 100;
+  --z-modal: 200;
+  --z-tooltip: 300;
+  --z-toast: 400;
+
+  /* ======================================== */
+  /* Backward-compatible aliases              */
+  /* ======================================== */
+  --accent: var(--btn-primary-bg);
+  --accent-hover: var(--btn-primary-hover);
+  --border-color: var(--content-border);
+  --border-strong: var(--input-border);
+  --button-primary-bg: var(--btn-primary-bg);
+  --button-primary-text: var(--btn-primary-text);
+  --sidebar-icon: var(--sidebar-text);
+  --sidebar-active-bg: var(--sidebar-active);
+  --sidebar-active-text: var(--sidebar-text-active);
+  --main-bg: var(--bg-app);
+}

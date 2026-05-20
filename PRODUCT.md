@@ -106,5 +106,5 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase Skill-1 completed — 技能引擎重构 + 多标签  
-> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner
+> **Current Phase**: v9 Phase Skill-1.9 — 暗色模式+章节卡片+AI对话框
+> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner（更多 Provider 规划中）

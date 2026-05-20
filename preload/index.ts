@@ -17,6 +17,7 @@ const workspaceApi: WorkspaceApi = {
     get: (id: string) => ipcRenderer.invoke("skill:get", id),
     getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
     export: (skillId: string) => ipcRenderer.invoke("skill:export", skillId),
+    rename: (id: string, name: string) => ipcRenderer.invoke("skill:rename", id, name),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),
@@ -265,7 +266,6 @@ const workspaceApi: WorkspaceApi = {
     setLoginItem: (enabled: boolean) => ipcRenderer.invoke("settings:setLoginItem", enabled),
     setMinimizeToTray: (enabled: boolean) => ipcRenderer.invoke("settings:setMinimizeToTray", enabled),
     setFontSize: (size: "small" | "medium" | "large") => ipcRenderer.invoke("settings:setFontSize", size),
-    setTheme: (theme: "system" | "light" | "dark") => ipcRenderer.invoke("settings:setTheme", theme),
     setLanguage: (language: string) => ipcRenderer.invoke("settings:setLanguage", language),
   },
 };

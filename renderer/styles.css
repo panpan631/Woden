@@ -5,106 +5,11 @@
 :root {
   color-scheme: light;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
-  background: #ffffff;
+  background: var(--bg-app);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  /* Woden color system — Claude.ai inspired */
-  --sidebar-bg: #ffffff;
-  --sidebar-border: #e5e7eb;
-  --sidebar-text: #374151;
-  --sidebar-text-secondary: #6b7280;
-  --sidebar-hover: #f9fafb;
-  --sidebar-active: #f3f4f6;
-  --content-bg: #ffffff;
-  --content-border: #e5e7eb;
-  --text-primary: #111827;
-  --text-secondary: #6b7280;
-  --accent: #111827;
-  --accent-hover: #374151;
-  --button-primary-bg: #111827;
-  --button-primary-text: #ffffff;
-  --input-bg: #f9fafb;
-  --input-border: #e5e7eb;
-  --main-bg: #ffffff;
-
-  /* Backward-compatible aliases used by existing components */
-  --border-color: var(--content-border);
-  --sidebar-icon: var(--sidebar-text-secondary);
-  --sidebar-active-bg: var(--sidebar-active);
-  --sidebar-active-text: var(--text-primary);
-
-  /* Card (light defaults match content-bg) */
-  --card-bg: #ffffff;
-  --card-border: var(--content-border);
-  --card-shadow: 0 1px 3px rgba(0,0,0,0.08);
-
-  /* UI extras */
-  --bg-primary: #ffffff;
-  --bg-secondary: #f9fafb;
-  --bg-tertiary: #f3f4f6;
-  --bg-hover: #f3f4f6;
 }
 
-/* ── Dark Theme — Claude.ai Style ──────────────────────────────────────── */
-:root.dark {
-  color-scheme: dark;
-
-  /* 背景层次 */
-  --bg-primary: #1e1e1e;
-  --bg-secondary: #2d2d2d;
-  --bg-tertiary: #383838;
-  --bg-hover: #404040;
-
-  /* 侧边栏 */
-  --sidebar-bg: #1a1a1a;
-  --sidebar-hover: #2a2a2a;
-  --sidebar-active: #333333;
-
-  /* 文字 */
-  --text-primary: #e5e5e5;
-  --text-secondary: #a0a0a0;
-  --text-muted: #666666;
-
-  /* 边框 */
-  --border-color: #404040;
-  --border-light: #333333;
-
-  /* 卡片 */
-  --card-bg: #2d2d2d;
-  --card-border: #404040;
-  --card-shadow: 0 1px 3px rgba(0,0,0,0.4);
-
-  /* 输入框 */
-  --input-bg: #383838;
-  --input-border: #505050;
-  --input-focus: #606060;
-
-  /* 按钮 */
-  --btn-primary-bg: #ffffff;
-  --btn-primary-text: #000000;
-  --btn-secondary-bg: #383838;
-  --btn-secondary-text: #e5e5e5;
-
-  /* 代码块 */
-  --code-bg: #1a1a1a;
-  --code-border: #404040;
-
-  /* ── Kept aliases for backward compatibility ── */
-  --sidebar-border: #333333;
-  --sidebar-text: #e5e7eb;
-  --sidebar-text-secondary: #9ca3af;
-  --content-bg: #1e1e1e;
-  --content-border: #404040;
-  --accent: #ffffff;
-  --accent-hover: #e5e7eb;
-  --button-primary-bg: #ffffff;
-  --button-primary-text: #111827;
-  --main-bg: #1e1e1e;
-  --sidebar-icon: var(--sidebar-text-secondary);
-  --sidebar-active-bg: var(--sidebar-active);
-  --sidebar-active-text: var(--text-primary);
-}
 
 * {
   box-sizing: border-box;
@@ -112,7 +17,6 @@
 
 body {
   margin: 0;
-  min-width: 900px;
   min-height: 600px;
   background: var(--main-bg);
   color: var(--text-primary);
@@ -123,6 +27,50 @@ input,
 textarea {
   font: inherit;
 }
+
+/* ── Unified button styles ─────────────────────────────────────────────── */
+button, .btn {
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  border-radius: var(--radius-md);
+  transition: background-color var(--transition-fast);
+  cursor: pointer;
+  border: 1px solid transparent;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Primary */
+.btn-primary, button[data-variant="primary"] {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: var(--btn-primary-border);
+}
+.btn-primary:hover, button[data-variant="primary"]:hover {
+  background-color: var(--btn-primary-hover);
+}
+
+/* Secondary */
+.btn-secondary, button[data-variant="secondary"] {
+  background-color: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+  border-color: var(--btn-secondary-border);
+}
+.btn-secondary:hover, button[data-variant="secondary"]:hover {
+  background-color: var(--btn-secondary-hover);
+}
+
+/* Ghost */
+.btn-ghost, button[data-variant="ghost"] {
+  background-color: var(--btn-ghost-bg);
+  color: var(--btn-ghost-text);
+}
+.btn-ghost:hover, button[data-variant="ghost"]:hover {
+  background-color: var(--btn-ghost-hover);
+}
+
 
 /* Thin, unobtrusive scrollbar (Webkit) */
 ::-webkit-scrollbar {

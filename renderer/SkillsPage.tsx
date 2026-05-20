@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Brain, Plus } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
 import type { SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { Button } from "./components/ui/button";
 import { SkillCard } from "./components/skills/SkillCard";
@@ -20,6 +21,12 @@ export function SkillsPage() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [categoryDraft, setCategoryDraft] = useState("");
   const [addingCategory, setAddingCategory] = useState(false);
+
+  // ── Rename Skill Dialog state ──────────────────────────────────────────────
+  const [renameSkill, setRenameSkill] = useState<SkillDefinition | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -115,6 +122,46 @@ export function SkillsPage() {
     void handleCreateNewProject(skill);
   }
 
+  function openRenameDialog(skill: SkillDefinition) {
+    setRenameSkill(skill);
+    setRenameValue(skill.name);
+    setIsRenameDialogOpen(true);
+    // Auto-focus input after render
+    setTimeout(() => renameInputRef.current?.focus(), 50);
+  }
+
+  async function confirmRename() {
+    if (!renameSkill) return;
+    const trimmed = renameValue.trim();
+    if (!trimmed || trimmed.length > 100) return;
+    if (trimmed === renameSkill.name) {
+      setIsRenameDialogOpen(false);
+      setRenameSkill(null);
+      return;
+    }
+    try {
+      const updated = await window.workspace.skills.rename(renameSkill.id, trimmed);
+      if (updated) {
+        setSkills((prev) => prev.map((s) => (s.id === renameSkill.id ? updated : s)));
+      }
+    } catch (err) {
+      console.error("Rename failed:", err);
+    }
+    setIsRenameDialogOpen(false);
+    setRenameSkill(null);
+  }
+
+  async function handleRenameSkill(skill: SkillDefinition) {
+    openRenameDialog(skill);
+  }
+
+  async function handleExportSkill(skill: SkillDefinition) {
+    const result = await window.workspace.skills.export(skill.id);
+    if (result) {
+      alert("技能已导出到：" + result);
+    }
+  }
+
   async function handleAddProject() {
     const skill = skills[0];
     if (skill) await handleCreateNewProject(skill);
@@ -165,165 +212,217 @@ export function SkillsPage() {
     setCategories(await window.workspace.skillCategories.list());
   }
 
+  // ── Rename Skill Dialog JSX ────────────────────────────────────────
+  const renameDialog = (
+    <Dialog.Root open={isRenameDialogOpen} onOpenChange={(open) => { if (!open) { setIsRenameDialogOpen(false); setRenameSkill(null); } }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-zinc-950/35 backdrop-blur-sm" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(380px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-white p-5 shadow-lg outline-none" style={{ borderColor: "var(--content-border)" }}>
+          <Dialog.Title className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
+            重命名 Skill
+          </Dialog.Title>
+          <Dialog.Description className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+            请输入新的技能名称
+          </Dialog.Description>
+          <div className="mt-3">
+            <input
+              ref={renameInputRef}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void confirmRename();
+                if (e.key === "Escape") { setIsRenameDialogOpen(false); setRenameSkill(null); }
+              }}
+              className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+              placeholder="技能名称"
+              maxLength={100}
+            />
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Dialog.Close asChild>
+              <Button variant="secondary" size="sm">取消</Button>
+            </Dialog.Close>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!renameValue.trim() || renameValue.trim().length > 100}
+              onClick={() => void confirmRename()}
+            >
+              确认
+            </Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+
+  // ── Skill List View ─────────────────────────────────────────────────
   if (showSkillList) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
-              <Brain size={15} />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
-              <p className="text-[11px] text-[var(--text-secondary)]">共 {skills.length} 项</p>
-            </div>
-          </div>
-          <Button variant="primary" size="sm" onClick={() => alert("即将推出")}>
-            <Plus size={13} />
-            新增技能
-          </Button>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
-          {["全部", ...categories.map((category) => category.name)].map((name) => {
-            const category = categories.find((item) => item.name === name);
-            const isEditing = category && editingCategoryId === category.id;
-            // "全部" is a special filter — not an actual category, so no edit/delete
-            const isAllFilter = name === "全部";
-            return (
-              <div key={category?.id ?? name} className="group flex items-center gap-1">
-                {isEditing ? (
-                  <input
-                    value={categoryDraft}
-                    onChange={(event) => setCategoryDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void saveRenamedCategory(category);
-                      if (event.key === "Escape") setEditingCategoryId(null);
-                    }}
-                    onBlur={() => void saveRenamedCategory(category)}
-                    className="h-7 w-24 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
-                    autoFocus
-                  />
-                ) : (
-                  <button
-                    onClick={() => setSelectedCategory(name)}
-                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                      selectedCategory === name
-                        ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-                        : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
-                    }`}
-                  >
-                    {name}
-                  </button>
-                )}
-                {category && !isAllFilter && !isEditing && (
-                  <div className="hidden items-center gap-0.5 group-hover:flex">
-                    <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名" onClick={() => { setEditingCategoryId(category.id); setCategoryDraft(category.name); }}>
-                      ✏️
-                    </button>
-                    <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除" onClick={() => void deleteCategory(category)}>
-                      🗑️
-                    </button>
-                  </div>
-                )}
+      <>
+        <div className="flex h-full flex-col">
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
+                <Brain size={15} />
               </div>
-            );
-          })}
-          {addingCategory ? (
-            <input
-              value={categoryDraft}
-              onChange={(event) => setCategoryDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void saveNewCategory();
-                if (event.key === "Escape") setAddingCategory(false);
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
+                <p className="text-[11px] text-[var(--text-secondary)]">共 {skills.length} 项</p>
+              </div>
+            </div>
+            <Button variant="primary" size="sm" onClick={() => alert("即将推出")}>
+              <Plus size={13} />
+              新增技能
+            </Button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
+            {["全部", ...categories.map((category) => category.name)].map((name) => {
+              const category = categories.find((item) => item.name === name);
+              const isEditing = category && editingCategoryId === category.id;
+              // "全部" is a special filter — not an actual category, so no edit/delete
+              const isAllFilter = name === "全部";
+              return (
+                <div key={category?.id ?? name} className="group flex items-center gap-1">
+                  {isEditing ? (
+                    <input
+                      value={categoryDraft}
+                      onChange={(event) => setCategoryDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void saveRenamedCategory(category);
+                        if (event.key === "Escape") setEditingCategoryId(null);
+                      }}
+                      onBlur={() => void saveRenamedCategory(category)}
+                      className="h-7 w-24 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+                      autoFocus
+                    />
+                  ) : (
+                    <button
+                      onClick={() => setSelectedCategory(name)}
+                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                        selectedCategory === name
+                          ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                          : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
+                      }`}
+                    >
+                      {name}
+                    </button>
+                  )}
+                  {category && !isAllFilter && !isEditing && (
+                    <div className="hidden items-center gap-0.5 group-hover:flex">
+                      <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名" onClick={() => { setEditingCategoryId(category.id); setCategoryDraft(category.name); }}>
+                        ✏️
+                      </button>
+                      <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除" onClick={() => void deleteCategory(category)}>
+                        🗑️
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {addingCategory ? (
+              <input
+                value={categoryDraft}
+                onChange={(event) => setCategoryDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void saveNewCategory();
+                  if (event.key === "Escape") setAddingCategory(false);
+                }}
+                onBlur={() => void saveNewCategory()}
+                className="h-7 w-28 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+                autoFocus
+              />
+            ) : (
+              <button className="whitespace-nowrap rounded-full bg-[var(--sidebar-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]" onClick={() => { setAddingCategory(true); setCategoryDraft(""); }}>
+                + 新增分类
+              </button>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-6">
+            {loading ? (
+              <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
+            ) : filteredSkills.length === 0 ? (
+              <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
+                {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredSkills.map((skill) => (
+                  <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} onRename={handleRenameSkill} onExport={handleExportSkill} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {pickerSkill && (
+            <SkillProjectPicker
+              skillId={pickerSkill.id}
+              skillName={pickerSkill.name}
+              projects={projects}
+              onSelectProject={(project) => {
+                setActiveProjectId(project.id);
+                setShowSkillList(false);
+                setPickerSkill(null);
               }}
-              onBlur={() => void saveNewCategory()}
-              className="h-7 w-28 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
-              autoFocus
+              onNewProject={() => {
+                const skill = pickerSkill;
+                setPickerSkill(null);
+                void handleCreateNewProject(skill);
+              }}
+              onClose={() => setPickerSkill(null)}
             />
-          ) : (
-            <button className="whitespace-nowrap rounded-full bg-[var(--sidebar-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]" onClick={() => { setAddingCategory(true); setCategoryDraft(""); }}>
-              + 新增分类
-            </button>
           )}
         </div>
-
-        <div className="flex-1 overflow-y-auto p-6">
-          {loading ? (
-            <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
-          ) : filteredSkills.length === 0 ? (
-            <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
-              {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredSkills.map((skill) => (
-                <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {pickerSkill && (
-          <SkillProjectPicker
-            skillId={pickerSkill.id}
-            skillName={pickerSkill.name}
-            projects={projects}
-            onSelectProject={(project) => {
-              setActiveProjectId(project.id);
-              setShowSkillList(false);
-              setPickerSkill(null);
-            }}
-            onNewProject={() => {
-              const skill = pickerSkill;
-              setPickerSkill(null);
-              void handleCreateNewProject(skill);
-            }}
-            onClose={() => setPickerSkill(null)}
-          />
-        )}
-      </div>
+        {renameDialog}
+      </>
     );
   }
 
+  // ── Tab View ────────────────────────────────────────────────────────
   return (
-    <div className="flex h-full flex-col">
-      <SkillTabBar
-        projects={projects}
-        activeProjectId={activeProjectId}
-        onSelectProject={(id) => {
-          setActiveProjectId(id);
-          setShowSkillList(false);
-        }}
-        onShowSkillList={() => {
-          setShowSkillList(true);
-          setActiveProjectId(null);
-        }}
-        onAddProject={() => void handleAddProject()}
-        onCloseProject={(id) => void handleCloseProject(id)}
-        onRenameProject={(id, label) => void handleRenameProject(id, label)}
-      />
-      <div className="flex-1 overflow-hidden">
-        {currentSkill && activeProject ? (
-          <SkillTabContentViewer
-            key={activeProject.id}
-            skill={currentSkill}
-            project={activeProject}
-            modeId={activeProject.modeId}
-            formData={getFormData(activeProject)}
-            onFormChange={(data) => void updateFormData(activeProject.id, data)}
-            onProjectRename={(label) => void handleRenameProject(activeProject.id, label)}
-            onSave={() => void handleSaveProject(activeProject.id)}
-            onSaveAiAnalysis={(analysis) => void handleSaveAiAnalysis(activeProject.id, analysis)}
-            onBackToList={() => {
-              setShowSkillList(true);
-              setActiveProjectId(null);
-            }}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">技能不可用</div>
-        )}
+    <>
+      <div className="flex h-full flex-col">
+        <SkillTabBar
+          projects={projects}
+          activeProjectId={activeProjectId}
+          onSelectProject={(id) => {
+            setActiveProjectId(id);
+            setShowSkillList(false);
+          }}
+          onShowSkillList={() => {
+            setShowSkillList(true);
+            setActiveProjectId(null);
+          }}
+          onAddProject={() => void handleAddProject()}
+          onCloseProject={(id) => void handleCloseProject(id)}
+          onRenameProject={(id, label) => void handleRenameProject(id, label)}
+        />
+        <div className="flex-1 overflow-hidden">
+          {currentSkill && activeProject ? (
+            <SkillTabContentViewer
+              key={activeProject.id}
+              skill={currentSkill}
+              project={activeProject}
+              modeId={activeProject.modeId}
+              formData={getFormData(activeProject)}
+              onFormChange={(data) => void updateFormData(activeProject.id, data)}
+              onProjectRename={(label) => void handleRenameProject(activeProject.id, label)}
+              onSave={() => void handleSaveProject(activeProject.id)}
+              onSaveAiAnalysis={(analysis) => void handleSaveAiAnalysis(activeProject.id, analysis)}
+              onBackToList={() => {
+                setShowSkillList(true);
+                setActiveProjectId(null);
+              }}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">技能不可用</div>
+          )}
+        </div>
       </div>
-    </div>
+      {renameDialog}
+    </>
   );
 }

@@ -1077,11 +1077,15 @@ export function AIWorkspaceWindow() {
                   className={cn(
                     "group relative flex items-center gap-1 rounded-lg px-2.5 py-2 cursor-pointer transition-colors",
                     isActive
-                      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                      ? "bg-slate-100 text-[var(--text-primary)] dark:bg-white/[0.06]"
                       : "hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]"
                   )}
                   onClick={() => void switchConversation(conv.id)}
                 >
+                  {/* Left accent bar for active item */}
+                  {isActive && (
+                    <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 rounded-full bg-[var(--accent)]" />
+                  )}
                   <MessageSquare size={13} className="shrink-0 opacity-60" />
                   <div className="flex-1 min-w-0">
                     {renamingId === conv.id ? (
@@ -1100,7 +1104,7 @@ export function AIWorkspaceWindow() {
                       />
                     ) : (
                       <>
-                        <p className="text-xs font-medium truncate leading-tight">
+                        <p className="text-xs font-medium truncate leading-tight text-[var(--text-primary)]">
                           {conv.title}
                         </p>
                         <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
@@ -1114,12 +1118,12 @@ export function AIWorkspaceWindow() {
                   </div>
                   <div
                     className={cn(
-                      "flex items-center gap-0.5",
+                      "flex shrink-0 items-center gap-0.5 rounded-md",
                       isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                     )}
                   >
                     {deleteConfirmId === conv.id ? (
-                      <div className="flex items-center gap-0.5">
+                      <div className="flex items-center gap-0.5 px-0.5">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1137,7 +1141,7 @@ export function AIWorkspaceWindow() {
                             e.stopPropagation();
                             setDeleteConfirmId(null);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]"
                           title="取消"
                         >
                           <X size={11} />
@@ -1148,7 +1152,7 @@ export function AIWorkspaceWindow() {
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(e, conv.id, conv.title)}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]/60"
                           title="重命名"
                         >
                           <Edit3 size={11} />
@@ -1157,8 +1161,8 @@ export function AIWorkspaceWindow() {
                           type="button"
                           onClick={(e) => void handleTogglePin(e, conv)}
                           className={cn(
-                            "h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100",
-                            conv.isPinned ? "text-[var(--accent)] opacity-100" : "text-[var(--text-secondary)]"
+                            "h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)]/60",
+                            conv.isPinned ? "text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           )}
                           title={conv.isPinned ? "取消收藏" : "收藏置顶"}
                         >
@@ -1171,7 +1175,7 @@ export function AIWorkspaceWindow() {
                               e.stopPropagation();
                               setConversationExportMenuId((current) => current === conv.id ? null : conv.id);
                             }}
-                            className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100"
+                            className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]/60"
                             title="导出对话"
                           >
                             <Download size={11} />
@@ -1201,7 +1205,7 @@ export function AIWorkspaceWindow() {
                             e.stopPropagation();
                             setDeleteConfirmId(conv.id);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-red-50 hover:text-red-500 opacity-0 group-hover:opacity-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-[var(--sidebar-hover)]/60"
                           title="删除"
                         >
                           <Trash2 size={11} />

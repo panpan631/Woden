@@ -119,6 +119,12 @@ export class SkillRepository {
     return skill.entryFile;
   }
 
+  async rename(id: string, name: string): Promise<SkillDefinition | null> {
+    this.db.run("UPDATE skills SET name = ? WHERE id = ?", [name, id]);
+    await this.persist();
+    return this.get(id);
+  }
+
   async close(): Promise<void> {
     await this.persist();
     this.db.close();

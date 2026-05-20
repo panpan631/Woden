@@ -69,7 +69,7 @@ export function SkillCard({ skill, project, onOpen, onRename, onExport }: SkillC
   const isBuiltIn = skill.kind === "built-in";
 
   return (
-    <div className="flex flex-col rounded-xl border border-gray-200 bg-white hover:border-[var(--accent)]/30 hover:shadow-sm transition-all cursor-pointer overflow-hidden"
+    <div className="flex flex-col rounded-xl border border-[var(--border-color)] bg-[var(--card-bg)] hover:border-[var(--accent)]/30 hover:shadow-sm transition-all cursor-pointer overflow-visible"
          onClick={() => onOpen(skill)}
          data-testid={`skill-card-${skill.id}`}>
       {/* Top row: icon + menu */}
@@ -88,7 +88,7 @@ export function SkillCard({ skill, project, onOpen, onRename, onExport }: SkillC
             <MoreHorizontal size={16} />
           </button>
           {menuOpen && (
-            <div className="absolute right-0 top-8 z-50 w-36 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
+            <div className="absolute right-0 top-8 z-50 w-36 bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg shadow-lg py-1">
               <button
                 className="w-full px-3 py-1.5 text-xs text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
                 onClick={(e) => {
@@ -160,7 +160,7 @@ export function SkillCard({ skill, project, onOpen, onRename, onExport }: SkillC
       </div>
 
       {/* Bottom: analysis badge + action */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-t border-gray-100 bg-[var(--sidebar-hover)]">
+      <div className="flex items-center justify-between px-4 py-2.5 border-t border-[var(--border-color)] bg-[var(--sidebar-hover)]">
         <div className="flex items-center gap-1.5">
           {hasAnalysis && (
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)] font-medium">
@@ -169,7 +169,7 @@ export function SkillCard({ skill, project, onOpen, onRename, onExport }: SkillC
           )}
         </div>
         <button
-          className="px-3 py-1 text-xs font-medium text-[var(--text-primary)] bg-white border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)] transition-colors"
+          className="px-3 py-1 text-xs font-medium text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-md hover:bg-[var(--sidebar-hover)] transition-colors"
           onClick={(e) => {
             e.stopPropagation();
             onOpen(skill);

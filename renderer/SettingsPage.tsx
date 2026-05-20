@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
-import { CheckCircle2, Cpu, Download, RefreshCw, Upload, XCircle, Monitor, Sun, Moon, Type, Keyboard } from "lucide-react";
+import { CheckCircle2, Download, RefreshCw, Upload, XCircle, Sun, Type, Keyboard } from "lucide-react";
 import type { BackupResult, ImportMode, ImportPreview } from "../shared/backupTypes";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
-import { CrashLogViewer } from "./components/CrashLogViewer";
 
 export function SettingsPage({
   onBack,
@@ -18,7 +17,6 @@ export function SettingsPage({
   const [autoLaunch, setAutoLaunch] = useState(false);
   const [minimizeToTray, setMinimizeToTray] = useState(false);
   const [fontSize, setFontSize] = useState<"small" | "medium" | "large">("medium");
-  const [theme, setTheme] = useState<"system" | "light" | "dark">("system");
   const [language, setLanguage] = useState("zh-CN");
 
   useEffect(() => {
@@ -27,7 +25,6 @@ export function SettingsPage({
         setAutoLaunch(s.autoLaunch);
         setMinimizeToTray(s.minimizeToTray);
         setFontSize(s.fontSize);
-        setTheme(s.theme);
         setLanguage(s.language);
       }
     }).catch(() => {});
@@ -44,27 +41,6 @@ export function SettingsPage({
     await window.workspace.settings.setFontSize(size).catch(() => {});
   }
 
-  function applyTheme(t: "system" | "light" | "dark") {
-    const html = document.documentElement;
-    if (t === "light") {
-      html.classList.remove("dark");
-      html.classList.add("light");
-    } else if (t === "dark") {
-      html.classList.remove("light");
-      html.classList.add("dark");
-    } else {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      html.classList.toggle("dark", prefersDark);
-      html.classList.toggle("light", !prefersDark);
-    }
-  }
-
-  async function handleThemeChange(t: "system" | "light" | "dark") {
-    setTheme(t);
-    applyTheme(t);
-    await window.workspace.settings.setTheme(t).catch(() => {});
-  }
-
   async function handleAutoLaunchChange(enabled: boolean) {
     setAutoLaunch(enabled);
     const result = await window.workspace.settings.setLoginItem(enabled).catch(() => ({ success: false }));
@@ -76,21 +52,6 @@ export function SettingsPage({
   async function handleMinimizeToTrayChange(enabled: boolean) {
     setMinimizeToTray(enabled);
     await window.workspace.settings.setMinimizeToTray(enabled).catch(() => {});
-  }
-
-  async function handleExportBackup() {
-    setBackupLoading(true);
-    setBackupResult(null);
-    try {
-      setBackupResult(await window.workspace.backup.export());
-    } catch (error) {
-      setBackupResult({
-        success: false,
-        error: error instanceof Error ? error.message : "导出失败",
-      });
-    } finally {
-      setBackupLoading(false);
-    }
   }
 
   async function handleImportBackup() {
@@ -128,21 +89,12 @@ export function SettingsPage({
     }
   }
 
-  function openAiProviders() {
-    if (onOpenAiProviders) {
-      onOpenAiProviders();
-      return;
-    }
-    window.location.hash = "";
-    window.location.reload();
-  }
-
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--content-bg)]">
       <div className="flex items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-8 py-5">
         <div>
           <h2 className="text-xl font-semibold text-[var(--text-primary)]">设置</h2>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">应用偏好、数据备份与诊断信息</p>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">应用偏好与数据备份</p>
         </div>
         <Button onClick={onBack}>返回</Button>
       </div>
@@ -208,33 +160,6 @@ export function SettingsPage({
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">显示设置</h3>
             </CardHeader>
             <CardContent className="grid gap-4">
-              {/* 主题 */}
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <Monitor size={18} className="text-[var(--text-secondary)]" />
-                  <div>
-                    <p className="text-sm font-medium text-[var(--text-primary)]">主题</p>
-                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">选择界面外观</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  {(["system", "light", "dark"] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => handleThemeChange(t)}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                        theme === t
-                          ? "bg-[var(--accent)] text-white"
-                          : "border border-[var(--content-border)] text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]"
-                      }`}
-                    >
-                      {t === "system" ? <Monitor size={14} /> : t === "light" ? <Sun size={14} /> : <Moon size={14} />}
-                      {t === "system" ? "跟随系统" : t === "light" ? "亮色" : "暗色"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* 字体大小 */}
               <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -298,36 +223,14 @@ export function SettingsPage({
             </CardContent>
           </Card>
 
-          {/* ── AI 模型配置 ──────────────────────────────────────────────── */}
-          <Card className="border-[var(--content-border)]">
-            <CardHeader>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI 模型配置</h3>
-            </CardHeader>
-            <CardContent className="grid gap-4">
-              <div className="flex items-start gap-3 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3">
-                <Cpu size={18} className="mt-0.5 text-[var(--text-secondary)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[var(--text-primary)]">AI 模型配置已移至 AI 配置页面</p>
-                  <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
-                    API Key、Base URL、模型名称和默认 Provider 统一在 AI 配置中管理。
-                  </p>
-                </div>
-              </div>
-              <div>
-                <Button variant="primary" onClick={openAiProviders}>
-                  前往 AI 配置 →
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
+          {/* ── 备份与恢复（只保留导入备份） ────────────────────────────── */}
           <Card className="border-[var(--content-border)]">
             <CardHeader>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">备份与恢复</h3>
             </CardHeader>
             <CardContent className="grid gap-4">
               <p className="text-sm leading-6 text-[var(--text-secondary)]">
-                导出工作空间、知识库和 AI 对话数据，或从备份文件恢复数据。
+                从备份文件恢复数据。工作空间/知识库/AI对话各自页面已有独立导出。
               </p>
 
               {backupResult && (
@@ -360,21 +263,11 @@ export function SettingsPage({
               )}
 
               <div className="flex gap-3">
-                <Button onClick={() => void handleExportBackup()} disabled={backupLoading}>
-                  {backupLoading ? <RefreshCw size={15} className="animate-spin" /> : <Download size={15} />}
-                  全量导出
-                </Button>
                 <Button onClick={() => void handleImportBackup()} disabled={backupLoading}>
                   {backupLoading ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
                   导入备份
                 </Button>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-[var(--content-border)]">
-            <CardContent>
-              <CrashLogViewer />
             </CardContent>
           </Card>
         </div>

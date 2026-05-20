@@ -112,12 +112,13 @@ function DropdownMenu({
         <div
           className={cn(
             "absolute right-0 top-full z-50 mt-1 w-36 overflow-hidden rounded-xl",
-            "border border-zinc-200 bg-white shadow-lg"
+            "border border-zinc-200 bg-white shadow-lg",
+            "dark:border-[var(--sidebar-border)] dark:bg-[var(--sidebar-bg)] dark:shadow-2xl"
           )}
         >
           <DropdownItem icon={FileDown} label="导出 JSON" onClick={(e) => { e.stopPropagation(); setOpen(false); onExport(); }} />
           <DropdownItem icon={Copy} label="复制" onClick={(e) => { e.stopPropagation(); setOpen(false); onDuplicate(); }} />
-          <div className="border-t border-zinc-100" />
+          <div className="border-t border-zinc-100 dark:border-[var(--sidebar-border)]" />
           <DropdownItem icon={Trash2} label="删除" danger onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }} />
         </div>
       )}
@@ -143,8 +144,8 @@ function DropdownItem({
       className={cn(
         "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors",
         danger
-          ? "text-red-600 hover:bg-red-50"
-          : "text-zinc-700 hover:bg-zinc-50"
+          ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+          : "text-zinc-700 hover:bg-zinc-50 dark:text-[var(--sidebar-text)] dark:hover:bg-[var(--sidebar-hover)]"
       )}
     >
       <Icon size={13} />

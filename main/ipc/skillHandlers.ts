@@ -20,6 +20,7 @@ export const SKILL_CHANNELS = {
   GET: "skill:get",
   GET_ENTRY_PATH: "skill:getEntryPath",
   EXPORT: "skill:export",
+  RENAME: "skill:rename",
 } as const;
 
 export const SKILL_CATEGORY_CHANNELS = {
@@ -83,6 +84,11 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     // Write JSON file
     fs.writeFileSync(result.filePath, JSON.stringify(config, null, 2), "utf-8");
     return result.filePath;
+  });
+
+  // ── Rename a skill ────────────────────────────────────────────────────────
+  ipcMain.handle(SKILL_CHANNELS.RENAME, async (_event, id: string, name: string): Promise<SkillDefinition | null> => {
+    return skillRepo.rename(id, name);
   });
 
   // ── Skill Categories ──────────────────────────────────────────────────────

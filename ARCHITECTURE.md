@@ -400,7 +400,48 @@ GitHub has a 100MB file size limit.
 
 ---
 
-## 11. Skill Hub Architecture Principles
+## 11. Design System (Phase Design-System)
+
+### Design Tokens
+
+All colors and theme variables are centralized in `renderer/styles/tokens.css`:
+
+| File | Purpose |
+|------|---------|
+| `renderer/styles/tokens.css` | All CSS custom properties (design tokens) for light & dark themes |
+| `renderer/styles.css` | Imports tokens.css, adds Tailwind overrides, utility classes |
+
+**Key principles**:
+- No hard-coded colors in component CSS — use `var(--token-name)` only
+- Light theme defined on `:root` and `:root.light`
+- Dark theme defined on `:root.dark`
+- Dark mode overrides use `html.dark` selector with `!important` for Tailwind class compat
+- Backward-compatible aliases provided (e.g. `--accent`, `--border-color`, `--main-bg`)
+
+### Token categories (87 variables per theme)
+- Background hierarchy (5 levels): `--bg-app`, `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`
+- Sidebar: `--sidebar-bg`, `--sidebar-border`, `--sidebar-hover`, `--sidebar-active`, `--sidebar-text`, `--sidebar-text-active`
+- Content/Card: `--content-bg`, `--content-border`, `--card-bg`, `--card-border`, `--card-shadow`, `--card-hover`
+- Text hierarchy: `--text-primary`, `--text-secondary`, `--text-muted`, `--text-disabled`
+- Input: `--input-bg`, `--input-border`, `--input-border-focus`, `--input-text`, `--input-placeholder`
+- Buttons (3 variants): Primary, Secondary, Ghost — each with bg/text/hover/border
+- Status colors: success, warning, error, info
+- Spacing/Size: `--space-*` (1-8), `--text-*` (xs-2xl), `--radius-*` (sm-full), `--icon-*` (xs-xl)
+- Layout: `--sidebar-width`, `--sidebar-collapsed`
+- Animation: `--transition-fast`, `--transition-base`, `--transition-slow`
+- Z-index layers: `--z-dropdown`, `--z-modal`, `--z-tooltip`, `--z-toast`
+
+### Button system
+
+Global button styles in `renderer/styles.css`:
+- `button, .btn` — base reset (font-size, radius, transition, cursor)
+- `.btn-primary`, `button[data-variant="primary"]` — primary action
+- `.btn-secondary`, `button[data-variant="secondary"]` — secondary action
+- `.btn-ghost`, `button[data-variant="ghost"]` — ghost/minimal action
+
+---
+
+## 12. Skill Hub Architecture Principles
 
 未来 WD 支持 Skill Hub，承载面向不同岗位的 AI 技能工作流。
 

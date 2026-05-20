@@ -202,7 +202,7 @@ export function SkillFormRenderer({
   if (showModePicker) {
     return (
       <div className="flex h-full items-center justify-center bg-[var(--content-bg)] p-8">
-        <div className="grid w-full max-w-3xl gap-4 sm:grid-cols-2">
+        <div className="grid w-full gap-4 sm:grid-cols-2">
           <button
             className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]"
             onClick={() => void chooseMode("build")}
@@ -226,14 +226,7 @@ export function SkillFormRenderer({
 
   if (showBackgroundStep) {
     return (
-      <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        overflow: 'hidden'
-      }}
-    >
+      <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
         <Header
           mode={mode}
           projectName={projectName}
@@ -248,36 +241,32 @@ export function SkillFormRenderer({
           onSavePrompt={() => void savePromptTxt()}
           onSave={saveCurrentProject}
         />
-        <main
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '32px'
-          }}
-        >
-          <section className="w-full max-w-3xl rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-[var(--text-primary)]">项目背景</h3>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">先把上下文说清楚，后续章节 AI 分析会自动携带这些信息。</p>
-            <div className="mt-5 grid gap-4">
-              {backgroundFields(mode).map((field) => (
-                <label key={field.id} className="grid gap-2">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">
-                    {field.label}
-                    {field.required && <span className="text-[var(--accent)]"> *</span>}
-                  </span>
-                  <textarea
-                    className="min-h-24 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                    value={background[field.id] ?? ""}
-                    onChange={(event) => updateBackground(field.id, event.target.value)}
-                    placeholder={field.placeholder}
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="mt-6 flex justify-end">
-              <Button variant="primary" onClick={enterChapters}>进入章节 →</Button>
-            </div>
-          </section>
+        <main style={{ flex: 1, minWidth: 0, overflowY: "auto", overflowX: "hidden", padding: "32px" }}>
+          <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
+            <section className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm" style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
+              <h3 className="text-lg font-semibold text-[var(--text-primary)]">项目背景</h3>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">先把上下文说清楚，后续章节 AI 分析会自动携带这些信息。</p>
+              <div className="mt-5 grid gap-4">
+                {backgroundFields(mode).map((field) => (
+                  <label key={field.id} className="grid gap-2">
+                    <span className="text-sm font-medium text-[var(--text-primary)]">
+                      {field.label}
+                      {field.required && <span className="text-[var(--accent)]"> *</span>}
+                    </span>
+                    <textarea
+                      className="min-h-24 w-full min-w-0 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                      value={background[field.id] ?? ""}
+                      onChange={(event) => updateBackground(field.id, event.target.value)}
+                      placeholder={field.placeholder}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="mt-6 flex justify-end">
+                <Button variant="primary" onClick={enterChapters}>进入章节 →</Button>
+              </div>
+            </section>
+          </div>
         </main>
       </div>
     );
@@ -310,7 +299,7 @@ export function SkillFormRenderer({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
-          <div className="mx-auto grid max-w-4xl gap-4">
+          <div className="mx-auto grid w-full gap-4">
             {steps.map((step) => {
               const filled = step.fields.filter((field) => readField(formData, field.id).trim());
               if (filled.length === 0) return null;
@@ -403,15 +392,16 @@ export function SkillFormRenderer({
 
         {/* Scrollable content area */}
         <main
-          className="px-8 py-6"
           style={{
             flex: 1,
+            minWidth: 0,
             overflowY: 'auto',
             overflowX: 'hidden',
+            padding: '32px',
             paddingBottom: '80px'
           }}
         >
-          <div className="mx-auto max-w-4xl" style={{ maxWidth: "100%", boxSizing: "border-box" }}>
+          <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
             {/* Chapter cards — each is an independent card with visual boundary */}
             {steps.map((step, idx) => (
               <section
@@ -420,7 +410,7 @@ export function SkillFormRenderer({
                 className="scroll-mt-6 mb-12 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[var(--card-shadow)]"
                 style={{
                   width: '100%',
-                  maxWidth: '100%',
+                  minWidth: 0,
                   boxSizing: 'border-box',
                   overflow: 'hidden'
                 }}
@@ -446,14 +436,14 @@ export function SkillFormRenderer({
                       <span className="text-xs leading-5 text-[var(--text-secondary)]">{fieldDescription(field.id)}</span>
                       {field.type === "textarea" ? (
                         <textarea
-                          className="min-h-28 w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+                          className="min-h-28 min-w-0 w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
                           defaultValue={readField(formData, field.id)}
                           onChange={(event) => updateField(field.id, event.target.value)}
                           placeholder={fieldPlaceholder(field.id, field.placeholder)}
                         />
                       ) : (
                         <input
-                          className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+                          className="h-10 min-w-0 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
                           defaultValue={readField(formData, field.id)}
                           onChange={(event) => updateField(field.id, event.target.value)}
                           placeholder={fieldPlaceholder(field.id, field.placeholder)}

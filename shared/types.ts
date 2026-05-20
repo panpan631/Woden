@@ -325,6 +325,7 @@ export interface SkillApi {
   get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
   getEntryPath(id: string): Promise<string | null>;
   export(skillId: string): Promise<string | null>;
+  rename(id: string, name: string): Promise<import("./skills/types").SkillDefinition | null>;
 }
 
 export interface SkillCategoryApi {
@@ -448,7 +449,6 @@ export interface SettingsApi {
   setLoginItem(enabled: boolean): Promise<{ success: boolean; error?: string }>;
   setMinimizeToTray(enabled: boolean): Promise<{ success: boolean }>;
   setFontSize(size: "small" | "medium" | "large"): Promise<{ success: boolean }>;
-  setTheme(theme: "system" | "light" | "dark"): Promise<{ success: boolean }>;
   setLanguage(language: string): Promise<{ success: boolean }>;
 }
 

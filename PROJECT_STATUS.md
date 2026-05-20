@@ -1,7 +1,7 @@
 ﻿# Woden — Project Status
 
 ## Current Version
-v9 Phase Skill-1.9 completed (2026-05-20)
+v9 Phase Skill-1.9 completed (2026-05-21)
 
 ## Validation
 - TypeScript: clean
@@ -20,6 +20,7 @@ v9 Phase Skill-1.9 completed (2026-05-20)
 - Phase Skill-1.7: AI 对话复制/重试/Markdown、设置页常用设置、备份规则升级、产品技能背景步骤/章节 AI/完整 Prompt 导出
 - Phase Skill-1.8: UI体验修复 — 统一主题颜色、主题切换实际生效、布局优化底部按钮固定、章节独立卡片显示、章节AI对话框修复、输入框失焦修复、对话单条导出代替选择性导出
 - Phase Skill-1.9: 暗色模式颜色对齐 Claude 风格、章节独立卡片 UI 强化、AI 对话框统一为 ChapterChat 组件
+- Phase Cleanup: 设置页清理 — 删除主题切换（仅保留亮色）、删除 AI 模型配置区块、删除崩溃日志显示、备份区块仅保留导入按钮；AI 对话列表 hover 按钮颜色修复
 
 ## Current Focus
-Phase Skill-2: 技能生态系统 (.wdskill 导入导出 + 社区共享)
+Phase Design-System（进行中）
