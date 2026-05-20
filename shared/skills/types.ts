@@ -31,3 +31,87 @@ export interface SkillListResult {
 export interface SkillEntryPathResult {
   absolutePath: string
 }
+
+// ── Phase Skill-1: Skill Engine + Multi-tab ────────────────────────────────────
+
+export interface SkillField {
+  id: string
+  label: string
+  type: 'textarea' | 'text' | 'select'
+  placeholder?: string
+  required?: boolean
+  promptVar: string
+}
+
+export interface SkillMode {
+  id: string
+  label: string
+  fields: SkillField[]
+  promptTemplate: string  // 使用 {{变量名}} 占位符
+}
+
+export interface SkillConfig {
+  id: string
+  name: string
+  description: string
+  category: string
+  icon: string
+  modes: SkillMode[]
+  meta?: SkillMeta
+}
+
+// 预留 Skill Store 字段（Skill-5 使用，当前全部可选）
+export interface SkillMeta {
+  author?: string
+  authorId?: string
+  storeId?: string
+  signature?: string
+  publishedAt?: string
+  downloads?: number
+  price?: number
+}
+
+// ── Skill Tab (UI state for multi-tab) ─────────────────────────────────────────
+
+export interface SkillTab {
+  id: string
+  skillId: string
+  skillName: string
+  skillIcon: string
+  projectId: string | null  // null for skill list tab
+  modeId: string
+  label: string
+}
+
+// ── Skill Project DB (persisted) ──────────────────────────────────────────────
+
+export interface SkillProjectRecord {
+  id: string
+  skillId: string
+  tabLabel: string
+  modeId: string
+  formData: string  // JSON string
+  createdAt: string
+  updatedAt: string
+}
+
+// ── Form UI types (Phase Skill-2: SkillFormRenderer) ─────────────────────────
+
+export interface FormField {
+  id: string
+  label: string
+  type: 'text' | 'textarea' | 'select'
+  placeholder?: string
+  required?: boolean
+}
+
+export interface FormStep {
+  id: string
+  label: string
+  icon: string
+  fields: FormField[]
+}
+
+// ── Form data map ────────────────────────────────────────────────────────────
+
+export type SkillFormData = Record<string, string>

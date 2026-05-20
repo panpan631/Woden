@@ -11,11 +11,26 @@ import type {
 } from "../shared/types";
 
 const workspaceApi: WorkspaceApi = {
-  // ── Skill Hub (Phase Skill-0) ──────────────────────────────────────────
+  // ── Skill Hub (Phase Skill-0 → Skill-2) ────────────────────────────────
   skills: {
     list: () => ipcRenderer.invoke("skill:list"),
     get: (id: string) => ipcRenderer.invoke("skill:get", id),
     getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
+  },
+
+  // ── Skill Projects (Phase Skill-2: Multi-tab persistence) ──────────────
+  skillProjects: {
+    list: (skillId?: string) => ipcRenderer.invoke("skillProject:list", skillId),
+    get: (id: string) => ipcRenderer.invoke("skillProject:get", id),
+    create: (params: { skillId: string; tabLabel: string; modeId: string; formData?: string }) =>
+      ipcRenderer.invoke("skillProject:create", params),
+    update: (id: string, data: { tabLabel?: string; modeId?: string; formData?: string }) =>
+      ipcRenderer.invoke("skillProject:update", id, data),
+    delete: (id: string) => ipcRenderer.invoke("skillProject:delete", id),
+    updateFormData: (id: string, formData: string) =>
+      ipcRenderer.invoke("skillProject:updateFormData", id, formData),
+    rename: (id: string, tabLabel: string) =>
+      ipcRenderer.invoke("skillProject:rename", id, tabLabel),
   },
 
   // Workspace CRUD

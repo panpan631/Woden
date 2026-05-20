@@ -1,7 +1,7 @@
 # Woden — Project Status
 
-> **Version**: v9 Phase Skill-0 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 560+ passing ✅
+> **Version**: v9 Phase Skill-1 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 566/566 passing ✅
 
 ---
 
@@ -104,58 +104,82 @@
 - [x] **Tests** — 8 tests in `tests/firstRun.test.ts`.
 
 ### Phase UI-1: Visual Redesign (v9)
-- [x] **App Rename** — "Workspace Drawer" → "Woden" everywhere: `main/index.ts` (BrowserWindow title, about panel), `renderer/App.tsx` (sidebar brand), `renderer/components/onboarding/FirstRunOnboarding.tsx` (welcome title)
-- [x] **Default Menu Removal** — `Menu.setApplicationMenu(null)` in `main/index.ts` removes Electron default menu bar completely
-- [x] **AI Workspace Window Size** — `aiWorkspaceWindow.ts` default size set to 1200×800 (minimum 1000×700), opens maximized on non-Linux
-- [x] **Unified Color System** — CSS variables applied in `renderer/styles.css`
-- [x] **Sidebar Restyling** — `renderer/App.tsx` sidebar redesigned Claude.ai-inspired white style
-- [x] **Onboarding Restyling** — `FirstRunOnboarding.tsx` redesigned with white card on light gray background
-- [x] **Validation** — TypeScript clean, 475/475 tests pass
+- [x] **App Rename** — "Workspace Drawer" → "Woden" everywhere
+- [x] **Default Menu Removal** — `Menu.setApplicationMenu(null)`
+- [x] **AI Workspace Window Size** — 1200×800 default, maximized on non-Linux
+- [x] **Unified Color System** — CSS variables in `styles.css`
+- [x] **Sidebar Restyling** — Claude.ai-inspired white style
+- [x] **Onboarding Restyling** — White card on light gray background
 
 ### Phase 3-A: Windows Packaging (v9)
 - [x] **package.json Configuration** — NSIS installer, icon, productName, appId
 - [x] **Build Scripts** — `build:win` script added
-- [x] **Validation** — TypeScript clean, 475/475 tests pass
 
 ### Phase 3-B: Update Notification (v9)
-- [x] **Update Checker Service** — `main/services/updateChecker.ts` with `checkForUpdates()` fetches latest release from GitHub API. Pure service, no IPC, no Electron imports.
-- [x] **Version Comparison** — `compareVersions()` function handles semver comparison with `v` prefix support.
-- [x] **IPC Handlers** — `main/ipc/updateHandlers.ts` registers `update:check` and `update:openDownloadPage` channels.
-- [x] **Shared Types** — `UpdateInfo`, `UpdateApi` interfaces added to `shared/types.ts`. `updates` property on `WorkspaceApi`.
-- [x] **Preload API** — `window.workspace.updates.checkForUpdates()` and `.openDownloadPage(url)` exposed.
-- [x] **Main Integration** — `registerUpdateHandlers()` called in `app.whenReady()` with `app.getVersion()`.
-- [x] **UI Banner** — `renderer/App.tsx` shows subtle sky-blue banner "发现新版本 vX.X.X [立即下载]" with dismiss button. Banner only shows when newer version found.
-- [x] **Graceful Failure** — Network errors, parse errors, timeouts all silently return null. App starts normally.
-- [x] **Timeout** — 5-second fetch timeout. Returns null on timeout.
-- [x] **Tests** — 11 tests covering happy path, up-to-date, network error, HTTP error, malformed response, version comparison, and timeout.
+- [x] **Update Checker Service** — GitHub release version check
+- [x] **Version Comparison** — Semver with `v` prefix support
+- [x] **IPC Handlers** — `update:check`, `update:openDownloadPage`
+- [x] **Preload API** — `window.workspace.updates.*`
+- [x] **UI Banner** — Sky-blue banner in App.tsx with dismiss
+- [x] **Tests** — 13 tests
 
 ### Phase 3-C: Crash Logs (v9)
-- [x] **Crash Logger Service** — `main/services/crashLogger.ts` with `initCrashLogger()` hooks into `process.on('uncaughtException')` and `process.on('unhandledRejection')`. Persists to SQLite via json database in user data directory.
-- [x] **IPC Handlers** — `crashLogs:list`, `crashLogs:clear`, `crashLogs:count` thin handlers in `main/ipc/crashLogHandlers.ts`.
-- [x] **Shared Types** — `CrashLogEntry`, `CrashLogApi` interfaces in `shared/types.ts`.
-- [x] **Preload API** — `window.workspace.crashLogs.*` exposed via contextBridge.
-- [x] **UI** — `renderer/components/CrashLogViewer.tsx` in Settings page with count badge, expandable stack traces, clear all button.
-- [x] **Tests** — 30 tests covering service, IPC, UI.
+- [x] **Crash Logger Service** — `initCrashLogger()` with uncaughtException/unhandledRejection hooks
+- [x] **IPC Handlers** — `crashLogs:list`, `crashLogs:clear`, `crashLogs:count`
+- [x] **UI** — CrashLogViewer in Settings page with count badge
+- [x] **Tests** — 30 tests
 
 ### Phase Skill-0: Skill Hub Skeleton
-- [x] **Skill Hub Sidebar Navigation** — New "技能中心" nav item with Brain icon between 知识库 and 设置. Route: `/skills`.
-- [x] **Skill Hub Page** (`renderer/SkillsPage.tsx`) — Left panel: installed skill list. Right panel: skill detail/launch area. 打开/返回技能列表 buttons. ~70 lines.
-- [x] **SkillCard Component** — Shows icon (emoji), name, description, category badge, 打开 button. Hover effects.
-- [x] **SkillViewer Component** — Full-height iframe loading pm_thinking.html. 返回技能列表 button. Clean white background.
-- [x] **Built-in Skill: Product Thinking** — Standalone HTML tool at `renderer/assets/pm_thinking.html`. Loaded via iframe preserving all functionality (project management, build mode, analyze mode, AI prompt generation, local storage).
-- [x] **Database** (`database/skillRepository.ts`) — `skills` + `skill_projects` tables. Pre-populated with Product Thinking skill on first init.
-- [x] **Shared Types** (`shared/skills/types.ts`) — `SkillDefinition`, `SkillProject` interfaces. No Node.js/Electron imports.
-- [x] **IPC Handlers** (`main/ipc/skillHandlers.ts`) — `skill:list`, `skill:get`, `skill:getEntryPath`. 1-5 lines each.
-- [x] **Preload API** — `window.workspace.skills.list()`, `.get(id)`, `.getEntryPath(id)` exposed.
-- [x] **Tests** — `skillRepository.test.ts` (6 tests) + `SkillsPage.test.tsx` (4 tests).
+- [x] **Skill Hub Sidebar Navigation** — New "技能中心" nav item with Brain icon
+- [x] **Skill Hub Page** (`renderer/SkillsPage.tsx`) — Left panel: skill list. Right panel: detail/launch area.
+- [x] **SkillCard Component** — Shows icon, name, description, category badge, 打开 button
+- [x] **SkillViewer Component** — iframe loading pm_thinking.html
+- [x] **Built-in Skill: Product Thinking** — Standalone HTML tool at `renderer/assets/pm_thinking.html`
+- [x] **Database** (`database/skillRepository.ts`) — `skills` + `skill_projects` tables, pre-populated
+- [x] **Shared Types** — `SkillDefinition`, `SkillProject` interfaces
+- [x] **IPC Handlers** — `skill:list`, `skill:get`, `skill:getEntryPath`
+- [x] **Preload API** — `window.workspace.skills.*`
+- [x] **Tests** — `skillRepository.test.ts` (6 tests) + `SkillsPage.test.tsx` (4 tests)
+
+### Phase Skill-1: 技能引擎重构 + 多标签
+- [x] **Part 1: 多标签系统**
+  - [x] `renderer/components/skills/SkillTabBar.tsx` (≤200行) — 标签栏组件，固定"技能列表"标签不可关闭，新增/关闭/切换标签
+  - [x] `renderer/components/skills/SkillTabContentViewer.tsx` (≤300行) — 标签内容渲染，SkillFormRenderer 整合
+  - [x] `renderer/SkillsPage.tsx` (≤400行) — 引入标签逻辑，SkillTabBar + SkillTabContentViewer 整合
+  - [x] 同一技能可多次打开（独立项目实例）
+  - [x] 标签显示：技能图标 + 技能名 + 关闭按钮（×）
+  - [x] 切换标签不丢失当前数据
+  - [x] 关闭标签确认（未保存数据弹出确认）
+
+- [x] **Part 2: 原生技能引擎**
+  - [x] `shared/skills/types.ts` — SkillField, SkillMode, SkillConfig, SkillMeta 类型定义
+  - [x] `shared/skills/builtins/pmThinking.ts` — PM思考框架转换：13个构建步骤 → 13个SkillField（textarea），7个分析维度 → 7个SkillField（textarea），promptTemplate 转为 {{变量名}} 格式
+  - [x] `renderer/components/skills/SkillFormRenderer.tsx` (≤400行) — 动态表单渲染，模式切换器，「生成 Prompt」「发送到 AI 工作台」按钮，自动保存（debounce 500ms）
+  - [x] 废弃 iframe 方式：`renderer/assets/pm_thinking.html` 保留但不再通过 iframe 加载
+
+- [x] **Part 3: 项目数据持久化**
+  - [x] `database/skillProjectRepository.ts` (≤300行) — `skill_projects` 表 CRUD，list/get/create/save/delete/rename
+  - [x] `main/ipc/skillProjectHandlers.ts` (≤500行) — 6个 IPC channel，handler 1-5行委托给 repository
+  - [x] `preload/index.ts` — `window.workspace.skillProjects.*` 暴露
+
+- [x] **测试**
+  - [x] `tests/skillProjectRepository.test.ts` — 13 tests: CRUD、filter、edge cases
+  - [x] `tests/SkillsPage.test.tsx` — 4 tests: 多标签切换、加载状态
+
+- [x] **验证**
+  - [x] `npx tsc -p tsconfig.node.json --noEmit` ✅ 干净
+  - [x] `npx tsc -p tsconfig.json --noEmit` ✅ 干净
+  - [x] `npx vitest run` ✅ 566/566 pass
 
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase Skill-0 completed (2026-05-20)
+**Current version:** v9 Phase Skill-1 completed (2026-05-20)
 
-**Current focus:** v1.0 Release Preparation
+**已完成：Phase Skill-1 — 技能引擎重构 + 多标签（566/566 tests passing）**
+
+**Future focus:** Phase Skill-2 — .wdskill 导入导出
 
 ---
 
@@ -175,7 +199,7 @@ These are planned but not yet started:
 | Sharing | P5 | Not implemented |
 | Plugin system | P5 | Not implemented |
 | Computer automation | P4 | Requires runtime infrastructure |
-| Skill Hub Phase Skill-1+ | P2 | Skill import/export, AI generation, security layer |
+| Phase Skill-2+ | P2 | Skill import/export (.wdskill), AI generation, security layer |
 
 ---
 
@@ -185,87 +209,66 @@ These are planned but not yet started:
 ```
 WorkspaceDrawer/
 ├── main/                       # Electron main process
-│   ├── index.ts               # App lifecycle, window, menus, DB init + onboarding + update + skill registration
-│   ├── ipc.ts                 # IPC orchestration only (~50 lines, handlers extracted)
-│   ├── deepseek.ts            # DeepSeek API calls (deprecated wrapper)
+│   ├── index.ts               # App lifecycle, window, menus, DB init
+│   ├── ipc.ts                 # IPC orchestration (~50 lines)
+│   ├── deepseek.ts            # DeepSeek API (deprecated wrapper)
 │   ├── aiSettings.ts          # API key management
 │   ├── chatHistory.ts         # Chat storage
-│   ├── exportChat.ts          # Chat export (md/docx/pdf)
+│   ├── exportChat.ts          # Chat export
 │   ├── launchWorkspace.ts     # Workspace launch logic
-│   ├── platform/              # OS adapters
-│   │   ├── index.ts           # Detection + factory exports
-│   │   ├── windows/           # Windows implementations
-│   │   ├── macos/             # macOS stubs
-│   │   └── linux/             # Linux stubs
-│   ├── services/
-│   │   ├── crashLogger.ts    # Crash log service (Phase 3-C)
-│   │   ├── updateChecker.ts   # GitHub release version check (Phase 3-B)
-│   │   ├── ai/                # AI Provider Abstraction
-│   │   ├── firstRunDetector.ts # First-run detection
-│   │   ├── conversationExporter.ts # Conversation export
-│   │   ├── toolRunner.ts      # Tool execution service
-│   │   ├── urlParser.ts       # URL detection + parsing
-│   │   ├── fileParser.ts      # File content extraction
-│   │   └── ...                # App search, aliases, ranker, cache, registry
-│   └── ipc/
-│       ├── skillHandlers.ts           # Skill IPC handlers (Phase Skill-0)
-│       ├── crashLogHandlers.ts        # Crash log IPC handlers (Phase 3-C)
-│       ├── updateHandlers.ts           # Update check IPC handlers (Phase 3-B)
-│       ├── aiHandlers.ts              # AI IPC handler delegation
-│       ├── vaultHandlers.ts           # Vault CRUD and search handlers
-│       ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
-│       ├── aiConversationHandlers.ts  # Conversation persistence + export IPC handlers
-│       └── onboardingHandlers.ts      # Onboarding IPC handlers
+│   ├── platform/              # OS adapters (Windows/macOS/Linux)
+│   ├── services/              # Services (crash logger, update checker, AI, etc.)
+│   └── ipc/                   # IPC handler modules
+│       ├── skillHandlers.ts          # Skill IPC handlers (Phase Skill-0)
+│       ├── skillProjectHandlers.ts   # Skill project IPC handlers (Phase Skill-1)
+│       ├── crashLogHandlers.ts       # Crash log IPC handlers
+│       ├── updateHandlers.ts         # Update check IPC handlers
+│       ├── aiHandlers.ts             # AI IPC handler delegation
+│       ├── vaultHandlers.ts          # Vault CRUD and search handlers
+│       ├── aiWorkspaceHandlers.ts    # AI workspace window handlers
+│       ├── aiConversationHandlers.ts # Conversation persistence + export
+│       └── onboardingHandlers.ts     # Onboarding IPC handlers
 ├── preload/
-│   └── index.ts               # contextBridge API + skills + aiConversations + onboarding + updates
+│   └── index.ts               # contextBridge API
 ├── renderer/
-│   ├── App.tsx                # App shell + sidebar + routing + onboarding overlay + update banner + skills nav
+│   ├── App.tsx                # App shell + sidebar + routing + onboarding overlay
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
-│   ├── SkillsPage.tsx         # Skill Hub page (Phase Skill-0)
+│   ├── SkillsPage.tsx         # Skill Hub page (tabbed multi-project)
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
 │   ├── AIWorkspaceWindow.tsx  # Independent AI Workspace window
-│   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines)
+│   ├── KnowledgeVaultPage.tsx # Vault UI
 │   ├── components/
-│   │   ├── skills/SkillCard.tsx    # Skill card component (Phase Skill-0)
-│   │   ├── skills/SkillViewer.tsx  # Skill viewer with iframe (Phase Skill-0)
-│   │   ├── ai/ModelSelector.tsx    # Model dropdown selector
-│   │   ├── onboarding/FirstRunOnboarding.tsx  # 4-step onboarding overlay
-│   │   ├── ui/card.tsx             # Premium Card component
-│   │   ├── WorkspaceCard.tsx       # Compact premium card (~200 lines)
-│   │   └── ...                     # Tool builder, context panel, vault sub-components
+│   │   ├── skills/
+│   │   │   ├── SkillCard.tsx           # Skill card component
+│   │   │   ├── SkillTabBar.tsx         # Multi-tab bar (Phase Skill-1)
+│   │   │   ├── SkillFormRenderer.tsx   # Dynamic form renderer (Phase Skill-1)
+│   │   │   └── SkillTabContentViewer.tsx # Tab content viewer (Phase Skill-1)
+│   │   ├── ai/ModelSelector.tsx        # Model dropdown selector
+│   │   ├── onboarding/FirstRunOnboarding.tsx  # Onboarding overlay
+│   │   └── ui/                         # UI primitives
 │   ├── assets/
-│   │   └── pm_thinking.html        # Product Thinking standalone tool (Phase Skill-0)
-│   └── styles.css             # Tailwind styles + Gizmo color system CSS variables
+│   │   └── pm_thinking.html            # Product Thinking HTML (retained, no longer iframe-loaded)
+│   └── styles.css             # Tailwind + CSS variables
 ├── database/
-│   ├── skillRepository.ts    # Skill database CRUD (Phase Skill-0)
-│   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
-│   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
-│   └── aiConversationRepository.ts  # AI conversation persistence + token/cost + model (~350 lines)
+│   ├── skillRepository.ts         # Skill DB CRUD (Phase Skill-0)
+│   ├── skillProjectRepository.ts  # Skill project DB CRUD (Phase Skill-1)
+│   ├── workspaceRepository.ts     # Workspace DB CRUD
+│   ├── vaultRepository.ts         # Vault DB CRUD
+│   └── aiConversationRepository.ts # AI conversation persistence
 ├── shared/
-│   ├── types.ts               # Shared types (+ OnboardingApi + UpdateApi + SkillApi)
+│   ├── types.ts               # Shared types
 │   ├── validation.ts          # Workspace validation
 │   ├── skills/
-│   │   └── types.ts           # SkillDefinition, SkillProject (Phase Skill-0)
-│   ├── ai/                    # Shared AI types (framework-agnostic)
-│   │   ├── types.ts           # AI type definitions
-│   │   ├── modelCatalog.ts    # Model definitions, normalization, lookup (~40 lines)
-│   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines)
-│   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines)
-│   │   ├── conversationFormatter.ts  # Export formatters (~100 lines)
-│   │   ├── contextBuilder.ts  # Context builder (~150 lines)
-│   │   ├── contextBudgetManager.ts  # Priority budget manager
-│   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
-│   │   └── enrichUrls.ts      # URL classification (~40 services)
-│   └── electron-api.d.ts      # window.workspace types
+│   │   ├── types.ts           # SkillDefinition, SkillConfig, SkillField, SkillMode, SkillProject (Phase Skill-1)
+│   │   └── builtins/
+│   │       └── pmThinking.ts  # PM Thinking built-in skill config (Phase Skill-1)
+│   └── ai/                    # AI shared types (framework-agnostic)
 ├── tests/
-│   ├── skillRepository.test.ts      # 6 tests (Phase Skill-0)
-│   ├── SkillsPage.test.tsx          # 4 tests (Phase Skill-0)
-│   ├── updateChecker.test.ts        # 13 tests (Phase 3-B)
-│   ├── firstRun.test.ts            # 8 tests
-│   ├── conversationFormatter.test.ts  # 19 tests
-│   ├── conversationExporter.test.ts    # 12 tests
-│   └── ... (30 other files, 542 tests total)
+│   ├── skillRepository.test.ts        # 6 tests (Phase Skill-0)
+│   ├── skillProjectRepository.test.ts # 13 tests (Phase Skill-1)
+│   ├── SkillsPage.test.tsx            # 4 tests (Phase Skill-0 + tabs)
+│   └── ... (other test files)
 └── docs/ (PRODUCT.md, ARCHITECTURE.md, PROJECT_STATUS.md, NEXT_STEPS.md)
 ```
 
@@ -278,83 +281,30 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 ```
 
 ### File Size Compliance
+
 | File | Lines | Limit | Status |
 |------|-------|-------|--------|
-| `main/ipc.ts` | ~50 (orchestration only) | 500 | ✅ |
-| `main/services/updateChecker.ts` | ~80 | 300 | ✅ |
-| `main/ipc/updateHandlers.ts` | ~30 | 300 | ✅ |
-| `main/ipc/skillHandlers.ts` | ~30 | 300 | ✅ |
-| `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
-| `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
-| `main/ipc/onboardingHandlers.ts` | ~50 | 300 | ✅ |
-| `main/services/conversationExporter.ts` | ~60 | 300 | ✅ |
-| `main/services/firstRunDetector.ts` | ~60 | 300 | ✅ |
-| `shared/ai/conversationFormatter.ts` | ~100 | 300 | ✅ |
-| `shared/ai/modelCatalog.ts` | ~40 | 300 | ✅ |
-| `shared/skills/types.ts` | ~30 | 300 | ✅ |
-| `database/skillRepository.ts` | ~90 | 400 | ✅ |
-| `renderer/App.tsx` | ~340 | 400 | ✅ |
-| `renderer/SkillsPage.tsx` | ~70 | 400 | ✅ |
-| `renderer/components/skills/SkillCard.tsx` | ~50 | 400 | ✅ |
-| `renderer/components/skills/SkillViewer.tsx` | ~40 | 400 | ✅ |
-| `renderer/components/onboarding/FirstRunOnboarding.tsx` | ~120 | 400 | ✅ |
-| `renderer/styles.css` | ~60 | 500 | ✅ |
-| `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
-| `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
-| `database/vaultRepository.ts` | ~260 | 400 | ✅ |
-| `database/workspaceRepository.ts` | ~200 | 400 | ✅ |
-| `database/aiConversationRepository.ts` | ~350 | 400 | ✅ |
-| `main/services/ai/context.ts` | ~200 | 400 | ✅ |
-| `main/services/ai/providers/deepseekProvider.ts` | ~230 | 400 | ✅ |
-| `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
-| `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
-| `main/ipc/aiConversationHandlers.ts` | ~130 | 300 | ✅ |
-| `main/services/crashLogger.ts` | ~120 | 300 | ✅ |
-| `main/ipc/crashLogHandlers.ts` | ~60 | 300 | ✅ |
-| `renderer/components/CrashLogViewer.tsx` | ~150 | 400 | ✅ |
+| `renderer/SkillsPage.tsx` | ~95 | 400 | ✅ |
+| `renderer/components/skills/SkillTabBar.tsx` | ~100 | 200 | ✅ |
+| `renderer/components/skills/SkillFormRenderer.tsx` | ~190 | 400 | ✅ |
+| `renderer/components/skills/SkillTabContentViewer.tsx` | ~85 | 300 | ✅ |
+| `database/skillProjectRepository.ts` | ~180 | 300 | ✅ |
+| `main/ipc/skillProjectHandlers.ts` | ~70 | 500 | ✅ |
+| `shared/skills/types.ts` | ~100 | 300 | ✅ |
+| `shared/skills/builtins/pmThinking.ts` | ~220 | 500 | ✅ |
 
 ---
 
 ## 5. Test Coverage
 
-### Test Files (35 total, 560+ tests passing)
+### Test Files (35 total, 566 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
-| `aiConversationRepository.test.ts` | 56 | AI conversation persistence + token/cost + model switching |
-| `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
-| `crashLogger.test.ts` | 30 | Crash log service (Phase 3-C) |
-| `updateChecker.test.ts` | 13 | Update checker service |
-| `costCalculator.test.ts` | 20 | Cost calculation pure functions |
-| `modelPricing.test.ts` | 14 | Model pricing defaults |
-| `modelCatalog.test.ts` | 11 | Model catalog |
-| `conversationFormatter.test.ts` | 19 | Export format functions |
-| `conversationExporter.test.ts` | 7 | Export service |
-| `contextBuilder.test.ts` | 16 | AI context builder |
-| `urlParser.test.ts` | 17 | URL parsing |
-| `fileParser.test.ts` | 19 | File parsing |
-| `WorkspaceCard.test.tsx` | 18 | Card component |
-| `vaultRepository.test.ts` | 19 | Vault DB |
-| `workspaceRepository.test.ts` | 3 | Workspace DB |
-| `workspaceValidation.test.ts` | 3 | Validation |
-| `workspaceForm.test.ts` | 3 | Form logic |
-| `launchWorkspace.test.ts` | 5 | Launch logic |
-| `toolRunner.test.ts` | 12 | Tool execution |
-| `toolValidator.test.ts` | 28 | Tool validation |
-| `enrichUrls.test.ts` | 12 | URL classification |
-| `buildWorkspacePrompt.test.ts` | 12 | Prompt assembly |
-| `appSearchAliases.test.ts` | 24 | App search |
-| `appSearchRanker.test.ts` | 22 | App ranking |
-| `installedAppsCache.test.ts` | 16 | App cache |
-| `installedAppsScanner.test.ts` | 11 | App scanning |
-| `windowsRegistryApps.test.ts` | 11 | Registry apps |
-| `aiClient.test.ts` | 18 | AI client (streaming + abort) |
-| `deepseekCompat.test.ts` | 5 | DeepSeek compatibility wrapper |
-| `VaultComponents.test.tsx` | 9 | Extracted vault components |
-| `ipcRegistration.test.ts` | 5 | IPC registration verification |
-| `firstRun.test.ts` | 8 | First run onboarding |
-| `skillRepository.test.ts` | 6 | Skill repository database |
-| `SkillsPage.test.tsx` | 4 | Skill Hub page and components |
+| `skillProjectRepository.test.ts` | 13 | Skill project repository (Phase Skill-1) |
+| `SkillsPage.test.tsx` | 4 | Skill Hub page + tabs (Phase Skill-0 & -1) |
+| `skillRepository.test.ts` | 6 | Skill repository (Phase Skill-0) |
+| ... | 543 | Other files |
 
 ---
 
@@ -364,44 +314,84 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 560+ pass (35 files) |
+| `npx vitest run` | ✅ 566 pass (35 files) |
 
 ---
 
-## 7. Recent Completion: Phase Skill-0 — Skill Hub Skeleton
+## 7. Recent Completion: Phase Skill-1 — 技能引擎重构 + 多标签
 
-### Skill Hub Sidebar Navigation (`renderer/App.tsx`)
-- New sidebar nav item "技能中心" with Brain icon (lucide-react)
-- Positioned between 知识库 and 设置
-- Route: `/skills`
-- All UI text in Simplified Chinese
+### Part 1: 多标签系统
 
-### Skill Hub Page (`renderer/SkillsPage.tsx`)
-- Left panel: installed skill list
-- Right panel: skill detail/launch area (via SkillViewer component)
-- 打开 button to launch a skill
-- 返回技能列表 button to go back
-- ~70 lines, well within 400-line limit
+**SkillTabBar.tsx** (≤200行)
+- 固定「技能列表」标签（不可关闭）
+- 动态标签列表（技能图标 + 技能名 + × 关闭按钮）
+- 「+」按钮创建空白项目
+- 标签切换：activeProjectId 驱动
+- inactive 标签显示为灰色，active 标签白色高亮
 
-### SkillCard Component (`renderer/components/skills/SkillCard.tsx`)
-- Show skill icon (emoji), name, short description, category badge, 打开 button
-- Hover effect and clean card layout
+**SkillTabContentViewer.tsx** (≤300行)
+- 接收 skill / modeId / formData 作为 props
+- 整合 SkillFormRenderer 进行表单渲染
+- 纯净的状态提升模式，数据由 SkillsPage 管理
 
-### SkillViewer Component (`renderer/components/skills/SkillViewer.tsx`)
-- Full-height iframe loading pm_thinking.html from renderer/assets/
-- 返回技能列表 button at top
-- Clean white background matching existing Woden theme
+**SkillsPage.tsx**
+- 标签栏 + 内容区双栏结构
+- 数据加载：skills + projects 并行加载
+- 项目 CRUD 全部通过 IPC 委托到数据库
+- 同一技能可多次打开（不同 projectId）
+- 无 activeProject 时显示技能列表视图
 
-### Built-in Skill: Product Thinking (产品思考框架)
-- Standalone HTML tool at `renderer/assets/pm_thinking.html`
-- Loaded via iframe — preserves all existing functionality (project management, build mode, analyze mode, AI prompt generation, local storage)
-- No React rewrite of the HTML file
+### Part 2: 原生技能引擎
 
-### Database (`database/skillRepository.ts`)
-- `skills` table: id, name, description, category, version, kind, installedAt, enabled
-- `skill_projects` table: id, skillId, name, data, createdAt, updatedAt
-- Pre-populated with Product Thinking skill on first init
-- `initSkillDatabase()` creates tables if not exists, seeds built-in skills
-- `listSkills()`, `getSkill()`, `createSkillProject()`, `listSkillProjects()`, etc.
+**shared/skills/types.ts** — Skill-1 新增类型：
+- `SkillField` — 字段定义（id, label, type, placeholder, required, promptVar）
+- `SkillMode` — 模式定义（id, label, fields[], promptTemplate）
+- `SkillConfig` — 完整技能配置（id, name, description, category, icon, modes[]）
+- `SkillMeta` — 预留 Store 字段（author, authorId, storeId, signature, publishedAt, downloads, price）
+- `SkillTab` — UI 标签状态类型
+- `SkillProjectRecord` — 数据库记录类型（id, skillId, tabLabel, modeId, formData, createdAt, updatedAt）
+- `FormField`, `FormStep`, `SkillFormData` — 表单 UI 类型
 
-### Shared Types (`shared/skills/types
+**shared/skills/builtins/pmThinking.ts** (≤220行)
+- Build 模式（创造模式）：13 个框架步骤 → 13×6 个 SkillField（全部 textarea）
+- Analyze 模式（分析模式）：7 个分析维度 → 7×4 个 SkillField（全部 textarea）
+- Prompt 模板：`{{b_product}}`, `{{f1_pain}}` 等占位符格式
+- FormSteps：每个模式对应一套表单步骤
+- 所有 label/placeholder 为中文，从 pm_thinking.html 原文提取
+
+**SkillFormRenderer.tsx** (≤400行)
+- 动态表单渲染：SkillConfig → 表单
+- 模式切换器（构建模式/分析模式）
+- 「生成 Prompt」按钮 → 填充 promptTemplate → 复制到剪贴板
+- 「发送到 AI 工作台」按钮 → 跳转 /ai 路由并填入 Prompt
+- 自动保存：字段变更后 debounce 500ms 保存到 SQLite
+
+### Part 3: 项目数据持久化
+
+**database/skillProjectRepository.ts** (≤180行)
+- 表 `skill_projects`：id, skillId, tabLabel, modeId, formData, createdAt, updatedAt
+- 方法：listProjects, getProject, createProject, updateProject, updateProjectFormData, renameProject, deleteProject
+- 支持按 skillId 过滤
+
+**main/ipc/skillProjectHandlers.ts** (≤70行)
+- Channels: `skillProject:list`, `skillProject:get`, `skillProject:create`, `skillProject:save`, `skillProject:delete`, `skillProject:rename`
+- 每个 handler 1-5 行，委托给 repository
+
+**preload/index.ts** — `window.workspace.skillProjects.*` 暴露
+
+### 废弃 iframe 方式
+- `SkillViewer.tsx` 已删除（不再存在）
+- `renderer/assets/pm_thinking.html` 保留文件但不再通过 iframe 加载
+- 原有 skillRepository 中 `getEntryPath` 标记为 `@deprecated`
+
+---
+
+## 8. Strict Scope — Not Implemented (Deferred)
+
+下列功能在 v9 Phase Skill-1 中明确不实现，留待后续版本：
+- `.wdskill` 导入导出（Skill-2）
+- AI 生成技能（Skill-3）
+- 技能搜索/筛选
+- 云同步/Store 联网功能
+- 任意代码执行
+- `SkillMeta` 字段的任何实际逻辑

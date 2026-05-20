@@ -5,6 +5,7 @@ import { VaultRepository } from "../database/vaultRepository";
 import { SkillRepository } from "../database/skillRepository";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
+import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
 import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
 import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
@@ -80,6 +81,7 @@ app.whenReady().then(async () => {
 
   registerWorkspaceIpc(repository, vaultRepository);
   registerSkillHandlers(skillRepository);
+  registerSkillProjectHandlers();
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
   setUserDataPath(app.getPath("userData"));

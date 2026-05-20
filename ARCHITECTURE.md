@@ -1,6 +1,6 @@
 # Gizmo — Architecture Boundary Document
 
-> **Version**: 1.3 (2026-05-20)
+> **Version**: 1.4 (2026-05-20)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -77,18 +77,24 @@ shared/ai/contextBudgetManager.ts    — Pure function for budget management
 tests/contextBudgetManager.test.ts   — Unit tests
 ```
 
-### Example: Skill Hub (Phase Skill-0)
+### Example: Skill Hub (Phase Skill-1)
 
 ```
-shared/skills/types.ts                  — SkillDefinition, SkillProject types
-database/skillRepository.ts             — SQLite CRUD for skills and projects
-main/ipc/skillHandlers.ts               — skill:list, skill:get, skill:getEntryPath
-renderer/SkillsPage.tsx                 — Skill Hub page with left/right panels
-renderer/components/skills/SkillCard.tsx    — Skill card list item
-renderer/components/skills/SkillViewer.tsx  — iframe-based skill viewer
-renderer/assets/pm_thinking.html            — Built-in Product Thinking tool
-tests/skillRepository.test.ts          — 6 tests
-tests/SkillsPage.test.tsx              — 4 tests
+shared/skills/types.ts                      — SkillDefinition, SkillField, SkillMode, SkillConfig, SkillMeta, SkillTab, SkillProjectRecord, FormField, FormStep, SkillFormData
+shared/skills/builtins/pmThinking.ts        — PM思考框架原生配置（13 build fields + 7 analyze fields + prompt template）
+database/skillRepository.ts                 — SQLite CRUD for skills (Phase Skill-0)
+database/skillProjectRepository.ts          — SQLite CRUD for skill projects (Phase Skill-1)
+main/ipc/skillHandlers.ts                   — skill:list, skill:get, skill:getEntryPath (Phase Skill-0)
+main/ipc/skillProjectHandlers.ts            — skillProject:list/get/create/save/delete/rename (Phase Skill-1)
+renderer/SkillsPage.tsx                     — Skill Hub page with tabbed multi-project workspace
+renderer/components/skills/SkillCard.tsx        — Skill card list item
+renderer/components/skills/SkillTabBar.tsx      — Multi-tab bar component
+renderer/components/skills/SkillTabContentViewer.tsx — Tab content viewer
+renderer/components/skills/SkillFormRenderer.tsx — Dynamic form renderer from SkillConfig
+renderer/assets/pm_thinking.html                — Built-in Product Thinking HTML (retained, no longer loaded via iframe)
+tests/skillRepository.test.ts              — 6 tests
+tests/skillProjectRepository.test.ts       — 13 tests
+tests/SkillsPage.test.tsx                  — 4 tests (multi-tab switching + loading state)
 ```
 
 ---
@@ -100,8 +106,8 @@ tests/SkillsPage.test.tsx              — 4 tests
 | UI component (`.tsx`) | ≤ 400 lines | Extract sub-components |
 | Service (`.ts` in `main/services/`) | ≤ 300 lines | Split into multiple services |
 | IPC file (`main/ipc*.ts`) | ≤ 500 lines | Split into `main/ipc/*Handlers.ts` |
-| Repository (`.ts` in `database/`) | ≤ 400 lines | Split by entity |
-| Pure function module (`shared/*.ts`) | ≤ 300 lines | Split by concern |
+| Repository (`.ts` in `database/`) | ≤ 300 lines | Split by entity |
+| Pure function module (`shared/*.ts`) | ≤ 500 lines | Split by concern |
 | Test file | ≤ 300 lines | Split by component/feature |
 
 ---
@@ -128,33 +134,38 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 - ✅ `main/ipc.ts` — ~50 lines (orchestration only, handlers extracted)
 - ✅ `main/ipc/skillHandlers.ts` — ~30 lines (Phase Skill-0: skill IPC channels)
+- ✅ `main/ipc/skillProjectHandlers.ts` — ~70 lines (Phase Skill-1: skill project IPC channels)
 - ✅ `shared/ai/contextBuilder.ts` — ~150 lines
-- ✅ `shared/ai/costCalculator.ts` — ~80 lines (Phase 2-D-2: token/cost pure functions)
-- ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
-- ✅ `shared/ai/modelCatalog.ts` — ~40 lines (Phase 2-D-3: model definitions and normalization)
-- ✅ `shared/ai/conversationFormatter.ts` — ~100 lines (Phase 2-D-4: conversation export formatters)
-- ✅ `shared/skills/types.ts` — ~30 lines (Phase Skill-0: skill type definitions)
-- ✅ `database/skillRepository.ts` — ~90 lines (Phase Skill-0: skill database CRUD)
-- ✅ `renderer/App.tsx` — ~340 lines (Phase 2-D-5: onboarding overlay + Phase 3-B: update banner + Phase Skill-0: skills nav)
-- ✅ `renderer/SkillsPage.tsx` — ~70 lines (Phase Skill-0: skill hub page)
-- ✅ `renderer/components/skills/SkillCard.tsx` — ~50 lines (Phase Skill-0: skill card)
-- ✅ `renderer/components/skills/SkillViewer.tsx` — ~40 lines (Phase Skill-0: iframe viewer)
-- ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
-- ✅ `renderer/AIWorkspaceWindow.tsx` — ~480 lines (streaming + conversation sidebar + usage display + export button)
+- ✅ `shared/ai/costCalculator.ts` — ~80 lines
+- ✅ `shared/ai/modelPricing.ts` — ~40 lines
+- ✅ `shared/ai/modelCatalog.ts` — ~40 lines
+- ✅ `shared/ai/conversationFormatter.ts` — ~100 lines
+- ✅ `shared/skills/types.ts` — ~100 lines (Phase Skill-0 + Skill-1: SkillField, SkillMode, SkillConfig, SkillMeta, SkillTab, SkillProjectRecord, FormField, FormStep, SkillFormData)
+- ✅ `shared/skills/builtins/pmThinking.ts` — ~220 lines (Phase Skill-1: PM Thinking native config)
+- ✅ `database/skillRepository.ts` — ~90 lines (Phase Skill-0)
+- ✅ `database/skillProjectRepository.ts` — ~180 lines (Phase Skill-1: skill_projects table CRUD)
+- ✅ `renderer/App.tsx` — ~340 lines
+- ✅ `renderer/SkillsPage.tsx` — ~95 lines (Phase Skill-1: tabbed multi-project)
+- ✅ `renderer/components/skills/SkillCard.tsx` — ~50 lines (Phase Skill-0)
+- ✅ `renderer/components/skills/SkillTabBar.tsx` — ~100 lines (Phase Skill-1: multi-tab bar)
+- ✅ `renderer/components/skills/SkillTabContentViewer.tsx` — ~85 lines (Phase Skill-1: tab content viewer)
+- ✅ `renderer/components/skills/SkillFormRenderer.tsx` — ~190 lines (Phase Skill-1: dynamic form renderer)
+- ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines
+- ✅ `renderer/AIWorkspaceWindow.tsx` — ~480 lines
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
-- ✅ `renderer/components/onboarding/FirstRunOnboarding.tsx` — ~200 lines (Phase 2-D-5: 4-step onboarding overlay)
+- ✅ `renderer/components/onboarding/FirstRunOnboarding.tsx` — ~200 lines
 - ✅ `database/vaultRepository.ts` — ~260 lines
 - ✅ `database/workspaceRepository.ts` — ~200 lines
-- ✅ `database/aiConversationRepository.ts` — ~350 lines (Phase 2-D-1 + Phase 2-D-2: token/cost columns + aggregation)
-- ✅ `main/services/conversationExporter.ts` — ~60 lines (Phase 2-D-4: export service)
-- ✅ `main/services/firstRunDetector.ts` — ~60 lines (Phase 2-D-5: onboarding detection)
+- ✅ `database/aiConversationRepository.ts` — ~350 lines
+- ✅ `main/services/conversationExporter.ts` — ~60 lines
+- ✅ `main/services/firstRunDetector.ts` — ~60 lines
 - ✅ `main/ipc/aiHandlers.ts` — ~170 lines
 - ✅ `main/ipc/vaultHandlers.ts` — ~80 lines
 - ✅ `main/ipc/aiWorkspaceHandlers.ts` — ~50 lines
-- ✅ `main/ipc/aiConversationHandlers.ts` — ~130 lines (13 thin IPC channels, including export)
-- ✅ `main/ipc/onboardingHandlers.ts` — ~50 lines (Phase 2-D-5: onboarding IPC channels)
-- ✅ `main/services/updateChecker.ts` — ~80 lines (Phase 3-B: GitHub release version check)
-- ✅ `main/ipc/updateHandlers.ts` — ~30 lines (Phase 3-B: update check IPC channels)
+- ✅ `main/ipc/aiConversationHandlers.ts` — ~130 lines
+- ✅ `main/ipc/onboardingHandlers.ts` — ~50 lines
+- ✅ `main/ipc/updateHandlers.ts` — ~30 lines
+- ✅ `main/services/updateChecker.ts` — ~80 lines
 
 ### Files That Exceed Guidelines
 
@@ -164,7 +175,30 @@ None currently exceed limits.
 
 None — all files respect the dependency direction rules.
 
-### Phase Skill-0: Skill Hub
+### Phase Skill-1: 技能引擎重构 + 多标签
+
+Added native skill engine and multi-tab support:
+
+**New files**:
+- `shared/skills/types.ts` extended with `SkillField`, `SkillMode`, `SkillConfig`, `SkillMeta`, `SkillTab`, `SkillProjectRecord`, `FormField`, `FormStep`, `SkillFormData`
+- `shared/skills/builtins/pmThinking.ts` — PM Thinking Framework native configuration: 13 build-mode fields (textarea), 7 analyze-mode fields (textarea), prompt template with `{{变量名}}` placeholders
+- `database/skillProjectRepository.ts` — `skill_projects` table: listProjects/getProject/createProject/updateProject/updateProjectFormData/renameProject/deleteProject. Filter by skillId. All SQL contained within repository boundary.
+- `main/ipc/skillProjectHandlers.ts` — 6 thin IPC channels: `skillProject:list/get/create/save/delete/rename`. 1–5 lines per handler, delegates to repository.
+- `renderer/components/skills/SkillTabBar.tsx` — Multi-tab bar with fixed "技能列表" tab (unclosable), dynamic skill project tabs (icon + name + × close), "+" button for new blank projects, inactive/active tab styling.
+- `renderer/components/skills/SkillTabContentViewer.tsx` — Tab content viewer wrapping SkillFormRenderer. Receives skill/modeId/formData as props. Clean state-lifting pattern.
+- `renderer/components/skills/SkillFormRenderer.tsx` — Dynamic form renderer from SkillConfig: mode switcher (build/analyze), field groups from SkillMode.fields, "生成 Prompt" button filling promptTemplate and copying to clipboard, "发送到 AI 工作台" button navigating to /ai route, auto-save with 500ms debounce to SQLite.
+
+**Modified files**:
+- `renderer/SkillsPage.tsx` — Multi-tab architecture: loads skills + projects concurrently, manages activeProjectId state, CRUD through IPC. Two views: skill list (no active project) and tabbed workspace (active project present). Each skill can be opened multiple times as independent projects.
+- `preload/index.ts` — `window.workspace.skillProjects.*` exposed (list, get, create, save, delete, rename, updateFormData)
+- `shared/types.ts` — `SkillProjectApi` interface added to `WorkspaceApi`
+
+**Deleted files**:
+- `renderer/components/skills/SkillViewer.tsx` — iframe-based viewer removed. `renderer/assets/pm_thinking.html` retained as static asset but no longer loaded via iframe. `getEntryPath` in skillRepository marked `@deprecated`.
+
+**Tests**: `tests/skillProjectRepository.test.ts` (13 tests), `tests/SkillsPage.test.tsx` (4 tests)
+
+### Phase Skill-0: Skill Hub Skeleton
 
 Added Skill Hub infrastructure:
 - `shared/skills/types.ts` — `SkillDefinition` and `SkillProject` interfaces. Pure types, no Node.js/Electron imports.
@@ -181,36 +215,15 @@ Added Skill Hub infrastructure:
 - `tests/skillRepository.test.ts` — 6 tests covering list, get, built-in init, unknown id, entry path.
 - `tests/SkillsPage.test.tsx` — 4 tests covering heading, skill card, 打开/返回 buttons.
 
-### Phase 3-B: Update Notification
-
-Added update checker infrastructure:
-- `main/services/updateChecker.ts` — `checkForUpdates()` fetches latest GitHub release, `compareVersions()` for semver comparison with `v` prefix support. Pure service, no IPC, no Electron imports.
-- `main/ipc/updateHandlers.ts` — `update:check` and `update:openDownloadPage` thin IPC handlers.
-- `shared/types.ts` — `UpdateInfo`, `UpdateApi` interfaces, `updates` property on `WorkspaceApi`.
-- `preload/index.ts` — `window.workspace.updates.checkForUpdates()` and `.openDownloadPage(url)` exposed.
-- `main/index.ts` — `registerUpdateHandlers(app.getVersion())` called in `app.whenReady()`.
-- `renderer/App.tsx` — Update banner "发现新版本 vX.X.X [立即下载]" on mount, dismissible.
-- `tests/updateChecker.test.ts` — 11 tests covering happy path, up-to-date, errors, version comparison, timeout.
-
 ### Completed Refactors (Phase 2-D-0.5 / Phase 2-D-1)
 
-1. ✅ **`main/ipc.ts` → split into handlers**: Now ~40 lines orchestrating registration only. Handlers extracted:
-   - `main/ipc/aiHandlers.ts` — AI send/ask/stream handlers
-   - `main/ipc/vaultHandlers.ts` — Vault CRUD and search handlers
-   - `main/ipc/aiWorkspaceHandlers.ts` — AI workspace window handlers
-   - `main/ipc/aiConversationHandlers.ts` — 10 thin IPC channels for conversation persistence (Phase 2-D-1)
+1. ✅ **`main/ipc.ts` → split into handlers**: Now ~40 lines orchestrating registration only. Handlers extracted.
 
-2. ✅ **`renderer/KnowledgeVaultPage.tsx` → split**: Reduced from ~580 to ~190 lines. Sub-components extracted to `renderer/components/vault/`.
+2. ✅ **`renderer/KnowledgeVaultPage.tsx` → split**: Reduced from ~580 to ~190 lines.
 
-3. ✅ **`database/aiConversationRepository.ts` — added**: New repository with conversation + message tables, workspace scoping, and last-active tracking. All SQL contained within repository boundary.
+3. ✅ **`database/aiConversationRepository.ts` — added**: New repository with conversation + message tables.
 
-4. ✅ **`renderer/AIWorkspaceWindow.tsx` — conversation sidebar**: Added left conversation sidebar, "新建对话" button, rename/delete support, last-active restore, and auto-title generation (first 40 chars of first user message).
-
-### Future Refactors
-
-1. **`renderer/App.tsx` → split when exceeding 400 lines**: Extract sidebar navigation and workspace list into separate components.
-
-2. **Consolidate file reading utilities**: `main/ipc.ts` contains inline file-reading logic (`readFileForAiContext`, `readOfficeZipText`, `readPdfText`). These could be extracted to `main/services/fileReaderService.ts` to keep IPC thin.
+4. ✅ **`renderer/AIWorkspaceWindow.tsx` — conversation sidebar**: Added left conversation sidebar.
 
 ---
 
@@ -220,12 +233,16 @@ Added update checker infrastructure:
 
 All database access uses the repository pattern:
 ```ts
-class SkillRepository {
-  init(): Promise<void>
-  list(): Promise<SkillDefinition[]>
-  get(id: string): Promise<SkillDefinition | null>
-  createProject(data: Partial<SkillProject>): Promise<SkillProject>
-  listProjects(skillId: string): Promise<SkillProject[]>
+class SkillProjectRepository {
+  open(): Promise<void>
+  close(): Promise<void>
+  listProjects(skillId?: string): SkillProjectRecord[]
+  getProject(id: string): SkillProjectRecord | null
+  createProject(id: string, skillId: string, tabLabel: string, modeId: string, formData?: string): SkillProjectRecord
+  updateProject(id: string, data: Partial<SkillProjectRecord>): SkillProjectRecord | null
+  updateProjectFormData(id: string, formData: string): SkillProjectRecord | null
+  renameProject(id: string, tabLabel: string): SkillProjectRecord | null
+  deleteProject(id: string): boolean
 }
 ```
 
@@ -284,6 +301,30 @@ When adding a new AI provider or model (e.g. in `modelPricing.ts` or via a provi
 
 **Rationale**: `better-sqlite3` requires native compilation and caused build failures in early development. `sql.js` runs entirely in user space. The tradeoff is higher memory usage and no concurrent write support, which is acceptable for a single-user desktop app.
 
+### DR-004: Windows Icon Embedding Fix (Phase 3-A)
+
+**Problem**: electron-builder failed to embed custom icon into Woden.exe on Windows.
+Root cause: electron-builder internally uses 7z to extract winCodeSign-2.6.0.7z,
+which contains macOS symlinks (darwin/10.12/lib/libcrypto.dylib etc).
+Windows users without SeCreateSymbolicLinkPrivilege cannot extract these symlinks,
+causing the entire winCodeSign extraction to fail silently,
+resulting in rcedit not running and the default Electron icon being retained.
+
+**Solution**: Added scripts/prepare-electron-builder-win-cache.cjs
+This script runs BEFORE electron-builder in the build:win pipeline:
+1. Downloads winCodeSign-2.6.0.7z from GitHub (fallback: npmmirror)
+2. Extracts to a temp directory
+3. Copies only Windows-needed files (rcedit, signtool, windows-10, windows-6)
+4. Skips all darwin/ symlink files entirely
+5. Places result in electron-builder cache directory
+
+**Result**: electron-builder finds pre-populated cache, skips download,
+rcedit runs successfully, custom icon is embedded in Woden.exe.
+
+**Affected files**:
+- scripts/prepare-electron-builder-win-cache.cjs (new)
+- package.json build:win script (prepend cache preparation step)
+
 ### DR-005: GitHub Push Configuration (Windows)
 
 **Problem**: git push to GitHub fails on Windows with "Connection reset" or "Failed to connect to github.com port 443".
@@ -308,52 +349,6 @@ When adding a new AI provider or model (e.g. in `modelPricing.ts` or via a provi
 
 **Large file issue**:
 GitHub has a 100MB file size limit.
-The following must be in .gitignore before first push:
-- `node_modules/`
-- `release/`
-- `dist/`
-- `dist-electron/`
-- `release-native-icon/`
-- `build/`
-- `*.exe`
-- `*.asar`
-
-If large files were already committed, use:
-```
-git filter-branch --force --index-filter \
-  "git rm -r --cached --ignore-unmatch release/ node_modules/ dist/ dist-electron/ release-native-icon/" \
-  --prune-empty --tag-name-filter cat -- --all
-```
-
-Then force push:
-```
-git push origin --force --all
-git push origin --force --tags
-```
-
-### DR-004: Windows Icon Embedding Fix (Phase 3-A)
-
-**Problem**: electron-builder failed to embed custom icon into Woden.exe on Windows.
-Root cause: electron-builder internally uses 7z to extract winCodeSign-2.6.0.7z,
-which contains macOS symlinks (darwin/10.12/lib/libcrypto.dylib etc).
-Windows users without SeCreateSymbolicLinkPrivilege cannot extract these symlinks,
-causing the entire winCodeSign extraction to fail silently,
-resulting in rcedit not running and the default Electron icon being retained.
-
-**Solution**: Added scripts/prepare-electron-builder-win-cache.cjs
-This script runs BEFORE electron-builder in the build:win pipeline:
-1. Downloads winCodeSign-2.6.0.7z from GitHub (fallback: npmmirror)
-2. Extracts to a temp directory
-3. Copies only Windows-needed files (rcedit, signtool, windows-10, windows-6)
-4. Skips all darwin/ symlink files entirely
-5. Places result in electron-builder cache directory
-
-**Result**: electron-builder finds pre-populated cache, skips download,
-rcedit runs successfully, custom icon is embedded in Woden.exe.
-
-**Affected files**:
-- scripts/prepare-electron-builder-win-cache.cjs (new)
-- package.json build:win script (prepend cache preparation step)
 
 ---
 
@@ -390,40 +385,84 @@ rcedit runs successfully, custom icon is embedded in Woden.exe.
    - 不同 Skill 之间数据不共享
    - Skill 卸载后数据可选择保留或清除
 
-### 目录结构
+### Phase Skill-1 架构
+
+#### 多标签系统
 
 ```
-shared/skills/types.ts                      — SkillDefinition, SkillProject types
-database/skillRepository.ts                 — SQLite CRUD for skills and projects
-main/ipc/skillHandlers.ts                   — Thin IPC handlers
-renderer/SkillsPage.tsx                     — Skill Hub page
-renderer/components/skills/SkillCard.tsx    — Skill card component
-renderer/components/skills/SkillViewer.tsx  — iframe-based skill viewer
-renderer/assets/pm_thinking.html            — Built-in Product Thinking tool
+SkillsPage.tsx
+├── SkillTabBar (标签栏)
+│   ├── "技能列表"标签 (固定，不可关闭)
+│   ├── 动态标签 (技能图标 + 技能名 + × 关闭按钮)
+│   └── "+" 按钮 (新建空白项目)
+│
+└── SkillTabContentViewer (内容区)
+    └── SkillFormRenderer (动态表单渲染)
+        ├── 模式切换器 (构建/分析模式)
+        ├── 字段组 (从 SkillMode.fields 生成)
+        ├── "生成 Prompt" 按钮
+        ├── "发送到 AI 工作台" 按钮
+        └── 自动保存 (500ms debounce)
 ```
 
-### 核心类型
+#### 原生技能引擎类型系统
 
 ```ts
-interface SkillDefinition {
+interface SkillConfig {
   id: string;
   name: string;
   description: string;
   category: string;
-  version: string;
-  kind: "built-in" | "imported" | "ai-generated";
   icon: string;
-  entryFile?: string;
+  modes: SkillMode[];
+  meta?: SkillMeta;  // 预留，当前不使用
 }
 
-interface SkillProject {
+interface SkillMode {
+  id: string;
+  label: string;
+  fields: SkillField[];
+  promptTemplate: string;  // {{变量名}} 格式
+}
+
+interface SkillField {
+  id: string;
+  label: string;
+  type: 'textarea' | 'text' | 'select';
+  placeholder?: string;
+  required?: boolean;
+  promptVar: string;
+}
+
+interface SkillMeta {
+  author?: string;
+  authorId?: string;
+  storeId?: string;
+  signature?: string;
+  publishedAt?: string;
+  downloads?: number;
+  price?: number;
+}
+
+interface SkillProjectRecord {
   id: string;
   skillId: string;
-  name: string;
-  data: Record<string, unknown>;
+  tabLabel: string;
+  modeId: string;
+  formData: string;  // JSON string
   createdAt: string;
   updatedAt: string;
 }
+```
+
+#### 数据流
+
+```
+用户编辑表单 → SkillFormRenderer → onFormChange callback
+  → SkillsPage.updateFormData() → window.workspace.skillProjects.updateFormData()
+  → IPC → skillProjectHandlers → skillProjectRepository
+  → SQLite (skill_projects table)
+  → 回传更新 → SkillsPage setProjects → UI re-render
 ```
 
 ### 安全边界

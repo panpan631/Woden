@@ -1,0 +1,177 @@
+/**
+ * Skill project repository — persists skill project/tab data using SQLite.
+ * Follows the same in-memory-first pattern as skillRepository.
+ * Each project corresponds to a tab in the skill viewer (multi-tab).
+ */
+
+import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
+
+interface SkillProjectRow {
+  id: string;
+  skillId: string;
+  tabLabel: string;
+  modeId: string;
+  formData: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SkillProjectRecord {
+  id: string;
+  skillId: string;
+  tabLabel: string;
+  modeId: string;
+  formData: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ── Module-level singletons ──────────────────────────────────────────────────
+
+let db: Database | null = null;
+let sqlRuntime: Promise<SqlJsStatic> | null = null;
+
+function getSqlRuntime(): Promise<SqlJsStatic> {
+  if (!sqlRuntime) {
+    sqlRuntime = initSqlJs();
+  }
+  return sqlRuntime;
+}
+
+// ── Exported async lifecycle ─────────────────────────────────────────────────
+
+export async function open(): Promise<void> {
+  if (db) return; // already open
+  const SQL = await getSqlRuntime();
+  db = new SQL.Database();
+  db.run(`
+    CREATE TABLE IF NOT EXISTS skill_projects (
+      id TEXT PRIMARY KEY,
+      skillId TEXT NOT NULL,
+      tabLabel TEXT NOT NULL DEFAULT '未命名',
+      modeId TEXT NOT NULL DEFAULT 'build',
+      formData TEXT NOT NULL DEFAULT '{}',
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    )
+  `);
+}
+
+export function close(): void {
+  if (!db) return;
+  db.close();
+  db = null;
+}
+
+// ── Guards ────────────────────────────────────────────────────────────────────
+
+function requireDb(): Database {
+  if (!db) throw new Error("skillProjectRepository not opened. Call open() first.");
+  return db;
+}
+
+function query<T extends object>(sql: string, params: SqlValue[] = []): T[] {
+  const d = requireDb();
+  const stmt = d.prepare(sql);
+  const rows: T[] = [];
+  try {
+    stmt.bind(params);
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject() as T);
+    }
+  } finally {
+    stmt.free();
+  }
+  return rows;
+}
+
+function rowToRecord(row: SkillProjectRow): SkillProjectRecord {
+  return {
+    id: row.id,
+    skillId: row.skillId,
+    tabLabel: row.tabLabel,
+    modeId: row.modeId,
+    formData: row.formData,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// ── CRUD API ─────────────────────────────────────────────────────────────────
+
+export function listProjects(skillId?: string): SkillProjectRecord[] {
+  const d = requireDb();
+  if (skillId) {
+    return query<SkillProjectRow>(
+      "SELECT * FROM skill_projects WHERE skillId = ? ORDER BY createdAt ASC",
+      [skillId],
+    ).map(rowToRecord);
+  }
+  return query<SkillProjectRow>(
+    "SELECT * FROM skill_projects ORDER BY createdAt ASC",
+  ).map(rowToRecord);
+}
+
+export function getProject(id: string): SkillProjectRecord | null {
+  const rows = query<SkillProjectRow>(
+    "SELECT * FROM skill_projects WHERE id = ?",
+    [id],
+  );
+  return rows.length > 0 ? rowToRecord(rows[0]) : null;
+}
+
+export function createProject(
+  id: string,
+  skillId: string,
+  tabLabel: string,
+  modeId: string,
+  formData: string = "{}",
+): SkillProjectRecord {
+  const d = requireDb();
+  const now = new Date().toISOString();
+  d.run(
+    `INSERT INTO skill_projects (id, skillId, tabLabel, modeId, formData, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, skillId, tabLabel, modeId, formData, now, now],
+  );
+  return getProject(id)!;
+}
+
+export function updateProject(
+  id: string,
+  fields: Partial<Pick<SkillProjectRecord, "tabLabel" | "modeId" | "formData">>,
+): SkillProjectRecord | null {
+  const d = requireDb();
+  const existing = getProject(id);
+  if (!existing) return null;
+
+  const now = new Date().toISOString();
+  const tabLabel = fields.tabLabel ?? existing.tabLabel;
+  const modeId = fields.modeId ?? existing.modeId;
+  const formData = fields.formData ?? existing.formData;
+
+  d.run(
+    `UPDATE skill_projects SET tabLabel = ?, modeId = ?, formData = ?, updatedAt = ? WHERE id = ?`,
+    [tabLabel, modeId, formData, now, id],
+  );
+  return getProject(id);
+}
+
+export function updateProjectFormData(
+  id: string,
+  formData: string,
+): SkillProjectRecord | null {
+  return updateProject(id, { formData });
+}
+
+export function renameProject(id: string, tabLabel: string): SkillProjectRecord | null {
+  return updateProject(id, { tabLabel });
+}
+
+export function deleteProject(id: string): boolean {
+  const d = requireDb();
+  const existing = getProject(id);
+  if (!existing) return false;
+  d.run("DELETE FROM skill_projects WHERE id = ?", [id]);
+  return true;
+}

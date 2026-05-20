@@ -292,12 +292,26 @@ export interface CrashLogApi {
   getFilePath(): Promise<string>;
 }
 
-// ── Skill Hub API (Phase Skill-0) ────────────────────────────────────────────
+// ── Skill Hub API (Phase Skill-0 → Skill-2) ─────────────────────────────────
 
 export interface SkillApi {
   list(): Promise<import("./skills/types").SkillDefinition[]>;
   get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
   getEntryPath(id: string): Promise<string | null>;
+}
+
+// ── Skill Project API (Phase Skill-2: Multi-tab persistence) ────────────────
+
+export interface SkillProjectApi {
+  list(skillId?: string): Promise<import("./skills/types").SkillProjectRecord[]>;
+  get(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
+  create(params: { skillId: string; tabLabel: string; modeId: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord>;
+  update(id: string, data: { tabLabel?: string; modeId?: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord | null>;
+  delete(id: string): Promise<boolean>;
+  /** Update just the form data for a skill project (shortcut). */
+  updateFormData(id: string, formData: string): Promise<import("./skills/types").SkillProjectRecord | null>;
+  /** Rename a skill project tab label (shortcut). */
+  rename(id: string, tabLabel: string): Promise<import("./skills/types").SkillProjectRecord | null>;
 }
 
 // ── IPC API surface ───────────────────────────────────────────────────────────
@@ -370,6 +384,7 @@ export interface BackupApi {
 export interface WorkspaceApi {
   backup: BackupApi;
   skills: SkillApi;
+  skillProjects: SkillProjectApi;
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;
