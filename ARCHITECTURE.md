@@ -1,6 +1,6 @@
 # Gizmo — Architecture Boundary Document
 
-> **Version**: 1.4 (2026-05-20)
+> **Version**: 1.5 (2026-05-21)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -176,7 +176,7 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ---
 
-## 8. Current Architecture Audit (2026-05-20)
+## 8. Current Architecture Audit (2026-05-21)
 
 ### Files Within Guidelines
 
@@ -262,6 +262,35 @@ Added Skill Hub infrastructure:
 - `renderer/App.tsx` — New "技能中心" nav item with Brain icon between 知识库 and 设置. Route: `/skills`.
 - `tests/skillRepository.test.ts` — 6 tests covering list, get, built-in init, unknown id, entry path.
 - `tests/SkillsPage.test.tsx` — 4 tests covering heading, skill card, 打开/返回 buttons.
+
+### Phase Workspace-AI — Workspace-Scoped AI Conversations
+
+**New files**:
+- `main/ipc/aiWorkspaceHandlers.ts` — IPC handlers for `aiWorkspace:*` channels (stream start/stop, file pick, attachment parse, workspace context).
+- `renderer/AIWorkspaceWindow.tsx` — Independent BrowserWindow chat UI with conversation sidebar, model selector, streaming, token tracking, export, and workspace context injection.
+
+**Modified files**:
+- `database/aiConversationRepository.ts` — Extended with `workspaceId` column on `conversations` table for workspace-scoped conversation isolation. Conversations created with `workspaceId=null` are global; conversations created with a specific `workspaceId` are scoped to that workspace.
+- `main/windows/aiWorkspaceWindow.ts` — Opens independent BrowserWindow scoped to a specific workspace, passes `workspaceId` via URL hash params.
+- `main/ipc/aiConversationHandlers.ts` — `conversation:list` and `conversation:create` accept `workspaceId` parameter.
+- `main/index.ts` — Registers `aiWorkspace` IPC handlers at startup.
+- `preload/index.ts` — Exposes `window.workspace.aiWorkspace.*` (startStream, stopStream, onStreamChunk, pickFiles, parseAttachment, buildWorkspaceContext) and `window.workspace.buildWorkspaceContext()`.
+- `shared/types.ts` — `AIWorkspaceApi` interface added to `WorkspaceApi`, `ConversationUsageSummary` type, `getLastActive` API.
+- `shared/ai/windowTypes.ts` — `AIWorkspaceStreamChunk` type for streaming responses.
+- `renderer/components/WorkspaceCard.tsx` — AI button on workspace card opens the workspace-scoped AI window.
+- `renderer/App.tsx` — Hash route `#/ai-workspace` loads AIWorkspaceWindow component.
+
+**Data flow**:
+```
+WorkspaceCard AI button click
+  → main/windows/aiWorkspaceWindow.ts opens BrowserWindow with ?workspaceId=X
+  → AIWorkspaceWindow.tsx loads conversations filtered by workspaceId
+  → User sends message → IPC → aiWorkspaceHandlers → aiClient stream
+  → Stream chunks back → saved to DB with workspace-scoped conversation
+  → All conversation list/filter/save operations use workspaceId parameter
+```
+
+**Conversation isolation**: Conversations have a `workspaceId` column. `conversation:list(workspaceId)` filters by workspaceId. `conversation:create(workspaceId)` sets the workspaceId on creation. Workspace-less (global) conversations use `workspaceId=null` and are accessible from the main AI chat page.
 
 ### Completed Refactors (Phase 2-D-0.5 / Phase 2-D-1)
 

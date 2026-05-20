@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
 > Last updated: 2026-05-21
-> Current version: v9 Phase Skill-1.9
+> Current version: v9 Phase Workspace-AI
 
 ---
 
@@ -23,6 +23,7 @@
 - [x] Phase Skill-1.7 — 全面体验修复
 - [x] Phase Skill-1.8 — UI体验修复
 - [x] Phase Skill-1.9 — 暗色模式 + 章节卡片 + AI对话框
+- [x] Phase Workspace-AI — 工作空间级 AI 对话
 
 ---
 
@@ -43,12 +44,6 @@
 - [ ] 重命名功能修复（window.prompt 被 Electron 屏蔽）
 - [ ] 技能卡片内容截断修复
 - [ ] 主题切换实际生效验证
-
-### Phase Workspace-AI — 工作空间级 AI 对话
-- [ ] 每个工作空间有专属 AI 对话入口
-- [ ] 对话自动携带工作空间上下文（文件/链接/历史）
-- [ ] 文件上传关联到工作空间
-- [ ] 工作空间对话历史独立保存
 
 ### Phase AI-Chat-Enhanced — AI 对话增强
 - [ ] 文件上传支持（PDF/TXT/MD/DOCX/CSV/图片）

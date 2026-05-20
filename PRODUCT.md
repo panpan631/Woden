@@ -19,6 +19,11 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
   - Per-workspace and workspace-less conversations.
   - Message history with auto-title generation from first user message.
   - Last-active conversation restoration on window open.
+  - **Phase Workspace-AI — Workspace-Scoped AI Conversations**:
+    - Each workspace has independent AI conversations with isolated history.
+    - Opening workspace AI automatically binds the conversation to `workspaceId`.
+    - Workspace Context (name, description, tags, files, tools) auto-injected as system prompt.
+    - Conversations from different workspaces are completely isolated from each other.
   - **Token and Cost Tracking**: Each assistant message stores token usage and estimated USD cost. Aggregate usage is computed at the conversation level and displayed compactly in the AI workspace UI.
   - **Conversation Export**: Export conversation history to **Markdown (.md)**, **Plain Text (.txt)**, or **JSON (.json)** via the export button in the conversation header.
 - **AI Provider Abstraction**: Pluggable provider system (DeepSeek, with extensibility for others).
@@ -106,5 +111,5 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase Skill-1.9 — 暗色模式+章节卡片+AI对话框
+> **Current Phase**: v9 Phase Workspace-AI — 工作空间级 AI 对话
 > **Supported Models**: DeepSeek Chat, DeepSeek Reasoner（更多 Provider 规划中）
