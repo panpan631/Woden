@@ -8,6 +8,8 @@ import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
 import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
 import { registerBackupHandlers } from "./ipc/backupHandlers";
 import { registerUpdateHandlers } from "./ipc/updateHandlers";
+import { CrashLogger } from "./services/crashLogger";
+import { registerCrashLogHandlers } from "./ipc/crashLogHandlers";
 
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
@@ -71,8 +73,12 @@ app.whenReady().then(async () => {
   registerAiConversationHandlers();
   setUserDataPath(app.getPath("userData"));
   registerOnboardingHandlers();
+  CrashLogger.init(app.getPath("userData"), app.getVersion());
+  registerCrashLogHandlers();
   registerUpdateHandlers(app.getVersion());
   registerBackupHandlers(() => mainWindow);
+  // Install global error handlers after logger is fully initialized
+  CrashLogger.getInstance().installGlobalHandlers();
   buildMenu();
   createWindow();
 

@@ -273,6 +273,25 @@ export interface UpdateApi {
   openDownloadPage(url: string): Promise<void>;
 }
 
+// ── Crash Log types (Phase 3-C) ──────────────────────────────────────────────
+
+export interface CrashLogEntry {
+  id: string;
+  level: "error" | "warn" | "info";
+  message: string;
+  stack?: string;
+  context?: string;
+  timestamp: string;
+  appVersion?: string;
+}
+
+export interface CrashLogApi {
+  getLogs(): Promise<CrashLogEntry[]>;
+  clearLogs(): Promise<void>;
+  getLogCount(): Promise<number>;
+  getFilePath(): Promise<string>;
+}
+
 // ── IPC API surface ───────────────────────────────────────────────────────────
 
 export interface AIWindowApi {
@@ -347,6 +366,7 @@ export interface WorkspaceApi {
   aiConversation: AiConversationApi;
   onboarding: OnboardingApi;
   updates: UpdateApi;
+  crashLogs: CrashLogApi;
   // Workspace CRUD
   list(): Promise<Workspace[]>;
   get(id: number): Promise<Workspace | null>;

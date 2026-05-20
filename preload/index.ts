@@ -6,7 +6,8 @@ import type {
   WorkspaceInput,
   WorkspaceToolType,
   AIConversation,
-  AIConversationMessage
+  AIConversationMessage,
+  CrashLogEntry
 } from "../shared/types";
 
 const workspaceApi: WorkspaceApi = {
@@ -193,6 +194,14 @@ const workspaceApi: WorkspaceApi = {
   updates: {
     checkForUpdates: () => ipcRenderer.invoke("update:check"),
     openDownloadPage: (url: string) => ipcRenderer.invoke("update:openDownloadPage", url),
+  },
+
+  // ── Crash Logs (Phase 3-C) ───────────────────────────────────────
+  crashLogs: {
+    getLogs: () => ipcRenderer.invoke("crashLog:getLogs"),
+    clearLogs: () => ipcRenderer.invoke("crashLog:clearLogs"),
+    getLogCount: () => ipcRenderer.invoke("crashLog:getLogCount"),
+    getFilePath: () => ipcRenderer.invoke("crashLog:getFilePath"),
   },
 };
 

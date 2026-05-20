@@ -18,6 +18,7 @@ import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
 import { Field } from "./components/ui/field";
 import { Input } from "./components/ui/input";
+import { CrashLogViewer } from "./components/CrashLogViewer";
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] = useState<AiSettings>({
@@ -311,6 +312,13 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                   建议在导入前先导出当前数据作为预防措施。
                 </span>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* ── Crash Logs (Phase 3-C) ──────────────────────────── */}
+          <Card>
+            <CardContent>
+              <CrashLogViewer />
             </CardContent>
           </Card>
 
