@@ -5,11 +5,11 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "icon";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-zinc-950 text-white hover:bg-zinc-800",
-  secondary: "border border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50",
-  ghost: "text-zinc-600 hover:bg-zinc-100",
+  primary: "bg-[var(--button-primary-bg)] text-[var(--button-primary-text)] hover:bg-[#1f2937]",
+  secondary: "border border-[var(--content-border)] bg-white text-[var(--sidebar-text)] shadow-sm hover:bg-[var(--sidebar-hover)]",
+  ghost: "text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]",
   danger: "text-red-600 hover:bg-red-50",
-  icon: "h-9 w-9 p-0 text-zinc-600 hover:bg-zinc-100"
+  icon: "h-9 w-9 p-0 text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
 };
 
 const sizes: Record<ButtonSize, string> = {
@@ -30,7 +30,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-xl font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
         className

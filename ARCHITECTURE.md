@@ -1,4 +1,4 @@
-# Workspace Drawer — Architecture Boundary Document
+# Gizmo — Architecture Boundary Document
 
 > **Version**: 1.2 (2026-05-20)
 > **Status**: Living document — update when directory structure or boundary rules change.

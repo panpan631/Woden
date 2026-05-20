@@ -52,7 +52,7 @@ function WizardStepper({
               <div
                 className={cn(
                   "mt-3.5 h-px w-10 shrink-0 transition-colors duration-200",
-                  done ? "bg-zinc-800" : "bg-zinc-200"
+                  done ? "bg-[#111827]" : "bg-[#e5e7eb]"
                 )}
               />
             )}
@@ -64,17 +64,16 @@ function WizardStepper({
               className={cn(
                 "flex w-[72px] flex-col items-center gap-1.5 rounded-lg px-1 py-1 transition-opacity",
                 clickable ? "hover:opacity-70 cursor-pointer" : "cursor-default",
-                !active && !done && "opacity-40"
               )}
             >
               <div
                 className={cn(
                   "flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors duration-200",
                   done
-                    ? "border-zinc-950 bg-zinc-950 text-white"
+                    ? "border-[#111827] bg-white text-[#111827]"
                     : active
-                    ? "border-zinc-950 bg-white text-zinc-950"
-                    : "border-zinc-300 bg-white text-zinc-400"
+                    ? "border-[#111827] bg-[#111827] text-white"
+                    : "border-[#e5e7eb] bg-white text-[#9ca3af]"
                 )}
               >
                 {done ? <Check size={11} strokeWidth={3} /> : step.id}
@@ -83,12 +82,12 @@ function WizardStepper({
                 <p
                   className={cn(
                     "text-xs font-semibold leading-tight",
-                    active ? "text-zinc-950" : done ? "text-zinc-700" : "text-zinc-400"
+                    active || done ? "text-[#111827]" : "text-[#9ca3af]"
                   )}
                 >
                   {step.title}
                 </p>
-                <p className="mt-0.5 text-[10px] leading-tight text-zinc-400">{step.hint}</p>
+                <p className="mt-0.5 text-[10px] leading-tight text-[#9ca3af]">{step.hint}</p>
               </div>
             </button>
           </div>
@@ -151,7 +150,7 @@ function StepHeading({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="mb-7">
       <h3 className="text-base font-semibold text-zinc-950">{title}</h3>
-      <p className="mt-1 text-sm text-zinc-500">{desc}</p>
+      <p className="mt-1 text-sm text-[#6b7280] no-underline">{desc}</p>
     </div>
   );
 }
@@ -233,7 +232,7 @@ function Step2({
       <StepHeading title="项目路径" desc="绑定本地项目文件夹——这是工作空间的根目录。" />
       <div className="grid gap-5">
         {/* Explanation callout */}
-        <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-relaxed text-blue-800">
+        <div className="rounded-xl border border-[#e5e7eb] bg-[#f9fafb] px-4 py-3 text-xs leading-relaxed text-[#6b7280] no-underline">
           <p className="font-semibold mb-1">项目路径的作用</p>
           <ul className="grid gap-0.5 list-disc pl-4">
             <li>点击「启动」时可自动在资源管理器中打开此文件夹</li>

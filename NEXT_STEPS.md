@@ -1,7 +1,7 @@
 # Workspace Drawer — Feature Roadmap
 
 > Last updated: 2026-05-20
-> Current version: v9 Phase 2-D-5 completed
+> Current version: v9 Phase 3-A completed
 
 ---
 
@@ -13,6 +13,7 @@
 - [x] Phase 2-D-3 — 模型切换
 - [x] Phase 2-D-4 — 对话导出
 - [x] Phase 2-D-5 — 首次使用引导
+- [x] Phase 3-A — Windows 打包 (electron-builder/.exe/图标/versionName/build:win 脚本)
 
 ---
 
@@ -22,12 +23,6 @@
 - 导出全部数据（工作空间 + 知识库 + 对话记录）
 - 导入恢复全部数据
 - 换电脑 / 重装系统后完整恢复
-
-### Phase 3-A — Windows 打包
-- electron-builder 配置
-- Windows .exe 安装包
-- 应用图标、版本号、应用名
-- 本地可直接运行，无需 dev 模式
 
 ### Phase 3-B — 自动更新
 - 软件内检测新版本

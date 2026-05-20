@@ -5,9 +5,33 @@
 :root {
   color-scheme: light;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
-  background: #f8fafc;
+  background: #ffffff;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* Woden color system — Claude.ai inspired */
+  --sidebar-bg: #ffffff;
+  --sidebar-border: #e5e7eb;
+  --sidebar-text: #374151;
+  --sidebar-text-secondary: #6b7280;
+  --sidebar-hover: #f9fafb;
+  --sidebar-active: #f3f4f6;
+  --content-bg: #ffffff;
+  --content-border: #e5e7eb;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --accent: #f97316;
+  --button-primary-bg: #111827;
+  --button-primary-text: #ffffff;
+  --input-bg: #f9fafb;
+  --input-border: #e5e7eb;
+  --main-bg: #ffffff;
+
+  /* Backward-compatible aliases used by existing components */
+  --border-color: var(--content-border);
+  --sidebar-icon: var(--sidebar-text-secondary);
+  --sidebar-active-bg: var(--sidebar-active);
+  --sidebar-active-text: var(--text-primary);
 }
 
 * {
@@ -18,7 +42,8 @@ body {
   margin: 0;
   min-width: 900px;
   min-height: 600px;
-  background: #f8fafc;
+  background: #ffffff;
+  color: #111827;
 }
 
 button,

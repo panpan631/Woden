@@ -14,10 +14,10 @@ const windowMap = new Map<number, BrowserWindow>();
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const WINDOW_WIDTH = 520;
+const WINDOW_WIDTH = 1000;
 const WINDOW_HEIGHT = 700;
-const WINDOW_MIN_WIDTH = 400;
-const WINDOW_MIN_HEIGHT = 500;
+const WINDOW_MIN_WIDTH = 1000;
+const WINDOW_MIN_HEIGHT = 700;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -30,6 +30,12 @@ function getWindowUrl(workspaceId: number, label: string): string {
   return `file://${path.join(__dirname, "../../../dist/index.html")}#/ai-workspace?workspaceId=${workspaceId}&label=${encodedLabel}`;
 }
 
+function getIconPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "build/icon.ico")
+    : path.join(__dirname, "../../build/icon.ico");
+}
+
 function createWindow(workspaceId: number, label: string): BrowserWindow {
   const win = new BrowserWindow({
     width: WINDOW_WIDTH,
@@ -37,7 +43,8 @@ function createWindow(workspaceId: number, label: string): BrowserWindow {
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
     title: `AI 助手 — ${label}`,
-    backgroundColor: "#f8fafc",
+    icon: getIconPath(),
+    backgroundColor: "#ffffff",
     webPreferences: {
       preload: path.join(__dirname, "../../preload/index.js"),
       contextIsolation: true,

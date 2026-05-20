@@ -49,13 +49,12 @@ interface Notice {
 
 function SidebarActionBtn({
   children,
-  primary = false,
   className,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <Button
-      variant={primary ? "primary" : "secondary"}
+      variant="secondary"
       size="sm"
       className={cn("w-full justify-start", className)}
       {...props}
@@ -81,13 +80,14 @@ function SidebarNavItem({
       onClick={onClick}
       variant="ghost"
       size="sm"
-      className={`w-full justify-start gap-2.5 ${
+      className={cn(
+        "w-full justify-start gap-2.5",
         active
-          ? "bg-zinc-100 text-zinc-900"
-          : "text-zinc-500 hover:bg-zinc-50 hover:text-zinc-800"
-      }`}
+          ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] font-medium"
+          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
+      )}
     >
-      <Icon size={15} />
+      <Icon size={15} style={{ color: "var(--sidebar-text-secondary)" }} />
       {label}
     </Button>
   );
@@ -109,14 +109,14 @@ function WorkspaceNavItem({
       className={cn(
         "w-full rounded-lg px-2.5 py-2 text-left transition-colors",
         active
-          ? "bg-zinc-100 ring-1 ring-zinc-200"
-          : "hover:bg-zinc-50"
+          ? "bg-[var(--sidebar-active)]"
+          : "hover:bg-[var(--sidebar-hover)]"
       )}
     >
-      <div className="truncate text-xs font-semibold text-zinc-900 leading-tight">
+      <div className="truncate text-xs font-semibold text-[var(--sidebar-text)] leading-tight">
         {workspace.name}
       </div>
-      <div className="mt-0.5 truncate text-[11px] text-zinc-400 leading-tight">
+      <div className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)] leading-tight">
         {workspace.projectFolder || workspace.description || "—"}
       </div>
     </button>
@@ -416,37 +416,39 @@ export function App() {
   // Show loading state while checking first-run status
   if (showOnboarding === null) {
     return (
-      <main className="flex h-screen items-center justify-center bg-zinc-50">
-        <RefreshCw size={22} className="animate-spin text-zinc-400" />
+      <main className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
+        <RefreshCw size={22} className="animate-spin text-[var(--sidebar-text-secondary)]" />
       </main>
     );
   }
 
   return (
-    <main className="flex h-screen overflow-hidden bg-zinc-50 text-zinc-950">
+    <main className="flex h-screen overflow-hidden bg-[var(--content-bg)] text-[var(--text-primary)]">
 
       {/* ── Onboarding overlay ── */}
       {showOnboarding && (
         <FirstRunOnboarding onComplete={handleOnboardingComplete} />
       )}
 
-      {/* ── Sidebar ── */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white">
-
+      {/* ── Sidebar — Claude.ai inspired white style ── */}
+      <aside
+        className="flex w-64 shrink-0 flex-col bg-[var(--sidebar-bg)]"
+        style={{ borderRightColor: "var(--sidebar-border)", borderRightWidth: 1 }}
+      >
         {/* Brand */}
-        <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-950 text-white">
+        <div className="flex items-center gap-3 px-4 py-4" style={{ borderBottomColor: "var(--sidebar-border)", borderBottomWidth: 1 }}>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1a1a1a] text-white">
             <FolderKanban size={16} />
           </div>
           <div>
-            <p className="text-sm font-semibold text-zinc-900 leading-tight">工作空间抽屉</p>
-            <p className="text-xs text-zinc-400">本地项目启动器</p>
+            <p className="text-base font-bold leading-tight" style={{ color: "var(--text-primary)" }}>Woden</p>
+            <p className="text-xs" style={{ color: "var(--sidebar-text-secondary)" }}>本地项目启动器</p>
           </div>
         </div>
 
         {/* Top actions */}
         <div className="grid gap-1.5 px-3 py-3">
-          <SidebarActionBtn primary onClick={startCreate}>
+          <SidebarActionBtn onClick={startCreate}>
             <Plus size={13} />
             新建工作空间
           </SidebarActionBtn>
@@ -464,29 +466,24 @@ export function App() {
           <div className="relative mt-1">
             <Search
               size={13}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+              style={{ color: "var(--sidebar-text-secondary)" }}
             />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索工作空间…"
               className="h-8 pl-8 pr-3 text-xs"
+              style={{ backgroundColor: "var(--input-bg)", borderColor: "var(--input-border)", color: "var(--sidebar-text)" }}
             />
           </div>
         </div>
 
         {/* Workspace list */}
         <div className="min-h-0 flex-1 overflow-auto px-3 pb-2">
-          <p className="mb-1 px-1 text-xs font-medium text-zinc-400 uppercase tracking-wide">
-            工作空间
-          </p>
           {loading ? (
-            <p className="px-1 py-2 text-xs text-zinc-400">加载中…</p>
-          ) : filteredWorkspaces.length === 0 ? (
-            <p className="px-1 py-2 text-xs text-zinc-400">
-              {query ? "无匹配结果" : "暂无工作空间"}
-            </p>
-          ) : (
+            <p className="px-1 py-2 text-xs" style={{ color: "var(--text-secondary)" }}>加载中…</p>
+          ) : filteredWorkspaces.length === 0 ? null : (
             <div className="grid gap-0.5">
               {filteredWorkspaces.map((ws) => (
                 <WorkspaceNavItem
@@ -501,7 +498,7 @@ export function App() {
         </div>
 
         {/* Bottom nav */}
-        <div className="border-t border-zinc-100 px-3 py-3 grid gap-0.5">
+        <div className="grid gap-0.5 px-3 py-3" style={{ borderTopColor: "var(--sidebar-border)", borderTopWidth: 1 }}>
           <SidebarNavItem
             icon={FolderKanban}
             label="工作空间"
@@ -572,10 +569,10 @@ export function App() {
           /* ── List view ── */
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Page header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-8 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b px-8 py-4" style={{ backgroundColor: "var(--content-bg)", borderColor: "var(--content-border)" }}>
               <div>
-                <h2 className="text-base font-semibold text-zinc-950">工作空间</h2>
-                <p className="text-xs text-zinc-500">
+                <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>工作空间</h2>
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   {workspaces.length > 0
                     ? `共 ${workspaces.length} 个${query ? ` · 筛选后 ${filteredWorkspaces.length} 个` : ""}`
                     : "点击「新建工作空间」开始"}
@@ -585,25 +582,25 @@ export function App() {
                 variant="ghost"
                 size="sm"
                 onClick={() => void loadWorkspaces()}
-                className="text-zinc-500"
+                className="text-[var(--text-secondary)]"
               >
                 <RefreshCw size={13} />
                 刷新
               </Button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+            <div className="min-h-0 flex-1 overflow-auto px-8 py-6" style={{ backgroundColor: "var(--content-bg)" }}>
               {filteredWorkspaces.length === 0 ? (
                 /* Empty state */
                 <div className="flex h-full min-h-[280px] items-center justify-center">
                   <div className="max-w-xs text-center">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100">
-                      <FolderKanban size={24} className="text-zinc-400" />
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--sidebar-active)]">
+                      <FolderKanban size={24} className="text-[var(--text-secondary)]" />
                     </div>
-                    <h3 className="text-sm font-semibold text-zinc-800">
+                    <h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                       {query ? "无匹配结果" : "还没有工作空间"}
                     </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                       {query
                         ? "换个关键词试试，或清空搜索框查看全部"
                         : "为每个项目创建一个工作空间，一键启动文件夹、链接、命令和 AI 助手。"}
@@ -654,7 +651,7 @@ export function App() {
 
         {/* Edit timestamps footer */}
         {mode === "edit" && selectedWorkspace && (
-          <div className="shrink-0 border-t border-zinc-200 bg-white px-8 py-2.5 text-xs text-zinc-400">
+          <div className="shrink-0 border-t px-8 py-2.5 text-xs" style={{ backgroundColor: "var(--content-bg)", borderColor: "var(--content-border)", color: "var(--text-secondary)" }}>
             创建于 {new Date(selectedWorkspace.createdAt).toLocaleString("zh-CN")} · 最后更新{" "}
             {new Date(selectedWorkspace.updatedAt).toLocaleString("zh-CN")}
           </div>
@@ -668,19 +665,19 @@ export function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-zinc-950/35 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-zinc-200 bg-white p-5 shadow-lg outline-none">
-            <Dialog.Title className="text-base font-semibold text-zinc-950">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-white p-5 shadow-lg outline-none" style={{ borderColor: "var(--content-border)" }}>
+            <Dialog.Title className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
               删除工作空间
             </Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-6 text-zinc-600">
+            <Dialog.Description className="mt-2 text-sm leading-6" style={{ color: "var(--text-secondary)" }}>
               删除此工作空间将同时删除：
             </Dialog.Description>
-            <ul className="mt-3 grid gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
+            <ul className="mt-3 grid gap-2 rounded-xl border px-4 py-3 text-sm" style={{ borderColor: "var(--content-border)", backgroundColor: "var(--input-bg)", color: "var(--sidebar-text)" }}>
               <li>工作空间配置</li>
               <li>AI 聊天记录</li>
               <li>本地工具配置</li>
             </ul>
-            <p className="mt-3 text-sm text-zinc-500">
+            <p className="mt-3 text-sm" style={{ color: "var(--text-secondary)" }}>
               是否继续删除「{workspaceToDelete?.name ?? ""}」？此操作不可恢复。
             </p>
             <div className="mt-5 flex justify-end gap-2">

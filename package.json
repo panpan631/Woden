@@ -1,7 +1,7 @@
 {
-  "name": "workspace-drawer",
+  "name": "woden",
   "version": "1.0.0",
-  "description": "Windows desktop workspace launcher MVP.",
+  "description": "Woden — Windows productivity tool built with Electron",
   "main": "dist-electron/main/index.js",
   "scripts": {
     "dev": "concurrently \"npm:dev:renderer\" \"npm:dev:electron\"",
@@ -9,6 +9,7 @@
     "dev:electron": "wait-on http://127.0.0.1:5173 && tsc -p tsconfig.node.json && electron .",
     "build": "tsc -p tsconfig.node.json && vite build",
     "test": "vitest run",
+    "build:win": "npm run build && electron-builder --win nsis --publish never",
     "package:win": "npm run build && electron-builder --win dir --publish never",
     "package:win:installer": "npm run build && electron-builder --win nsis --publish never"
   },
@@ -42,6 +43,7 @@
     "concurrently": "^9.2.1",
     "electron": "^42.1.0",
     "electron-builder": "^26.8.1",
+    "electron-icon-builder": "^2.0.1",
     "jsdom": "^29.1.1",
     "postcss": "^8.5.14",
     "tailwindcss": "^3.4.17",
@@ -51,30 +53,46 @@
     "wait-on": "^9.0.10"
   },
   "build": {
-    "appId": "com.workspace-drawer.app",
-    "productName": "Workspace Drawer",
+    "appId": "com.woden.app",
+    "productName": "Woden",
+    "icon": "build/icon.ico",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
       "node_modules/sql.js/dist/sql-wasm.wasm",
-      "package.json"
+      "package.json",
+      "build/icon.ico"
     ],
     "extraResources": [
       {
         "from": "node_modules/sql.js/dist/sql-wasm.wasm",
         "to": "sql-wasm.wasm"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "build/icon.ico"
       }
     ],
     "win": {
-      "target": "dir",
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Woden"
     }
   }
 }

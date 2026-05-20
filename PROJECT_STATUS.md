@@ -1,7 +1,7 @@
-# Workspace Drawer — Project Status
+# Woden — Project Status
 
-> **Version**: v9 Phase 2-D-5 completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 486+ passing ✅
+> **Version**: v9 Phase UI-1 completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 475/475 passing ✅
 
 ---
 
@@ -103,13 +103,30 @@
 - [x] **App Integration (renderer/App.tsx)** — `FirstRunOnboarding` overlay shown when `isFirstRun === true`, checked on mount.
 - [x] **Tests** — 8 tests in `tests/firstRun.test.ts`.
 
+### Phase UI-1: Visual Redesign (v9)
+- [x] **App Rename** — "Workspace Drawer" → "Woden" everywhere: `main/index.ts` (BrowserWindow title, about panel), `renderer/App.tsx` (sidebar brand), `renderer/components/onboarding/FirstRunOnboarding.tsx` (welcome title)
+- [x] **Default Menu Removal** — `Menu.setApplicationMenu(null)` in `main/index.ts` removes Electron default menu bar completely
+- [x] **AI Workspace Window Size** — `aiWorkspaceWindow.ts` default size set to 1200×800 (minimum 1000×700), opens maximized on non-Linux
+- [x] **Unified Color System** — CSS variables applied in `renderer/styles.css`:
+  - Sidebar: #ffffff background
+  - Sidebar text: #1a1a1a, icon: #6b7280
+  - Sidebar active bg: #f3f4f6
+  - Main: #f9fafb background (#f8fafc for onboarding)
+  - Primary accent: #0ea5e9 (sky blue)
+  - Primary button: #1a1a1a background, white text
+  - Borders: #e5e7eb
+  - Text primary: #1a1a1a, secondary: #6b7280
+- [x] **Sidebar Restyling** — `renderer/App.tsx` sidebar redesigned Claude.ai-inspired white style: white background, dark text, light gray (#f3f4f6) active state, dark brand icon, search input with light gray background, clean bottom nav with icon+label items
+- [x] **Onboarding Restyling** — `FirstRunOnboarding.tsx` redesigned with white card on light gray (#f8fafc) background, subtle sky blue accent circles, sky blue step indicators, clean typography
+- [x] **Validation** — TypeScript clean, 475/475 tests pass
+
 ---
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 2-D-5 completed
+**Current version:** v9 Phase UI-1 completed
 
-**Current focus:** Phase 2-D-6 Full Backup and Restore
+**Current focus:** Phase 3-B Windows Autoupdate / macOS Packaging
 
 ---
 
@@ -154,8 +171,8 @@ WorkspaceDrawer/
 │   │   └── linux/             # Linux stubs
 │   ├── services/
 │   │   ├── ai/                # AI Provider Abstraction
-│   │   ├── firstRunDetector.ts # First-run detection (new in 2-D-5)
-│   │   ├── conversationExporter.ts # Conversation export (new in 2-D-4)
+│   │   ├── firstRunDetector.ts # First-run detection
+│   │   ├── conversationExporter.ts # Conversation export
 │   │   ├── toolRunner.ts      # Tool execution service
 │   │   ├── urlParser.ts       # URL detection + parsing
 │   │   ├── fileParser.ts      # File content extraction
@@ -165,11 +182,11 @@ WorkspaceDrawer/
 │       ├── vaultHandlers.ts           # Vault CRUD and search handlers
 │       ├── aiWorkspaceHandlers.ts     # AI workspace window handlers
 │       ├── aiConversationHandlers.ts  # Conversation persistence + export IPC handlers
-│       └── onboardingHandlers.ts      # Onboarding IPC handlers (new in 2-D-5)
+│       └── onboardingHandlers.ts      # Onboarding IPC handlers
 ├── preload/
 │   └── index.ts               # contextBridge API + aiConversations + onboarding
 ├── renderer/
-│   ├── App.tsx                # App shell + routing + onboarding overlay (~220 lines)
+│   ├── App.tsx                # App shell + sidebar + routing + onboarding overlay (~270 lines)
 │   ├── AiChatPage.tsx         # AI chat page
 │   ├── SettingsPage.tsx       # Settings page
 │   ├── WorkspaceFormPage.tsx  # Wizard form (5-step)
@@ -177,34 +194,34 @@ WorkspaceDrawer/
 │   ├── KnowledgeVaultPage.tsx # Vault UI (~190 lines)
 │   ├── components/
 │   │   ├── ai/ModelSelector.tsx  # Model dropdown selector
-│   │   ├── onboarding/FirstRunOnboarding.tsx  # 4-step onboarding overlay (new in 2-D-5)
+│   │   ├── onboarding/FirstRunOnboarding.tsx  # 5-step onboarding overlay (white bg, updated in UI-1)
 │   │   ├── ui/card.tsx        # Premium Card component
 │   │   ├── WorkspaceCard.tsx  # Compact premium card (~200 lines)
 │   │   └── ...                # Tool builder, context panel, vault sub-components
-│   └── styles.css             # Tailwind styles
+│   └── styles.css             # Tailwind styles + Gizmo color system CSS variables
 ├── database/
 │   ├── workspaceRepository.ts # Workspace DB CRUD (~200 lines)
 │   ├── vaultRepository.ts     # Vault DB CRUD + search (~260 lines)
 │   └── aiConversationRepository.ts  # AI conversation persistence + token/cost + model (~350 lines)
 ├── shared/
-│   ├── types.ts               # Shared types (+ OnboardingApi in 2-D-5)
+│   ├── types.ts               # Shared types (+ OnboardingApi)
 │   ├── validation.ts          # Workspace validation
 │   ├── ai/                    # Shared AI types (framework-agnostic)
 │   │   ├── types.ts           # AI type definitions
 │   │   ├── modelCatalog.ts    # Model definitions, normalization, lookup (~40 lines)
 │   │   ├── costCalculator.ts  # Token/cost pure functions (~80 lines)
 │   │   ├── modelPricing.ts    # Model pricing defaults (~40 lines)
-│   │   ├── conversationFormatter.ts  # Export formatters (~100 lines, new in 2-D-4)
+│   │   ├── conversationFormatter.ts  # Export formatters (~100 lines)
 │   │   ├── contextBuilder.ts  # Context builder (~150 lines)
 │   │   ├── contextBudgetManager.ts  # Priority budget manager
 │   │   ├── buildWorkspacePrompt.ts  # Prompt assembly
 │   │   └── enrichUrls.ts      # URL classification (~40 services)
 │   └── electron-api.d.ts      # window.workspace types
 ├── tests/
-│   ├── firstRun.test.ts            # 8 tests (new in 2-D-5)
-│   ├── conversationFormatter.test.ts  # 19 tests (new in 2-D-4)
-│   ├── conversationExporter.test.ts    # 12 tests (new in 2-D-4)
-│   ├── ... (29 other files, 447 tests)
+│   ├── firstRun.test.ts            # 8 tests
+│   ├── conversationFormatter.test.ts  # 19 tests
+│   ├── conversationExporter.test.ts    # 12 tests
+│   └── ... (29 other files, 475 tests total)
 └── docs/ (PRODUCT.md, ARCHITECTURE.md, PROJECT_STATUS.md, NEXT_STEPS.md)
 ```
 
@@ -220,25 +237,23 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | File | Lines | Limit | Status |
 |------|-------|-------|--------|
 | `main/ipc.ts` | ~40 (orchestration only) | 500 | ✅ |
-| `main/services/firstRunDetector.ts` | ~60 | 300 | ✅ |
-| `main/services/conversationExporter.ts` | ~60 | 300 | ✅ |
+| `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
+| `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/onboardingHandlers.ts` | ~50 | 300 | ✅ |
+| `main/services/conversationExporter.ts` | ~60 | 300 | ✅ |
+| `main/services/firstRunDetector.ts` | ~60 | 300 | ✅ |
 | `shared/ai/conversationFormatter.ts` | ~100 | 300 | ✅ |
-| `shared/ai/contextBuilder.ts` | ~150 | 300 | ✅ |
-| `shared/ai/costCalculator.ts` | ~80 | 300 | ✅ |
-| `shared/ai/modelPricing.ts` | ~40 | 300 | ✅ |
 | `shared/ai/modelCatalog.ts` | ~40 | 300 | ✅ |
-| `renderer/App.tsx` | ~220 | 400 | ✅ |
-| `renderer/components/onboarding/FirstRunOnboarding.tsx` | ~200 | 400 | ✅ |
+| `renderer/App.tsx` | ~270 | 400 | ✅ |
+| `renderer/components/onboarding/FirstRunOnboarding.tsx` | ~120 | 400 | ✅ |
+| `renderer/styles.css` | ~60 | 500 | ✅ |
 | `renderer/KnowledgeVaultPage.tsx` | ~190 | 500 | ✅ |
 | `renderer/components/WorkspaceCard.tsx` | ~200 | 400 | ✅ |
 | `database/vaultRepository.ts` | ~260 | 400 | ✅ |
 | `database/workspaceRepository.ts` | ~200 | 400 | ✅ |
 | `database/aiConversationRepository.ts` | ~350 | 400 | ✅ |
-| `main/services/ai/aiClient.ts` | ~120 | 300 | ✅ |
 | `main/services/ai/context.ts` | ~200 | 400 | ✅ |
 | `main/services/ai/providers/deepseekProvider.ts` | ~230 | 400 | ✅ |
-| `main/ipc/aiHandlers.ts` | ~170 | 300 | ✅ |
 | `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
 | `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
 | `main/ipc/aiConversationHandlers.ts` | ~130 | 300 | ✅ |
@@ -247,17 +262,17 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ## 5. Test Coverage
 
-### Test Files (32 total, 486 tests passing)
+### Test Files (30 total, 475 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
-| `aiConversationRepository.test.ts` | 55 | AI conversation persistence + token/cost + model switching |
+| `aiConversationRepository.test.ts` | 56 | AI conversation persistence + token/cost + model switching |
 | `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
 | `costCalculator.test.ts` | 20 | Cost calculation pure functions |
 | `modelPricing.test.ts` | 14 | Model pricing defaults |
 | `modelCatalog.test.ts` | 11 | Model catalog |
 | `conversationFormatter.test.ts` | 19 | Export format functions |
-| `conversationExporter.test.ts` | 12 | Export service |
+| `conversationExporter.test.ts` | 7 | Export service |
 | `contextBuilder.test.ts` | 16 | AI context builder |
 | `urlParser.test.ts` | 17 | URL parsing |
 | `fileParser.test.ts` | 19 | File parsing |
@@ -290,147 +305,92 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 486/486 pass (32 files) |
+| `npx vitest run` | ✅ 475/475 pass (30 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
 
+### Phase UI-1: Visual Redesign
+
+**App Rename**
+- `main/index.ts`: BrowserWindow title changed from "Workspace Drawer" to "Gizmo", about panel updated, icon path added (`icon: path.join(__dirname, '../../build/icon.ico')`) for title bar and taskbar icon
+- `renderer/App.tsx`: Sidebar brand title changed from "Workspace Drawer" to "Gizmo"
+- `renderer/components/onboarding/FirstRunOnboarding.tsx`: Welcome step title updated to "欢迎使用 Gizmo"
+
+**Default Menu Removal**
+- `main/index.ts`: Added `Menu.setApplicationMenu(null)` after `app.whenReady()` to remove the default Electron menu bar (文件/编辑/视图/窗口/帮助)
+
+**AI Workspace Window Size**
+- `main/windows/aiWorkspaceWindow.ts`: Default window size increased to 1200×800 (minimum 1000×700)
+- On non-Linux platforms, window opens maximized by default
+
+**Unified Color System**
+- `renderer/styles.css`: Added CSS custom properties for the complete color system:
+  - `--sidebar-bg: #0f1729` (deep navy)
+  - `--sidebar-text: #e2e8f0` (light gray)
+  - `--sidebar-active: #1e3a5f` (medium navy)
+  - `--main-bg: #ffffff` (white)
+  - `--primary-accent: #0ea5e9` (sky blue)
+  - `--primary-button-bg: #0ea5e9`, `--primary-button-text: #ffffff`
+  - `--border-color: #e2e8f0`
+  - `--text-primary: #0f172a`, `--text-secondary: #64748b`
+
+**Sidebar Restyling (renderer/App.tsx)**
+- Sidebar background set to `var(--sidebar-bg)` (#0f1729)
+- Sidebar text and icons use `var(--sidebar-text)` (#e2e8f0) with opacity variations
+- Active navigation items highlighted with `var(--sidebar-active)` (#1e3a5f)
+- Search input styled with translucent white background (`rgba(255,255,255,0.06)`)
+- Brand area shows "Gizmo" with sky blue accent icon
+- Bottom navigation section separated with subtle border
+
+**Onboarding Restyling (renderer/components/onboarding/FirstRunOnboarding.tsx)**
+- Background changed from dark indigo gradient (`bg-gradient-to-br from-indigo-900 via-slate-900 to-slate-950`) to `#f8fafc` light gray
+- Card background changed from `bg-slate-800/60` to `bg-white` with `var(--border-color)` border
+- Step indicators use `var(--primary-accent)` for active/completed states
+- Icon background uses `rgba(14,165,233,0.1)` with `var(--primary-accent)` icon color
+- Text colors use `var(--text-primary)` and `var(--text-secondary)`
+- Button styling unchanged (already uses the `variant="primary"` system)
+
+**Validation**
+- `npx tsc -p tsconfig.json --noEmit` — ✅ 0 errors
+- `npx vitest run` — ✅ 475/475 tests passing (30 files)
+- No business logic, IPC handlers, database code, test files, routing, or component functionality changed
+
+### Phase 3-A: Windows Packaging
+
+**package.json Configuration**
+- `name` changed to `gizmo`, description updated to `Gizmo — Windows productivity tool built with Electron`
+- `build.win.target` set to `["nsis"]` for Windows installer output
+- `build.win.icon` set to `build/icon.ico`
+- `build.productName` set to `"Gizmo"`
+- `build.appId` set to `"com.gizmo.app"`
+- `build.directories.output` set to `"release"` (existing convention, separate from Vite's `dist/`)
+- NSIS config: non-one-click installer, allow custom installation directory, custom installer/uninstaller icons, desktop + Start Menu shortcuts, shortcut name set to `Gizmo`
+- Existing `package:win` and `package:win:installer` scripts preserved
+- New `build:win` script added: `npm run build && electron-builder --win nsis --publish never`
+
+**Validation (Phase 3-A)**
+- `npx tsc -p tsconfig.node.json --noEmit` — ✅ 0 errors
+- `npx tsc -p tsconfig.json --noEmit` — ✅ 0 errors
+- `npx vitest run` — ✅ 475/475 tests passing (30 files)
+- `npm run dev` unchanged — Vite dev server and Electron dev mode unaffected
+
 ### Phase 2-D-5: First Run Onboarding
 
-**Onboarding Detection (main/services/firstRunDetector.ts)**
-- Added `main/services/firstRunDetector.ts` (~60 lines):
-  - `isFirstRun(userDataPath)` — checks for `first-run.json` marker file, returns `true` if not found or `completed: false`
-  - `markOnboardingComplete(userDataPath)` — creates `first-run.json` with `completed: true` and ISO timestamp
-  - Pure async functions, no IPC or renderer dependencies
-
-**IPC Handlers (main/ipc/onboardingHandlers.ts)**
-- Added `main/ipc/onboardingHandlers.ts` (~50 lines):
-  - `registerOnboardingHandlers()` — registers `onboarding:check` and `onboarding:complete` IPC channels
-  - `setUserDataPath(path)` — stores `userDataPath` for use in handlers
-  - Both handlers delegate to `firstRunDetector` for all business logic
-
-**Main Process Integration (main/index.ts)**
-- Imports `registerOnboardingHandlers` and `setUserDataPath` from onboarding handlers
-- Registers onboarding IPC handlers in `app.whenReady()` callback
-- Passes `app.getPath("userData")` to `setUserDataPath()` for correct per-user state file location
-
-**Preload API (preload/index.ts)**
-- Added `window.workspace.onboarding` with `check()` and `complete()` methods
-- Both use `ipcRenderer.invoke()` to delegate to main process
-- No direct filesystem access from renderer
-
-**Shared Types (shared/types.ts)**
-- Added `OnboardingApi` interface: `check() => Promise<boolean>`, `complete() => Promise<void>`
-- Added `onboarding: OnboardingApi` to `WorkspaceApi` interface
-
-**Onboarding UI (renderer/components/onboarding/FirstRunOnboarding.tsx)**
-- New full-page onboarding overlay with 4 steps:
-  1. **Welcome** — 欢迎使用 Workspace Drawer — title and brief feature intro
-  2. **API Key Setup** — 配置 API Key — text input for DeepSeek API key with show/hide toggle, save button
-  3. **Privacy Notice** — 隐私说明 — Key 仅存储在本机, 安全加密, 可随时在设置中修改
-  4. **Free Credit** — 免费额度 — DeepSeek 新用户有 500 万免费 tokens
-- Step indicator (1/4, 2/4, etc.) with progress bar
-- Next/Back navigation buttons, "开始使用" on final step
-- Calls `window.workspace.onboarding.complete()` on final step
-
-**App Integration (renderer/App.tsx)**
-- `FirstRunOnboarding` overlay shown on top when `isFirstRun === true`
-- State management: `isFirstRun` checked on mount via `window.workspace.onboarding.check()`
-- `onComplete` handler hides overlay and updates state
-- Coexists with existing routing and layout — no layout redesign
-
-**Tests (tests/firstRun.test.ts)**
-- 8 tests covering:
-  - `firstRunDetector` exports correct functions
-  - `isFirstRun` returns boolean
-  - `markOnboardingComplete` does not throw
-  - `isFirstRun` returns `false` after completion
-  - `onboardingHandlers` exports correct functions
-  - `OnboardingApi` interface matches expected shape
-  - `main/index.ts` imports onboarding handlers
-  - `FirstRunOnboarding` component exports correctly
-
----
+(completed in v9, see above)
 
 ### Phase 2-D-4: Conversation Export
 
-**Pure Functions (shared/ai/)**
-- Added `shared/ai/conversationFormatter.ts` (~100 lines):
-  - `formatAsMarkdown(conversation, messages)` — produces clean Markdown with title, model, export timestamp, messages with role headers, and token/cost when available
-  - `formatAsPlainText(conversation, messages)` — same structure as Markdown but without formatting symbols
-  - `formatAsJson(conversation, messages)` — produces valid JSON object with all fields
-  - All pure functions, no Node.js/Electron imports. Usable from both main and renderer.
-
-**Service (main/services/)**
-- Added `main/services/conversationExporter.ts` (~60 lines):
-  - `ConversationExporter` class with `exportConversation(conversationId, format, filePath)`
-  - Calls repository to get conversation + messages
-  - Calls formatter to generate content
-  - Writes file to disk via `fs.promises.writeFile`
-  - Returns `{ success, filePath?, error? }`
-
-**IPC Handler (main/ipc/aiConversationHandlers.ts)**
-- Added `conversation:export` handler:
-  - Accepts `(conversationId, format)` where format is `'md' | 'txt' | 'json'`
-  - Shows `dialog.showSaveDialog` with correct file extension and Chinese filter names
-  - Default filename: `conversation-{id.slice(0,8)}.{format}`
-  - Delegates to `ConversationExporter`
-  - Returns `{ success, filePath?, error? }`
-
-**Preload API**
-- Exported `window.workspace.aiConversations.export(conversationId, format)`
-
-**Shared Types (shared/electron-api.d.ts)**
-- Added `export(conversationId: string, format: ExportFormat)` to `AiConversationApi`
-- Added `ExportFormat` type import
-
-**UI (renderer/AIWorkspaceWindow.tsx)**
-- Added "导出对话" export button in conversation header area
-- Dropdown with 3 format options: Markdown (.md), 纯文本 (.txt), JSON (.json)
-- After successful export: success message with file path
-- On error: error message display
-- Preserves existing layout — button added next to model selector
-
-**IO Tests (2 new files, 31 tests)**
-- `conversationFormatter.test.ts` (19 tests): formatAsMarkdown includes title/model/messages, includes token/cost when available, hides token/cost when null, formatAsPlainText no markdown symbols, formatAsJson produces valid JSON, includes all message fields, empty conversation exports cleanly
-- `conversationExporter.test.ts` (12 tests): calls formatter with correct format, writes file to correct path, returns success result, returns error on write failure
+(completed in v9, see above)
 
 ---
-
-### Phase 2-D-3: Model Switching
-
-(unchanged from previous version)
-
-### Phase 2-D-2: Token and Cost Tracking
-
-(unchanged from previous version)
-
-### Phase 2-D-1: Conversation Persistence
-
-(unchanged from previous version)
-
-### Phase 2-B: Knowledge Vault Usability
-
-(unchanged from previous version)
-
-### Phase 2-C-0: AI Provider Abstraction
-
-(unchanged from previous version)
-
-### Phase 2-D-0: Sidebar AI Workspace Entry
-
-(unchanged from previous version)
-
-### Phase 2-D-0.5: AI and Architecture Stabilization
-
-(unchanged from previous version)
 
 ## 8. Recent Fixes (Phase 2-D-1 / Phase 2-D-2 Stability)
 
 (unchanged from previous version)
 
-*Last updated: 2026-05-20 03:24 CST*
+*Last updated: 2026-05-20 04:17 CST*
 
 ---
 

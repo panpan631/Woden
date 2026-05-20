@@ -1,6 +1,6 @@
-# Workspace Drawer — Product Overview
+# Woden — Product Overview
 
-## What is Workspace Drawer?
+## What is Woden?
 
 A smart productivity tool built with Electron, React, and TypeScript to help you manage your workspace data, launch tools, evaluate AI prompts, and more. The application bridges the gap between raw workspace context and actionable tool execution — enabling AI-assisted workflows that actually run.
 

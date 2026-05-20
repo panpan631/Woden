@@ -1,4 +1,4 @@
-# Workspace Drawer — Project Status
+# Gizmo — Project Status
 
 ## Current Version
 **v9 Phase 2-A** — Workspace Card Compact Layout ✅

@@ -128,8 +128,8 @@ function ToolTypeButton({
       className={cn(
         "flex flex-col items-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition-all",
         selected
-          ? "border-zinc-900 bg-zinc-950 text-white shadow-sm"
-          : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:bg-zinc-50"
+          ? "border-[#111827] bg-[#f3f4f6] text-[#111827] shadow-sm"
+          : "border-[#e5e7eb] bg-white text-[#374151] hover:border-[#d1d5db] hover:bg-[#f9fafb]"
       )}
     >
       <Icon size={16} />

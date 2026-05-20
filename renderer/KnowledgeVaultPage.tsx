@@ -345,7 +345,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
           <Button variant="ghost" size="sm" onClick={onBack} className="text-zinc-500">
             <ChevronRight size={15} className="rotate-180" />
           </Button>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100 text-[#6b7280]">
             <BookOpen size={15} />
           </div>
           <div>

@@ -5,9 +5,9 @@ import { Button } from "../ui/button";
 const STEPS = [
   {
     icon: Sparkles,
-    title: "欢迎使用 Workspace Drawer",
+    title: "欢迎使用 Woden",
     description:
-      "Workspace Drawer 是您的 AI 驱动工作空间管理器，帮助您组织项目、管理文件并与 AI 协作。",
+      "Woden 是您的 AI 驱动工作空间管理器，帮助您组织项目、管理文件并与 AI 协作。",
   },
   {
     icon: Bot,
@@ -58,11 +58,11 @@ export function FirstRunOnboarding({ onComplete }: FirstRunOnboardingProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-indigo-900 via-slate-900 to-slate-950">
+    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ backgroundColor: "#f8fafc" }}>
       {/* Background decoration */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-40 -top-40 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl" />
-        <div className="absolute -bottom-40 -right-40 h-80 w-80 rounded-full bg-purple-500/10 blur-3xl" />
+        <div className="absolute -left-40 -top-40 h-80 w-80 rounded-full" style={{ backgroundColor: "var(--primary-accent)", opacity: 0.04 }} />
+        <div className="absolute -bottom-40 -right-40 h-80 w-80 rounded-full" style={{ backgroundColor: "var(--primary-accent)", opacity: 0.04 }} />
       </div>
 
       <div className="relative w-full max-w-lg px-6">
@@ -73,35 +73,44 @@ export function FirstRunOnboarding({ onComplete }: FirstRunOnboardingProps) {
               key={index}
               className={`h-1.5 rounded-full transition-all duration-500 ${
                 index === currentStep
-                  ? "w-8 bg-indigo-400"
+                  ? "w-8"
                   : index < currentStep
-                  ? "w-2 bg-indigo-600"
-                  : "w-2 bg-slate-600"
+                  ? "w-2"
+                  : "w-2"
               }`}
+              style={{
+                backgroundColor:
+                  index === currentStep
+                    ? "var(--primary-accent)"
+                    : index < currentStep
+                    ? "var(--primary-accent)"
+                    : "#cbd5e1"
+              }}
             />
           ))}
         </div>
 
         {/* Step card */}
-        <div className="rounded-2xl border border-slate-700/50 bg-slate-800/60 p-8 backdrop-blur-xl">
+        <div className="rounded-2xl border p-8 bg-white shadow-sm" style={{ borderColor: "var(--border-color)" }}>
           <div className="mb-6 flex items-center justify-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-indigo-500/20">
-              <StepIcon size={32} className="text-indigo-400" />
+            <div className="flex h-16 w-16 items-center justify-center rounded-xl" style={{ backgroundColor: "rgba(14,165,233,0.1)" }}>
+              <StepIcon size={32} style={{ color: "var(--primary-accent)" }} />
             </div>
           </div>
 
-          <h2 className="mb-3 text-center text-xl font-semibold text-slate-100">
+          <h2 className="mb-3 text-center text-xl font-semibold" style={{ color: "var(--text-primary)" }}>
             {STEPS[currentStep].title}
           </h2>
 
-          <p className="mb-8 text-center text-sm leading-relaxed text-slate-400">
+          <p className="mb-8 text-center text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {STEPS[currentStep].description}
           </p>
 
           <div className="flex items-center justify-between">
             <button
               onClick={handleSkip}
-              className="text-sm text-slate-500 transition-colors hover:text-slate-300"
+              className="text-sm transition-colors hover:opacity-80"
+              style={{ color: "var(--text-secondary)" }}
             >
               跳过引导
             </button>

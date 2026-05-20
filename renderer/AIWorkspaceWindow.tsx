@@ -27,7 +27,7 @@
  * and window.workspace.aiConversation.*
  */
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
   Bot,
@@ -53,6 +53,7 @@ import { calculateCost, formatTokenCount, formatCost } from "../shared/ai/costCa
 import { normalizeModel } from "../shared/ai/modelCatalog";
 import { ModelSelector } from "./components/ai/ModelSelector";
 import { Button } from "./components/ui/button";
+import { getAvailableModels } from "../shared/ai/modelCatalog";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
 
@@ -104,13 +105,13 @@ export function AIWorkspaceWindow() {
     typeof window.workspace.aiWorkspace.startStream !== "function"
   ) {
     return (
-      <div className="flex h-screen items-center justify-center bg-zinc-50">
+      <div className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
         <div className="max-w-sm text-center px-6">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50">
             <Bot size={24} className="text-red-400" />
           </div>
-          <h3 className="text-sm font-semibold text-zinc-800">AI \u5de5\u4f5c\u7a7a\u95f4 API \u672a\u5c31\u7eea</h3>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI \u5de5\u4f5c\u7a7a\u95f4 API \u672a\u5c31\u7eea</h3>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
             \u9884\u52a0\u8f7d\u811a\u672c\u53ef\u80fd\u672a\u6b63\u786e\u52a0\u8f7d\u3002\u8bf7\u68c0\u67e5 preload \u8def\u5f84\u914d\u7f6e\u5e76\u91cd\u542f\u5e94\u7528\u3002
           </p>
         </div>
@@ -149,6 +150,11 @@ export function AIWorkspaceWindow() {
 
   // Phase 2-D-3: Model switching
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
+  const [customModel, setCustomModel] = useState<string | undefined>(undefined);
+  const configuredModels = useMemo(
+    () => getAvailableModels(customModel),
+    [customModel]
+  );
 
   // Phase 2-D-4: Export
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -230,6 +236,18 @@ export function AIWorkspaceWindow() {
       const items = await loadConversations();
       await restoreLastActive(items);
       setLoadingConversations(false);
+
+      // Load AI settings to get the custom model name
+      try {
+        const settings = await window.workspace.getAiSettings();
+        setCustomModel(settings.model);
+        const models = getAvailableModels(settings.model);
+        if (models.length > 0) {
+          setSelectedModel(models[0].model);
+        }
+      } catch (err) {
+        console.warn("Failed to load AI settings:", err);
+      }
 
       if (effectiveWorkspaceId !== null) {
         try {
@@ -355,9 +373,11 @@ export function AIWorkspaceWindow() {
       (c) => c.conversation.id === activeConversationId
     );
     if (conv) {
-      setSelectedModel(normalizeModel(conv.conversation.model));
+      const normalized = normalizeModel(conv.conversation.model);
+      const configured = configuredModels.find((item) => item.model === normalized);
+      setSelectedModel(configured?.model ?? configuredModels[0]?.model ?? normalized);
     }
-  }, [activeConversationId, conversations]);
+  }, [activeConversationId, conversations, configuredModels]);
 
   // ── Phase 2-D-3: Model change handler ────────────────────────────────
 
@@ -829,15 +849,15 @@ export function AIWorkspaceWindow() {
   // ── Phase 2-D-2: format message usage ───────────────────────────────────
 
   const renderMessageUsage = (msg: AIConversationMessage) => {
-    if (!msg.totalTokens && !msg.estimatedCostUsd) return null;
-    const tokens = msg.totalTokens ? formatTokenCount(msg.totalTokens) : null;
-    const cost = msg.estimatedCostUsd != null ? formatCost(msg.estimatedCostUsd) : null;
+    if ((!msg.totalTokens || msg.totalTokens === 0) && (!msg.estimatedCostUsd || msg.estimatedCostUsd === 0)) return null;
+    const tokens = msg.totalTokens && msg.totalTokens > 0 ? formatTokenCount(msg.totalTokens) : null;
+    const cost = msg.estimatedCostUsd != null && msg.estimatedCostUsd > 0 ? formatCost(msg.estimatedCostUsd) : null;
     if (!tokens && !cost) return null;
     const parts: string[] = [];
     if (tokens) parts.push(`${tokens} tokens`);
     if (cost) parts.push(cost);
     return (
-      <p className="text-[10px] text-zinc-400 mt-1">
+      <p className="text-[10px] text-[var(--text-secondary)] mt-1">
         {parts.join(" \u00b7 ")}
       </p>
     );
@@ -847,8 +867,8 @@ export function AIWorkspaceWindow() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-zinc-50">
-        <div className="flex items-center gap-2 text-sm text-zinc-500">
+      <div className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
+        <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
           <Bot size={18} className="animate-pulse" />
           {"\u6b63\u5728\u52a0\u8f7d\u2026"}
         </div>
@@ -861,8 +881,8 @@ export function AIWorkspaceWindow() {
   return (
     <div
       className={cn(
-        "flex h-screen bg-zinc-50",
-        dragOver && "ring-2 ring-blue-400 ring-inset"
+        "flex h-screen bg-[var(--content-bg)]",
+        dragOver && "ring-2 ring-[var(--accent)] ring-inset"
       )}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -871,20 +891,20 @@ export function AIWorkspaceWindow() {
       {/* ── Conversation Sidebar ── */}
       <aside
         className={cn(
-          "flex flex-col border-r border-zinc-200 bg-white transition-all duration-200 shrink-0",
+          "flex flex-col border-r border-[var(--content-border)] bg-white transition-all duration-200 shrink-0",
           sidebarOpen ? "w-64" : "w-0 overflow-hidden"
         )}
       >
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-3">
-          <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+        <div className="flex items-center justify-between border-b border-[var(--content-border)] px-3 py-3">
+          <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
             {"\u5bf9\u8bdd"}
           </span>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setSidebarOpen(false)}
-            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-700"
+            className="h-6 w-6 p-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             title="收起侧栏"
           >
             <ChevronLeft size={14} />
@@ -894,7 +914,7 @@ export function AIWorkspaceWindow() {
         {/* New Conversation Button */}
         <div className="px-2 py-2">
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             onClick={handleNewConversation}
             className="w-full justify-start gap-1.5 text-xs"
@@ -908,13 +928,13 @@ export function AIWorkspaceWindow() {
         <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
           {loadingConversations && conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
-              <p className="text-xs text-zinc-400">{"\u52a0\u8f7d\u4e2d\u2026"}</p>
+              <p className="text-xs text-[var(--text-secondary)]">{"\u52a0\u8f7d\u4e2d\u2026"}</p>
             </div>
           ) : conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
-              <MessageSquare size={20} className="mx-auto mb-2 text-zinc-300" />
-              <p className="text-xs text-zinc-400">{"\u6682\u65e0\u5bf9\u8bdd"}</p>
-              <p className="text-[11px] text-zinc-300 mt-1">
+              <MessageSquare size={20} className="mx-auto mb-2 text-[var(--text-secondary)] opacity-60" />
+              <p className="text-xs text-[var(--text-secondary)]">{"\u6682\u65e0\u5bf9\u8bdd"}</p>
+              <p className="text-[11px] text-[var(--text-secondary)] opacity-70 mt-1">
                 {"\u70b9\u51fb\u4e0a\u65b9\u6309\u94ae\u521b\u5efa"}
               </p>
             </div>
@@ -928,8 +948,8 @@ export function AIWorkspaceWindow() {
                   className={cn(
                     "group relative flex items-center gap-1 rounded-lg px-2.5 py-2 cursor-pointer transition-colors",
                     isActive
-                      ? "bg-blue-50 text-blue-700"
-                      : "hover:bg-zinc-100 text-zinc-700"
+                      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                      : "hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]"
                   )}
                   onClick={() => void switchConversation(conv.id)}
                 >
@@ -945,8 +965,8 @@ export function AIWorkspaceWindow() {
                         onBlur={() => void handleConfirmRename(conv.id)}
                         onClick={(e) => e.stopPropagation()}
                         className={cn(
-                          "w-full text-xs bg-white border border-zinc-300 rounded px-1 py-0.5",
-                          "focus:outline-none focus:border-blue-400"
+                          "w-full text-xs bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-1 py-0.5",
+                          "focus:outline-none focus:border-[var(--accent)]"
                         )}
                       />
                     ) : (
@@ -954,10 +974,10 @@ export function AIWorkspaceWindow() {
                         <p className="text-xs font-medium truncate leading-tight">
                           {conv.title}
                         </p>
-                        <p className="text-[10px] text-zinc-400 mt-0.5">
+                        <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
                           {formatTime(conv.updatedAt)}
                           {conv.workspaceId === null && (
-                            <span className="ml-1 text-zinc-300">\u00b7 \u5168\u5c40</span>
+                            <span className="ml-1 text-[var(--text-secondary)] opacity-70">\u00b7 \u5168\u5c40</span>
                           )}
                         </p>
                       </>
@@ -988,7 +1008,7 @@ export function AIWorkspaceWindow() {
                             e.stopPropagation();
                             setDeleteConfirmId(null);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
                           title="取消"
                         >
                           <X size={11} />
@@ -999,7 +1019,7 @@ export function AIWorkspaceWindow() {
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(e, conv.id, conv.title)}
-                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-100 opacity-0 group-hover:opacity-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100"
                           title="重命名"
                         >
                           <Edit3 size={11} />
@@ -1010,7 +1030,7 @@ export function AIWorkspaceWindow() {
                             e.stopPropagation();
                             setDeleteConfirmId(conv.id);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-zinc-400 hover:bg-red-50 hover:text-red-500 opacity-0 group-hover:opacity-100"
+                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-red-50 hover:text-red-500 opacity-0 group-hover:opacity-100"
                           title="删除"
                         >
                           <Trash2 size={11} />
@@ -1028,35 +1048,33 @@ export function AIWorkspaceWindow() {
       {/* ── Main Chat Area ── */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Chat Header */}
-        <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 shrink-0">
+        <header className="flex items-center justify-between border-b border-[var(--content-border)] bg-white px-4 py-3 shrink-0">
           <div className="flex items-center gap-3">
             {!sidebarOpen && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setSidebarOpen(true)}
-                className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-700"
+                className="h-6 w-6 p-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 title="展开侧栏"
               >
                 <ChevronRight size={14} />
               </Button>
             )}
             <div className="flex items-center gap-2">
-              <Bot size={18} className="text-blue-500" />
-              <h1 className="text-sm font-semibold text-zinc-800">
+              <Bot size={18} className="text-[var(--text-secondary)]" />
+              <h1 className="text-sm font-semibold text-[var(--text-primary)]">
                 {activeConversationId
                   ? conversations.find((c) => c.conversation.id === activeConversationId)?.conversation.title ?? label
                   : label}
               </h1>
             </div>
-            {activeConversationId && conversationUsage && (
-              <div className="hidden sm:flex items-center gap-2 ml-2 text-[10px] text-zinc-400 border-l border-zinc-200 pl-3">
+            {activeConversationId && conversationUsage && (conversationUsage.totalTokens !== null && conversationUsage.totalTokens > 0) && (
+              <div className="hidden sm:flex items-center gap-2 ml-2 text-[10px] text-[var(--text-secondary)] border-l border-[var(--content-border)] pl-3">
                 <span>
-                  {conversationUsage.totalTokens !== null
-                    ? formatTokenCount(conversationUsage.totalTokens) + " tokens"
-                    : ""}
+                  {formatTokenCount(conversationUsage.totalTokens) + " tokens"}
                 </span>
-                {conversationUsage.totalCostUsd !== null && (
+                {conversationUsage.totalCostUsd !== null && conversationUsage.totalCostUsd > 0 && (
                   <span>{formatCost(conversationUsage.totalCostUsd)}</span>
                 )}
               </div>
@@ -1066,7 +1084,7 @@ export function AIWorkspaceWindow() {
           <div className="flex items-center gap-2">
             {/* Phase 2-D-3: Model Selector */}
             {activeConversationId && (
-              <ModelSelector value={selectedModel} onChange={handleModelChange} />
+              <ModelSelector value={selectedModel} onChange={handleModelChange} models={configuredModels} />
             )}
 
             {/* Phase 2-D-4: Export Button */}
@@ -1077,32 +1095,32 @@ export function AIWorkspaceWindow() {
                   size="sm"
                   onClick={() => setExportMenuOpen((prev) => !prev)}
                   disabled={exporting}
-                  className="h-7 text-xs gap-1 text-zinc-500 hover:text-zinc-700"
+                  className="h-7 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   title="导出对话"
                 >
                   <Download size={13} />
                   <span className="hidden sm:inline">导出</span>
                 </Button>
                 {exportMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-zinc-200 rounded-lg shadow-lg z-50 py-1">
+                  <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50 py-1">
                     <button
                       type="button"
                       onClick={() => void handleExport("md")}
-                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                      className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
                     >
                       Markdown (.md)
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExport("txt")}
-                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                      className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
                     >
                       纯文本 (.txt)
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExport("json")}
-                      className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50"
+                      className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
                     >
                       JSON (.json)
                     </button>
@@ -1128,11 +1146,11 @@ export function AIWorkspaceWindow() {
           {messages.length === 0 && !streaming ? (
             <div className="flex h-full items-center justify-center">
               <div className="text-center max-w-sm">
-                <Bot size={40} className="mx-auto mb-4 text-zinc-300" />
-                <h2 className="text-base font-medium text-zinc-600 mb-1">
+                <Bot size={40} className="mx-auto mb-4 text-[var(--text-secondary)] opacity-60" />
+                <h2 className="text-base font-medium text-[var(--text-primary)] mb-1">
                   {activeConversationId ? "开始对话" : "创建工作区AI对话"}
                 </h2>
-                <p className="text-xs text-zinc-400 leading-relaxed">
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   {activeConversationId
                     ? "在下方输入消息，与AI助手讨论工作区相关的问题。"
                     : "点击左侧「新建对话」按钮开始。支持文件拖拽、粘贴附件等。\n\n工作区AI会基于您的工作区上下文进行智能分析。"}
@@ -1150,16 +1168,16 @@ export function AIWorkspaceWindow() {
                   )}
                 >
                   {msg.role === "assistant" && (
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100">
-                      <Bot size={14} className="text-blue-600" />
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                      <Bot size={14} className="text-[var(--text-secondary)]" />
                     </div>
                   )}
                   <div
                     className={cn(
                       "max-w-[75%] rounded-2xl px-4 py-2.5",
                       msg.role === "user"
-                        ? "bg-blue-500 text-white rounded-br-md"
-                        : "bg-white border border-zinc-200 text-zinc-800 rounded-bl-md"
+                        ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-br-md"
+                        : "bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md"
                     )}
                   >
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">
@@ -1169,15 +1187,15 @@ export function AIWorkspaceWindow() {
                     <p
                       className={cn(
                         "text-[10px] mt-1",
-                        msg.role === "user" ? "text-blue-200" : "text-zinc-400"
+                        msg.role === "user" ? "text-[var(--text-secondary)]" : "text-[var(--text-secondary)]"
                       )}
                     >
                       {formatTime(msg.createdAt)}
                     </p>
                   </div>
                   {msg.role === "user" && (
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-200">
-                      <User size={14} className="text-zinc-500" />
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                      <User size={14} className="text-[var(--text-secondary)]" />
                     </div>
                   )}
                 </div>
@@ -1186,13 +1204,13 @@ export function AIWorkspaceWindow() {
               {/* Streaming message */}
               {streaming && streamingContent && (
                 <div className="flex gap-3 justify-start">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100">
-                    <Bot size={14} className="text-blue-600" />
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                    <Bot size={14} className="text-[var(--text-secondary)]" />
                   </div>
-                  <div className="max-w-[75%] rounded-2xl px-4 py-2.5 bg-white border border-zinc-200 text-zinc-800 rounded-bl-md">
+                  <div className="max-w-[75%] rounded-2xl px-4 py-2.5 bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md">
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">
                       {streamingContent}
-                      <span className="inline-block w-1.5 h-4 bg-blue-500 animate-pulse ml-0.5" />
+                      <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
                     </p>
                   </div>
                 </div>
@@ -1224,14 +1242,14 @@ export function AIWorkspaceWindow() {
             {attachments.map((att, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-1.5 rounded-lg bg-zinc-100 border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600"
+                className="flex items-center gap-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] px-2.5 py-1.5 text-xs text-[var(--sidebar-text)]"
               >
                 <FileIcon size={12} />
                 <span className="max-w-[120px] truncate">{att.name}</span>
                 <button
                   type="button"
                   onClick={() => removeAttachment(idx)}
-                  className="text-zinc-400 hover:text-red-500 ml-0.5"
+                  className="text-[var(--text-secondary)] hover:text-red-500 ml-0.5"
                 >
                   <X size={12} />
                 </button>
@@ -1241,12 +1259,12 @@ export function AIWorkspaceWindow() {
         )}
 
         {/* Input Area */}
-        <div className="border-t border-zinc-200 bg-white px-4 py-3">
-          <div className="flex items-end gap-2 rounded-xl border border-zinc-300 bg-white px-3 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400 transition-colors">
+        <div className="border-t border-[var(--content-border)] bg-white px-4 py-3">
+          <div className="flex items-end gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-orange-100 transition-colors">
             <button
               type="button"
               onClick={handlePickFiles}
-              className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
+              className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
               title="添加附件"
             >
               <Paperclip size={16} />
@@ -1257,7 +1275,7 @@ export function AIWorkspaceWindow() {
               onKeyDown={handleKeyDown}
               placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
               rows={1}
-              className="flex-1 resize-none text-sm bg-transparent outline-none text-zinc-800 placeholder:text-zinc-400 min-h-[24px] max-h-[120px]"
+              className="flex-1 resize-none text-sm bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[#9ca3af] min-h-[24px] max-h-[120px]"
               style={{ fieldSizing: "content" }}
             />
             {streaming ? (
@@ -1274,14 +1292,14 @@ export function AIWorkspaceWindow() {
                 type="button"
                 onClick={() => void handleSend()}
                 disabled={!input.trim() && attachments.length === 0}
-                className="shrink-0 rounded-lg bg-blue-500 p-1.5 text-white hover:bg-blue-600 disabled:bg-zinc-300 disabled:cursor-not-allowed transition-colors"
+                className="shrink-0 rounded-lg bg-[var(--button-primary-bg)] p-1.5 text-[var(--button-primary-text)] hover:bg-[#1f2937] disabled:bg-[#d1d5db] disabled:cursor-not-allowed transition-colors"
                 title="发送"
               >
                 <Send size={16} />
               </button>
             )}
           </div>
-          <p className="mt-1.5 text-[10px] text-zinc-400 text-center">
+          <p className="mt-1.5 text-[10px] text-[var(--text-secondary)] text-center">
             AI 回复仅供参考，请验证重要信息
           </p>
         </div>

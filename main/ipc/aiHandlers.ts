@@ -238,7 +238,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
     const settings = await getAiSettings(app.getPath("userData"));
     if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
-    const systemContent = "你是 Workspace Drawer 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
+    const systemContent = "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
 
     const itemContext = [
       `标题：${item.title}`,
@@ -271,7 +271,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
       const settings = await getAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
-      const systemContent = "你是 Workspace Drawer 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
+      const systemContentV2 = "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
 
       const itemContext = [
         `标题：${item.title}`,
@@ -281,7 +281,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
       ].join("\n");
 
       const aiMessages: AIMessage[] = [
-        { role: "system", content: systemContent },
+        { role: "system", content: systemContentV2 },
         { role: "user", content: `请分析以下知识库条目并提供你的见解：\n\n${itemContext}` },
       ];
 
