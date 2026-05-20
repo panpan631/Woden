@@ -23,6 +23,7 @@
 | Phase Skill-1.6 — 分类编辑 + 纵向交互 + 对话修复 | Done | v9 |
 | Phase Skill-1.7 — 全面体验修复 Fix2-10 | Done | v9 |
 | Phase Skill-1.8 — UI体验修复 — 主题/布局/章节/对话导出 | Done | v9 |
+| Phase Skill-1.9 — 暗色模式+章节卡片+AI对话框修复 | Done | v9 |
 | AI-Provider 配置页 | In Progress | v9 |
 | Phase Skill-2 — .wdskill 导入导出 | Upcoming | v10 |
 | Phase Skill-3 — AI 生成技能 | Upcoming | v10 |

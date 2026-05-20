@@ -19,6 +19,7 @@ import {
   type FrameworkMode,
   type SkillFormState,
 } from "./skillPromptBuilder";
+import { ChapterChat } from "./ChapterChat";
 
 interface SkillFormRendererProps {
   skill: SkillDefinition;
@@ -72,10 +73,6 @@ export function SkillFormRenderer({
   const [showResult, setShowResult] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [chapterQuestion, setChapterQuestion] = useState<Record<string, string>>({});
-  const [chapterAnswer, setChapterAnswer] = useState<Record<string, string>>({});
-  const [chapterLoading, setChapterLoading] = useState<string | null>(null);
-  const [chapterHistory, setChapterHistory] = useState<Record<string, Array<{ role: "user" | "ai"; text: string }>>>({});
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const steps = useMemo(() => getSteps(mode), [mode]);
@@ -98,7 +95,7 @@ export function SkillFormRenderer({
     void loadAiStatus();
   }, []);
 
-  // Auto-save debounced at 1000ms (Fix 6: longer debounce)
+  // Auto-save debounced at 1000ms
   const scheduleAutoSave = useCallback(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => {
@@ -169,33 +166,6 @@ export function SkillFormRenderer({
     }
   }, [hasApiKey, checkingKey, mode, steps, formData, projectName, onSaveAiAnalysis]);
 
-  const runChapterAi = useCallback(async (step: FormStep) => {
-    if (!hasApiKey || checkingKey) return;
-    const question = chapterQuestion[step.id]?.trim();
-    if (!question) return; // Fix 5: empty check
-
-    setChapterLoading(step.id);
-    try {
-      const response = await window.workspace.ai.ask(
-        buildChapterPrompt(mode, step, formData, projectName, question),
-        chapterSystemPrompt(step.label),
-      );
-      // Fix 5: support multi-turn conversation
-      const prevHistory = chapterHistory[step.id] ?? [];
-      setChapterHistory((current) => ({
-        ...current,
-        [step.id]: [...prevHistory, { role: "user" as const, text: question }, { role: "ai" as const, text: response }],
-      }));
-      setChapterAnswer((current) => ({ ...current, [step.id]: response }));
-      setChapterQuestion((current) => ({ ...current, [step.id]: "" })); // clear input
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : "章节分析失败";
-      setChapterAnswer((current) => ({ ...current, [step.id]: errMsg }));
-    } finally {
-      setChapterLoading(null);
-    }
-  }, [hasApiKey, checkingKey, chapterQuestion, chapterHistory, mode, steps, formData, projectName]);
-
   const copyPrompt = useCallback(async () => {
     await navigator.clipboard.writeText(buildFullPrompt(mode, steps, formData, projectName, true));
     setCopied(true);
@@ -233,12 +203,18 @@ export function SkillFormRenderer({
     return (
       <div className="flex h-full items-center justify-center bg-[var(--content-bg)] p-8">
         <div className="grid w-full max-w-3xl gap-4 sm:grid-cols-2">
-          <button className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]" onClick={() => void chooseMode("build")}>
+          <button
+            className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]"
+            onClick={() => void chooseMode("build")}
+          >
             <div className="text-3xl">🏗️</div>
             <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">构建模式</h3>
             <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">从 0 到 1 构建产品，梳理定位、商业模式、需求、路线图和增长路径。</p>
           </button>
-          <button className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]" onClick={() => void chooseMode("analyze")}>
+          <button
+            className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]"
+            onClick={() => void chooseMode("analyze")}
+          >
             <div className="text-3xl">🔍</div>
             <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">分析模式</h3>
             <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">对现有产品深度分析，拆解用户、商业模式、竞争、增长和机会风险。</p>
@@ -251,7 +227,20 @@ export function SkillFormRenderer({
   if (showBackgroundStep) {
     return (
       <div className="flex h-full flex-col bg-[var(--content-bg)]">
-        <Header mode={mode} projectName={projectName} editingName={editingName} saved={saved} copied={copied} onModeChange={(next) => void chooseMode(next)} onEditName={setEditingName} onNameChange={setProjectName} onSaveName={saveProjectName} onCopyPrompt={() => void copyPrompt()} onSavePrompt={() => void savePromptTxt()} onSave={saveCurrentProject} />
+        <Header
+          mode={mode}
+          projectName={projectName}
+          editingName={editingName}
+          saved={saved}
+          copied={copied}
+          onModeChange={(next) => void chooseMode(next)}
+          onEditName={setEditingName}
+          onNameChange={setProjectName}
+          onSaveName={saveProjectName}
+          onCopyPrompt={() => void copyPrompt()}
+          onSavePrompt={() => void savePromptTxt()}
+          onSave={saveCurrentProject}
+        />
         <main className="flex flex-1 justify-center overflow-auto px-8 py-8">
           <section className="w-full max-w-3xl rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm">
             <h3 className="text-lg font-semibold text-[var(--text-primary)]">项目背景</h3>
@@ -259,8 +248,16 @@ export function SkillFormRenderer({
             <div className="mt-5 grid gap-4">
               {backgroundFields(mode).map((field) => (
                 <label key={field.id} className="grid gap-2">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">{field.label}{field.required && <span className="text-[var(--accent)]"> *</span>}</span>
-                  <textarea className="min-h-24 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]" value={background[field.id] ?? ""} onChange={(event) => updateBackground(field.id, event.target.value)} placeholder={field.placeholder} />
+                  <span className="text-sm font-medium text-[var(--text-primary)]">
+                    {field.label}
+                    {field.required && <span className="text-[var(--accent)]"> *</span>}
+                  </span>
+                  <textarea
+                    className="min-h-24 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                    value={background[field.id] ?? ""}
+                    onChange={(event) => updateBackground(field.id, event.target.value)}
+                    placeholder={field.placeholder}
+                  />
                 </label>
               ))}
             </div>
@@ -276,35 +273,97 @@ export function SkillFormRenderer({
   if (showResult) {
     return (
       <div className="flex h-full flex-col bg-[var(--content-bg)]">
-      <Header mode={mode} projectName={projectName} editingName={editingName} saved={saved} copied={copied} onModeChange={(next) => void chooseMode(next)} onEditName={setEditingName} onNameChange={setProjectName} onSaveName={saveProjectName} onCopyPrompt={() => void copyPrompt()} onSavePrompt={() => void savePromptTxt()} onSave={saveCurrentProject} />
+        <Header
+          mode={mode}
+          projectName={projectName}
+          editingName={editingName}
+          saved={saved}
+          copied={copied}
+          onModeChange={(next) => void chooseMode(next)}
+          onEditName={setEditingName}
+          onNameChange={setProjectName}
+          onSaveName={saveProjectName}
+          onCopyPrompt={() => void copyPrompt()}
+          onSavePrompt={() => void savePromptTxt()}
+          onSave={saveCurrentProject}
+        />
         <div className="flex items-center justify-between border-b border-[var(--content-border)] px-6 py-3">
-          <p className="text-xs text-[var(--text-secondary)]">{modeNames[mode]} · 创建时间 {new Date(project.createdAt).toLocaleString("zh-CN")}</p>
-          <div className="flex gap-2"><Button onClick={() => setShowResult(false)}><ArrowLeft size={14} />返回编辑</Button><Button onClick={onBackToList}>返回技能列表</Button></div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {modeNames[mode]} · 创建时间 {new Date(project.createdAt).toLocaleString("zh-CN")}
+          </p>
+          <div className="flex gap-2">
+            <Button onClick={() => setShowResult(false)}><ArrowLeft size={14} />返回编辑</Button>
+            <Button onClick={onBackToList}>返回技能列表</Button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
           <div className="mx-auto grid max-w-4xl gap-4">
             {steps.map((step) => {
               const filled = step.fields.filter((field) => readField(formData, field.id).trim());
               if (filled.length === 0) return null;
-              return <details key={step.id} className="rounded-xl border border-[var(--content-border)] bg-[var(--content-bg)] p-4 shadow-sm"><summary className="cursor-pointer text-sm font-semibold text-[var(--text-primary)]">{step.label}</summary><div className="mt-3 grid gap-3">{filled.map((field) => <div key={field.id}><p className="text-xs font-medium text-[var(--text-secondary)]">{field.label}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{readField(formData, field.id)}</p></div>)}</div></details>;
+              return (
+                <details key={step.id} className="rounded-xl border border-[var(--content-border)] bg-[var(--content-bg)] p-4 shadow-sm">
+                  <summary className="cursor-pointer text-sm font-semibold text-[var(--text-primary)]">{step.label}</summary>
+                  <div className="mt-3 grid gap-3">
+                    {filled.map((field) => (
+                      <div key={field.id}>
+                        <p className="text-xs font-medium text-[var(--text-secondary)]">{field.label}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{readField(formData, field.id)}</p>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
             })}
-            {aiAnalysis && <section className="rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] p-4 shadow-sm"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-[var(--text-primary)]">AI 分析报告</h3><Button size="sm" onClick={() => void copyAnalysisContent()}><ClipboardCopy size={13} />{copied ? "已复制" : "复制"}</Button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{aiAnalysis}</p></section>}
-            <section className="rounded-xl border border-[var(--content-border)] bg-[var(--content-bg)] p-4 shadow-sm"><p className="text-sm font-semibold text-[var(--text-primary)]">导出本项目：{projectName}</p><div className="mt-3 flex flex-wrap gap-2">{(["pdf", "word", "txt", "markdown", "json"] as ResultFormat[]).map((format) => <Button key={format} onClick={() => void exportProject(format)}><Download size={13} />{format.toUpperCase()}</Button>)}</div></section>
+            {aiAnalysis && (
+              <section className="rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] p-4 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI 分析报告</h3>
+                  <Button size="sm" onClick={() => void copyAnalysisContent()}>
+                    <ClipboardCopy size={13} />{copied ? "已复制" : "复制"}
+                  </Button>
+                </div>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{aiAnalysis}</p>
+              </section>
+            )}
+            <section className="rounded-xl border border-[var(--content-border)] bg-[var(--content-bg)] p-4 shadow-sm">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">导出本项目：{projectName}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(["pdf", "word", "txt", "markdown", "json"] as ResultFormat[]).map((format) => (
+                  <Button key={format} onClick={() => void exportProject(format)}>
+                    <Download size={13} />{format.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
+            </section>
           </div>
         </div>
       </div>
     );
   }
 
-  // Fix 3 + Fix 4: Layout with fixed bottom bar and chapter cards
+  // ── Main chapter view: independent cards + per-chapter ChapterChat ──
   return (
     <div className="flex h-full flex-col bg-[var(--content-bg)]">
-      {/* Top toolbar - fixed height */}
-      <Header mode={mode} projectName={projectName} editingName={editingName} saved={saved} copied={copied} onModeChange={(next) => void chooseMode(next)} onEditName={setEditingName} onNameChange={setProjectName} onSaveName={saveProjectName} onCopyPrompt={() => void copyPrompt()} onSavePrompt={() => void savePromptTxt()} onSave={saveCurrentProject} notice={notice} />
+      {/* Top toolbar */}
+      <Header
+        mode={mode}
+        projectName={projectName}
+        editingName={editingName}
+        saved={saved}
+        copied={copied}
+        notice={notice}
+        onModeChange={(next) => void chooseMode(next)}
+        onEditName={setEditingName}
+        onNameChange={setProjectName}
+        onSaveName={saveProjectName}
+        onCopyPrompt={() => void copyPrompt()}
+        onSavePrompt={() => void savePromptTxt()}
+        onSave={saveCurrentProject}
+      />
 
-      {/* Main content area with sidebar + scrollable content */}
       <div className="flex min-h-0 flex-1">
-        {/* Left sidebar navigation - fixed, independently scrollable */}
+        {/* Left sidebar navigation */}
         <aside className="hidden w-56 shrink-0 overflow-auto border-r border-[var(--content-border)] p-4 lg:block">
           <div className="grid gap-1">
             {steps.map((step, idx) => (
@@ -313,38 +372,39 @@ export function SkillFormRenderer({
                 href={`#chapter-${step.id}`}
                 className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
               >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--sidebar-active)] text-[10px] font-medium text-[var(--text-primary)]">{idx + 1}</span>
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--sidebar-active)] text-[10px] font-medium text-[var(--text-primary)]">
+                  {idx + 1}
+                </span>
                 {step.label}
               </a>
             ))}
           </div>
         </aside>
 
-        {/* Right content area - independently scrollable, with padding for fixed bottom bar */}
+        {/* Scrollable content area */}
         <main className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
           <div className="mx-auto max-w-4xl">
-            {/* Fix 4: Chapter cards with spacing */}
+            {/* Chapter cards — each is an independent card with visual boundary */}
             {steps.map((step, idx) => (
               <section
                 key={step.id}
                 id={`chapter-${step.id}`}
-                className="scroll-mt-6 mb-12 rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm"
+                className="scroll-mt-6 mb-12 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[var(--card-shadow)]"
               >
-                {/* Chapter header */}
-                <div className="mb-4 border-b border-[var(--content-border)] pb-4">
+                {/* Chapter header: 01 标题 · fields提示 */}
+                <div className="mb-5 border-b border-[var(--card-border)] pb-4">
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--button-primary-text)]">
-                      {String(idx + 1).padStart(2, '0')}
+                      {String(idx + 1).padStart(2, "0")}
                     </span>
                     <h3 className="text-xl font-semibold text-[var(--text-primary)]">{step.label}</h3>
                   </div>
-                  {/* FormStep has no description field; use a summary hint via fields count */}
                   <p className="mt-2 text-sm leading-5 text-[var(--text-secondary)]">
-                    {step.fields.length} 个字段 · 填写完成后可点击导航栏切换章节
+                    {step.fields.length} 个字段 · 填写完成后可继续
                   </p>
                 </div>
 
-                {/* Chapter fields */}
+                {/* Fields */}
                 <div className="grid gap-5">
                   {step.fields.map((field) => (
                     <label key={field.id} className="grid gap-2">
@@ -352,14 +412,14 @@ export function SkillFormRenderer({
                       <span className="text-xs leading-5 text-[var(--text-secondary)]">{fieldDescription(field.id)}</span>
                       {field.type === "textarea" ? (
                         <textarea
-                          className="min-h-28 w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          className="min-h-28 w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
                           defaultValue={readField(formData, field.id)}
                           onChange={(event) => updateField(field.id, event.target.value)}
                           placeholder={fieldPlaceholder(field.id, field.placeholder)}
                         />
                       ) : (
                         <input
-                          className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
                           defaultValue={readField(formData, field.id)}
                           onChange={(event) => updateField(field.id, event.target.value)}
                           placeholder={fieldPlaceholder(field.id, field.placeholder)}
@@ -369,90 +429,25 @@ export function SkillFormRenderer({
                   ))}
                 </div>
 
-                {/* Fix 5: Chapter AI dialog - bigger, with multi-turn support */}
-                <div className="mt-6 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] p-4">
-                  <p className="text-xs font-medium text-[var(--text-primary)] mb-3">💬 本章节 AI 对话</p>
-
-                  {/* Multi-turn history */}
-                  {(chapterHistory[step.id] ?? []).length > 0 && (
-                    <div className="mb-3 grid gap-2 max-h-48 overflow-y-auto">
-                      {(chapterHistory[step.id] ?? []).map((msg, mi) => (
-                        <div
-                          key={mi}
-                          className={`rounded-lg px-3 py-2 text-sm leading-6 ${
-                            msg.role === "user"
-                              ? "bg-[var(--accent)]/10 text-[var(--text-primary)] ml-8"
-                              : "bg-[var(--content-bg)] border border-[var(--content-border)] text-[var(--text-primary)] mr-8"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-medium text-[var(--text-secondary)]">
-                              {msg.role === "user" ? "你" : "AI"}
-                            </span>
-                            {msg.role === "ai" && (
-                              <button
-                                className="text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                                onClick={() => navigator.clipboard.writeText(msg.text)}
-                                title="复制"
-                              >
-                                📋
-                              </button>
-                            )}
-                          </div>
-                          <p className="whitespace-pre-wrap">{msg.text}</p>
-                        </div>
-                      ))}
-                    </div>
+                {/* One ChapterChat per chapter card */}
+                <ChapterChat
+                  step={step}
+                  projectName={projectName}
+                  mode={mode}
+                  fieldValues={Object.fromEntries(
+                    step.fields.map((f) => [f.id, readField(formData, f.id)])
                   )}
-
-                  {/* Input + Send button */}
-                  <div className="flex gap-2 items-start">
-                    <textarea
-                      className="min-h-[80px] w-full resize-y rounded-lg border border-[var(--input-border)] bg-[var(--content-bg)] px-3 py-2 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      value={chapterQuestion[step.id] ?? ""}
-                      onChange={(event) => setChapterQuestion((current) => ({ ...current, [step.id]: event.target.value }))}
-                      placeholder={`针对「${step.label}」提问...`}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.shiftKey) {
-                          event.preventDefault();
-                          void runChapterAi(step);
-                        }
-                      }}
-                    />
-                    <Button
-                      size="sm"
-                      className="shrink-0 mt-0"
-                      onClick={() => void runChapterAi(step)}
-                      disabled={!hasApiKey || chapterLoading === step.id || !(chapterQuestion[step.id]?.trim())}
-                    >
-                      {chapterLoading === step.id ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                      提问
-                    </Button>
-                  </div>
-
-                  {/* Latest answer display */}
-                  {chapterAnswer[step.id] && chapterLoading !== step.id && (
-                    <div className="mt-3 rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] p-3">
-                      <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{chapterAnswer[step.id]}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {step.fields.map((field) => (
-                          <Button
-                            key={field.id}
-                            size="sm"
-                            onClick={() => updateField(field.id, `${readField(formData, field.id)}\n\n${chapterAnswer[step.id]}`.trim())}
-                          >
-                            应用到{field.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                  hasApiKey={hasApiKey}
+                  checkingKey={checkingKey}
+                  onApplyToField={(fieldId, content) =>
+                    updateField(fieldId, `${readField(formData, fieldId)}\n\n${content}`.trim())
+                  }
+                />
               </section>
             ))}
 
             {/* AI Analysis section */}
-            <section className="mb-12 rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] shadow-sm">
+            <section className="mb-12 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)]">
               <button
                 className="flex w-full items-center justify-between px-6 py-4 text-left text-sm font-semibold text-[var(--text-primary)]"
                 onClick={() => setAnalysisOpen((value) => !value)}
@@ -461,7 +456,7 @@ export function SkillFormRenderer({
                 <span className="text-[var(--text-secondary)]">{analysisOpen ? "▲" : "▼"}</span>
               </button>
               {analysisOpen && (
-                <div className="border-t border-[var(--content-border)] p-6">
+                <div className="border-t border-[var(--card-border)] p-6">
                   {analyzing ? (
                     <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                       <RefreshCw size={14} className="animate-spin" />AI 正在分析，请稍候...
@@ -493,7 +488,7 @@ export function SkillFormRenderer({
         </main>
       </div>
 
-      {/* Fix 3: Fixed bottom button bar - always visible */}
+      {/* Fixed bottom button bar */}
       <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-end gap-3 border-t border-[var(--content-border)] bg-[var(--content-bg)] px-8 py-4 shadow-md">
         <Button
           onClick={() => void runAiAnalysis()}
@@ -515,7 +510,21 @@ export function SkillFormRenderer({
   );
 }
 
-function Header({ mode, projectName, editingName, saved, copied, notice, onModeChange, onEditName, onNameChange, onSaveName, onCopyPrompt, onSavePrompt, onSave }: {
+function Header({
+  mode,
+  projectName,
+  editingName,
+  saved,
+  copied,
+  notice,
+  onModeChange,
+  onEditName,
+  onNameChange,
+  onSaveName,
+  onCopyPrompt,
+  onSavePrompt,
+  onSave,
+}: {
   mode: FrameworkMode;
   projectName: string;
   editingName: boolean;
@@ -533,18 +542,50 @@ function Header({ mode, projectName, editingName, saved, copied, notice, onModeC
   return (
     <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="rounded-full bg-[var(--sidebar-active)] px-3 py-1 text-xs font-medium text-[var(--text-primary)]">当前：{modeNames[mode]}</span>
-        {editingName ? <input className="h-8 min-w-64 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm outline-none" defaultValue={projectName} onChange={(event) => onNameChange(event.target.value)} onBlur={onSaveName} onKeyDown={(event) => { if (event.key === "Enter") onSaveName(); }} autoFocus /> : <button className="truncate text-sm font-semibold text-[var(--text-primary)]" onClick={() => onEditName(true)}>{projectName}</button>}
+        <span className="rounded-full bg-[var(--sidebar-active)] px-3 py-1 text-xs font-medium text-[var(--text-primary)]">
+          当前：{modeNames[mode]}
+        </span>
+        {editingName ? (
+          <input
+            className="h-8 min-w-64 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm outline-none"
+            defaultValue={projectName}
+            onChange={(event) => onNameChange(event.target.value)}
+            onBlur={onSaveName}
+            onKeyDown={(event) => { if (event.key === "Enter") onSaveName(); }}
+            autoFocus
+          />
+        ) : (
+          <button
+            className="truncate text-sm font-semibold text-[var(--text-primary)]"
+            onClick={() => onEditName(true)}
+          >
+            {projectName}
+          </button>
+        )}
         <div className="flex rounded-lg border border-[var(--content-border)] bg-[var(--input-bg)] p-0.5">
           {(["build", "analyze"] as FrameworkMode[]).map((item) => (
-            <button key={item} className={`rounded-md px-2 py-1 text-xs ${mode === item ? "bg-[var(--content-bg)] text-[var(--text-primary)] shadow-sm" : "text-[var(--text-secondary)]"}`} onClick={() => onModeChange(item)}>
+            <button
+              key={item}
+              className={`rounded-md px-2 py-1 text-xs ${
+                mode === item
+                  ? "bg-[var(--content-bg)] text-[var(--text-primary)] shadow-sm"
+                  : "text-[var(--text-secondary)]"
+              }`}
+              onClick={() => onModeChange(item)}
+            >
               {modeNames[item]}
             </button>
           ))}
         </div>
-        <Button size="sm" onClick={onCopyPrompt}><ClipboardCopy size={13} />{copied ? "已复制" : "📋 导出 Prompt"}</Button>
-        <Button size="sm" onClick={onSavePrompt}><Download size={13} />保存 Prompt</Button>
-        <Button size="sm" onClick={onSave}><Save size={13} />{saved ? "已保存" : "保存"}</Button>
+        <Button size="sm" onClick={onCopyPrompt}>
+          <ClipboardCopy size={13} />{copied ? "已复制" : "📋 导出 Prompt"}
+        </Button>
+        <Button size="sm" onClick={onSavePrompt}>
+          <Download size={13} />保存 Prompt
+        </Button>
+        <Button size="sm" onClick={onSave}>
+          <Save size={13} />{saved ? "已保存" : "保存"}
+        </Button>
       </div>
       {notice && <p className="text-xs text-[var(--text-secondary)]">{notice}</p>}
     </div>

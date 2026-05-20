@@ -33,29 +33,74 @@
   --sidebar-icon: var(--sidebar-text-secondary);
   --sidebar-active-bg: var(--sidebar-active);
   --sidebar-active-text: var(--text-primary);
+
+  /* Card (light defaults match content-bg) */
+  --card-bg: #ffffff;
+  --card-border: var(--content-border);
+  --card-shadow: 0 1px 3px rgba(0,0,0,0.08);
+
+  /* UI extras */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --bg-tertiary: #f3f4f6;
+  --bg-hover: #f3f4f6;
 }
 
-/* ── Dark Theme ─────────────────────────────────────────────────────────── */
+/* ── Dark Theme — Claude.ai Style ──────────────────────────────────────── */
 :root.dark {
   color-scheme: dark;
+
+  /* 背景层次 */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #2d2d2d;
+  --bg-tertiary: #383838;
+  --bg-hover: #404040;
+
+  /* 侧边栏 */
   --sidebar-bg: #1a1a1a;
+  --sidebar-hover: #2a2a2a;
+  --sidebar-active: #333333;
+
+  /* 文字 */
+  --text-primary: #e5e5e5;
+  --text-secondary: #a0a0a0;
+  --text-muted: #666666;
+
+  /* 边框 */
+  --border-color: #404040;
+  --border-light: #333333;
+
+  /* 卡片 */
+  --card-bg: #2d2d2d;
+  --card-border: #404040;
+  --card-shadow: 0 1px 3px rgba(0,0,0,0.4);
+
+  /* 输入框 */
+  --input-bg: #383838;
+  --input-border: #505050;
+  --input-focus: #606060;
+
+  /* 按钮 */
+  --btn-primary-bg: #ffffff;
+  --btn-primary-text: #000000;
+  --btn-secondary-bg: #383838;
+  --btn-secondary-text: #e5e5e5;
+
+  /* 代码块 */
+  --code-bg: #1a1a1a;
+  --code-border: #404040;
+
+  /* ── Kept aliases for backward compatibility ── */
   --sidebar-border: #333333;
   --sidebar-text: #e5e7eb;
   --sidebar-text-secondary: #9ca3af;
-  --sidebar-hover: #222222;
-  --sidebar-active: #2a2a2a;
-  --content-bg: #1a1a1a;
-  --content-border: #333333;
-  --text-primary: #ffffff;
-  --text-secondary: #9ca3af;
+  --content-bg: #1e1e1e;
+  --content-border: #404040;
   --accent: #ffffff;
   --accent-hover: #e5e7eb;
   --button-primary-bg: #ffffff;
   --button-primary-text: #111827;
-  --input-bg: #222222;
-  --input-border: #444444;
-  --main-bg: #1a1a1a;
-  --border-color: var(--content-border);
+  --main-bg: #1e1e1e;
   --sidebar-icon: var(--sidebar-text-secondary);
   --sidebar-active-bg: var(--sidebar-active);
   --sidebar-active-text: var(--text-primary);
