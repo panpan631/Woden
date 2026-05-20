@@ -1,32 +1,44 @@
-/**
- * Phase 2-D-6: Full Backup and Restore
- *
- * Service for exporting all application data to a single JSON file
- * and importing/restoring data from a backup file.
- *
- * Backs up:
- * - Workspaces (with tools, commands, files, urls, etc.)
- * - Knowledge Vault items
- * - AI Conversations with all messages
- */
-
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { app } from "electron";
 import type {
-  BackupData,
   BackupResult,
   ConversationBackup,
+  ImportMode,
+  ImportPreview,
+  SelectiveExportOptions,
+  WodenBackupData,
 } from "../../shared/backupTypes";
-import type { Workspace, VaultItem, AIConversation, AIConversationMessage } from "../../shared/types";
 import { WorkspaceRepository } from "../../database/workspaceRepository";
 import { VaultRepository } from "../../database/vaultRepository";
 import { AIConversationRepository } from "../../database/aiConversationRepository";
+import * as skillProjectRepository from "../../database/skillProjectRepository";
+import * as aiProviderRepository from "../../database/aiProviderRepository";
+import {
+  BACKUP_VERSION,
+  clearCoreRepositories,
+  clearOptionalRepositories,
+  gatherAiProviders,
+  gatherSkillProjects,
+  importAiProvider,
+  readBackupFile,
+  upsertConversation,
+  upsertSkillProject,
+  upsertVaultItem,
+  upsertWorkspace,
+  type AiProviderBackupRepository,
+  type SkillProjectBackupRepository,
+} from "./backupServiceHelpers";
 
 // ── App version injected at build time ────────────────────────────────────────
 
-const APP_VERSION = "1.0.0"; // TODO: read from package.json at runtime
+const FULL_EXPORT_OPTIONS: SelectiveExportOptions = {
+  workspaces: true,
+  vaultEntries: true,
+  conversations: true,
+  skillProjects: true,
+  aiProviders: true,
+};
 
 // ── Service ───────────────────────────────────────────────────────────────────
 
@@ -35,6 +47,8 @@ export class BackupService {
     private readonly workspaceRepo: WorkspaceRepository,
     private readonly vaultRepo: VaultRepository,
     private readonly conversationRepo: AIConversationRepository,
+    private readonly skillProjectRepo?: SkillProjectBackupRepository,
+    private readonly aiProviderRepo?: AiProviderBackupRepository,
   ) {}
 
   // ── Export Backup ───────────────────────────────────────────────────────────
@@ -43,22 +57,34 @@ export class BackupService {
    * Export all data to a single JSON backup file.
    * Returns the file path on success.
    */
-  async exportBackup(filePath: string): Promise<BackupResult> {
+  async exportBackup(filePath: string, options: SelectiveExportOptions = FULL_EXPORT_OPTIONS): Promise<BackupResult> {
     try {
-      const workspaces = await this.workspaceRepo.list();
-      const vaultItems = await this.vaultRepo.list();
+      const workspaces = options.workspaces ? await this.workspaceRepo.list() : [];
+      const vaultEntries = options.vaultEntries ? await this.vaultRepo.list() : [];
 
       // Gather all conversations with their messages
-      const conversations = await this.gatherConversations();
+      const conversations = options.conversations ? await this.gatherConversations() : [];
+      const skillProjects = options.skillProjects ? gatherSkillProjects(this.skillProjectRepo) : [];
+      const aiProviders = options.aiProviders ? gatherAiProviders(this.aiProviderRepo) : [];
 
       // Build backup payload
-      const backupData: BackupData = {
-        version: "1.0.0",
+      const backupData: WodenBackupData = {
+        version: BACKUP_VERSION,
         exportedAt: new Date().toISOString(),
-        appVersion: APP_VERSION,
-        workspaces,
-        vaultItems,
-        conversations,
+        exportType: this.isFullExport(options) ? "full" : "selective",
+        data: {
+          workspaces,
+          vaultEntries,
+          conversations,
+          skillProjects,
+          aiProviders,
+        },
+        counts: {
+          workspaces: workspaces.length,
+          vaultEntries: vaultEntries.length,
+          conversations: conversations.length,
+          skillProjects: skillProjects.length,
+        },
       };
 
       // Count messages for stats
@@ -76,9 +102,12 @@ export class BackupService {
         filePath,
         stats: {
           workspaces: workspaces.length,
-          vaultItems: vaultItems.length,
+          vaultItems: vaultEntries.length,
+          vaultEntries: vaultEntries.length,
           conversations: conversations.length,
           messages: messageCount,
+          skillProjects: skillProjects.length,
+          aiProviders: aiProviders.length,
         },
       };
     } catch (err) {
@@ -100,51 +129,42 @@ export class BackupService {
    * For simplicity, we use a REPLACE strategy: existing rows with
    * the same primary key will be overwritten.
    */
-  async importBackup(filePath: string): Promise<BackupResult> {
+  async previewImport(filePath: string): Promise<ImportPreview> {
+    const backupData = await readBackupFile(filePath);
+    return {
+      version: backupData.version,
+      exportedAt: backupData.exportedAt,
+      counts: {
+        workspaces: backupData.data.workspaces.length,
+        vaultEntries: backupData.data.vaultEntries.length,
+        conversations: backupData.data.conversations.length,
+        skillProjects: backupData.data.skillProjects.length,
+      },
+    };
+  }
+
+  async importBackup(filePath: string, mode: ImportMode = "merge"): Promise<BackupResult> {
     try {
-      // Read and parse backup file
-      if (!existsSync(filePath)) {
-        return { success: false, error: "备份文件不存在" };
-      }
-
-      const raw = await readFile(filePath, "utf-8");
-      let backupData: BackupData;
-      try {
-        backupData = JSON.parse(raw) as BackupData;
-      } catch {
-        return { success: false, error: "备份文件格式无效，不是有效的 JSON" };
-      }
-
-      // Validate version
-      if (!backupData.version || !backupData.version.startsWith("1.")) {
-        return {
-          success: false,
-          error: `不支持的备份版本: ${backupData.version ?? "未知"}`,
-        };
-      }
-
-      // Validate data presence
-      if (!Array.isArray(backupData.workspaces)) {
-        backupData.workspaces = [];
-      }
-      if (!Array.isArray(backupData.vaultItems)) {
-        backupData.vaultItems = [];
-      }
-      if (!Array.isArray(backupData.conversations)) {
-        backupData.conversations = [];
-      }
+      const backupData = await readBackupFile(filePath);
 
       // Track stats
       let workspacesImported = 0;
-      let vaultItemsImported = 0;
+      let vaultEntriesImported = 0;
       let conversationsImported = 0;
       let messagesImported = 0;
+      let skillProjectsImported = 0;
+      let aiProvidersImported = 0;
+
+      if (mode === "overwrite") {
+        await clearCoreRepositories(this.workspaceRepo, this.vaultRepo, this.conversationRepo);
+        clearOptionalRepositories(this.skillProjectRepo, this.aiProviderRepo);
+      }
 
       // ── Import workspaces ─────────────────────────────────────────────────
-      for (const ws of backupData.workspaces) {
+      for (const ws of backupData.data.workspaces) {
         try {
           // Use upsert: check if exists, update or create
-          await this.upsertWorkspace(ws);
+          await upsertWorkspace(this.workspaceRepo, ws);
           workspacesImported++;
         } catch (err) {
           console.error(`[Backup] Failed to import workspace "${ws.name}":`, err);
@@ -152,19 +172,19 @@ export class BackupService {
       }
 
       // ── Import vault items ────────────────────────────────────────────────
-      for (const item of backupData.vaultItems) {
+      for (const item of backupData.data.vaultEntries) {
         try {
-          await this.upsertVaultItem(item);
-          vaultItemsImported++;
+          await upsertVaultItem(this.vaultRepo, item);
+          vaultEntriesImported++;
         } catch (err) {
           console.error(`[Backup] Failed to import vault item "${item.title}":`, err);
         }
       }
 
       // ── Import conversations ──────────────────────────────────────────────
-      for (const conv of backupData.conversations) {
+      for (const conv of backupData.data.conversations) {
         try {
-          await this.upsertConversation(conv);
+          await upsertConversation(this.conversationRepo, conv);
           conversationsImported++;
           messagesImported += conv.messages.length;
         } catch (err) {
@@ -175,14 +195,29 @@ export class BackupService {
         }
       }
 
+      for (const project of backupData.data.skillProjects) {
+        if (upsertSkillProject(this.skillProjectRepo, project)) {
+          skillProjectsImported++;
+        }
+      }
+
+      for (const provider of backupData.data.aiProviders) {
+        if (importAiProvider(this.aiProviderRepo, provider)) {
+          aiProvidersImported++;
+        }
+      }
+
       return {
         success: true,
         filePath,
         stats: {
           workspaces: workspacesImported,
-          vaultItems: vaultItemsImported,
+          vaultItems: vaultEntriesImported,
+          vaultEntries: vaultEntriesImported,
           conversations: conversationsImported,
           messages: messagesImported,
+          skillProjects: skillProjectsImported,
+          aiProviders: aiProvidersImported,
         },
       };
     } catch (err) {
@@ -215,103 +250,12 @@ export class BackupService {
     return result;
   }
 
-  // ── Upsert Helpers ──────────────────────────────────────────────────────────
-
-  private async upsertWorkspace(ws: Workspace): Promise<void> {
-    // Check if workspace with this ID exists
-    const existing = await this.workspaceRepo.get(ws.id);
-
-    if (existing) {
-      // Update existing workspace with backup data
-      // Preserve the original ID by using update
-      await this.workspaceRepo.update(ws.id, ws);
-    } else {
-      // Create new — but we need to handle the ID carefully.
-      // WorkspaceRepo.create() auto-generates an ID via AUTOINCREMENT.
-      // We use raw SQL to insert with the specific ID.
-      await this.workspaceRepo.upsertFromBackup(ws);
-    }
-  }
-
-  private async upsertVaultItem(item: VaultItem): Promise<void> {
-    const existing = await this.vaultRepo.get(item.id);
-    if (existing) {
-      await this.vaultRepo.update(item.id, {
-        title: item.title,
-        type: item.type,
-        pathOrUrl: item.pathOrUrl,
-        tags: item.tags,
-        extractedText: item.extractedText,
-        sourcePath: item.sourcePath,
-      });
-    } else {
-      await this.vaultRepo.upsertFromBackup(item);
-    }
-  }
-
-  private async upsertConversation(conv: ConversationBackup): Promise<void> {
-    const existing = await this.conversationRepo.getConversation(
-      conv.conversation.id,
+  private isFullExport(options: SelectiveExportOptions): boolean {
+    return Object.entries(FULL_EXPORT_OPTIONS).every(
+      ([key, expected]) => options[key as keyof SelectiveExportOptions] === expected,
     );
-
-    if (existing) {
-      // Update conversation metadata
-      await this.conversationRepo.updateConversationTitle(
-        conv.conversation.id,
-        conv.conversation.title,
-      );
-      if (conv.conversation.model) {
-        await this.conversationRepo.updateConversationModel(
-          conv.conversation.id,
-          conv.conversation.model,
-        );
-      }
-      // Delete existing messages and re-insert
-      await this.conversationRepo.deleteMessages(conv.conversation.id);
-      for (const msg of conv.messages) {
-        await this.conversationRepo.addMessage(
-          conv.conversation.id,
-          msg.role,
-          msg.content,
-          {
-            promptTokens: msg.promptTokens ?? null,
-            completionTokens: msg.completionTokens ?? null,
-            totalTokens: msg.totalTokens ?? null,
-            estimatedCostUsd: msg.estimatedCostUsd ?? null,
-          },
-        );
-      }
-    } else {
-      // Map messages to the shape expected by upsertFromBackup (no undefined)
-      const backupMessages = conv.messages.map((msg) => ({
-        id: msg.id,
-        conversationId: msg.conversationId,
-        role: msg.role,
-        content: msg.content,
-        createdAt: msg.createdAt,
-        promptTokens: msg.promptTokens ?? null,
-        completionTokens: msg.completionTokens ?? null,
-        totalTokens: msg.totalTokens ?? null,
-        estimatedCostUsd: msg.estimatedCostUsd ?? null,
-      }));
-      await this.conversationRepo.upsertFromBackup({
-        conversation: {
-          id: conv.conversation.id,
-          workspaceId: conv.conversation.workspaceId,
-          title: conv.conversation.title,
-          model: conv.conversation.model,
-          createdAt: conv.conversation.createdAt,
-          updatedAt: conv.conversation.updatedAt,
-          lastOpenedAt: conv.conversation.lastOpenedAt,
-          totalPromptTokens: conv.conversation.totalPromptTokens ?? null,
-          totalCompletionTokens: conv.conversation.totalCompletionTokens ?? null,
-          totalTokens: conv.conversation.totalTokens ?? null,
-          totalCostUsd: conv.conversation.totalCostUsd ?? null,
-        },
-        messages: backupMessages,
-      });
-    }
   }
+
 }
 
 /**
@@ -340,5 +284,11 @@ export async function createBackupService(): Promise<BackupService> {
     path.join(userDataPath, "ai-conversations.db"),
   );
 
-  return new BackupService(workspaceRepo, vaultRepo, conversationRepo);
+  return new BackupService(
+    workspaceRepo,
+    vaultRepo,
+    conversationRepo,
+    skillProjectRepository,
+    aiProviderRepository,
+  );
 }

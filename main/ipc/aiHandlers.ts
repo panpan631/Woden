@@ -9,6 +9,7 @@ import { app, ipcMain } from "electron";
 import type { AIMessage } from "../../shared/ai/types";
 import type { AiSettings, ChatMessage, VaultItem } from "../../shared/types";
 import { getAiSettings, saveAiSettings } from "../aiSettings";
+import { getActiveAiSettings } from "../aiProviderSettings";
 import { VaultRepository } from "../../database/vaultRepository";
 import { getAIClient, initAIClient } from "../services/ai/aiClient";
 import { getAIContextManager } from "../services/ai/context";
@@ -41,7 +42,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
 
   // ── Unified AI client: send messages ────────────────────────────────────
   ipcMain.handle("ai:sendChatMessage", async (_event, messages: AIMessage[]) => {
-    const settings = await getAiSettings(app.getPath("userData"));
+    const settings = await getActiveAiSettings(app.getPath("userData"));
     if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
     const client = getAIClient();
     const response = await client.send(messages, {
@@ -54,7 +55,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
 
   // ── Unified AI client: ask (single message + optional system prompt) ────
   ipcMain.handle("ai:ask", async (_event, userMessage: string, systemPrompt?: string) => {
-    const settings = await getAiSettings(app.getPath("userData"));
+    const settings = await getActiveAiSettings(app.getPath("userData"));
     if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
     const client = getAIClient();
     const response = await client.ask(userMessage, {
@@ -161,7 +162,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
   ipcMain.handle(
     "ai:startStream",
     async (_event, messages: AIMessage[]) => {
-      const settings = await getAiSettings(app.getPath("userData"));
+      const settings = await getActiveAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
       const streamId = generateStreamId();
@@ -235,7 +236,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
     const item = await vaultRepo.get(itemId);
     if (!item) throw new Error(`知识库条目 ${itemId} 不存在`);
 
-    const settings = await getAiSettings(app.getPath("userData"));
+    const settings = await getActiveAiSettings(app.getPath("userData"));
     if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
     const systemContent = "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
@@ -268,7 +269,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
       const item = await vaultRepo.get(itemId);
       if (!item) throw new Error(`知识库条目 ${itemId} 不存在`);
 
-      const settings = await getAiSettings(app.getPath("userData"));
+      const settings = await getActiveAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
       const systemContentV2 = "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";

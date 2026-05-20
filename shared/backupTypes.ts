@@ -5,24 +5,18 @@
  * all application data (workspaces, knowledge vault, conversations).
  */
 
-import type { Workspace, VaultItem, AIConversation, AIConversationMessage } from "./types";
+import type { Workspace, VaultItem, AIConversation, AIConversationMessage, AiProviderRecord } from "./types";
+import type { SkillProjectRecord } from "./skills/types";
 
 /**
- * The complete backup payload stored in a single JSON file.
- * SemVer versioning allows forward/backward compatibility.
+ * Legacy backup structure (used by existing BackupService).
  */
 export interface BackupData {
-  /** Schema version for migration support. */
-  version: "1.0.0";
-  /** ISO timestamp of when the backup was created. */
+  version: string;
   exportedAt: string;
-  /** Application version that created the backup. */
   appVersion: string;
-  /** All workspaces with their full data (including tools). */
   workspaces: Workspace[];
-  /** All knowledge vault items. */
   vaultItems: VaultItem[];
-  /** All AI conversations with their messages. */
   conversations: ConversationBackup[];
 }
 
@@ -44,7 +38,68 @@ export interface BackupResult {
   stats?: {
     workspaces: number;
     vaultItems: number;
+    vaultEntries?: number;
     conversations: number;
     messages: number;
+    skillProjects?: number;
+    aiProviders?: number;
+  };
+}
+
+// ── New types for Fix 5: Enhanced export/import ────────────────────────────
+
+export interface SelectiveExportOptions {
+  workspaces: boolean;
+  vaultEntries: boolean;
+  conversations: boolean;
+  skillProjects: boolean;
+  aiProviders: boolean;
+}
+
+export interface ImportPreview {
+  version: string;
+  exportedAt: string;
+  counts: {
+    workspaces: number;
+    vaultEntries: number;
+    conversations: number;
+    skillProjects: number;
+  };
+}
+
+export type SanitizedAiProvider = Omit<AiProviderRecord, "apiKey"> & { apiKey?: "" };
+
+export interface WodenBackupData {
+  version: "9";
+  exportedAt: string;
+  exportType: "full" | "selective";
+  data: {
+    workspaces: Workspace[];
+    vaultEntries: VaultItem[];
+    conversations: ConversationBackup[];
+    skillProjects: SkillProjectRecord[];
+    aiProviders: SanitizedAiProvider[];
+  };
+  counts: {
+    workspaces: number;
+    vaultEntries: number;
+    conversations: number;
+    skillProjects: number;
+  };
+}
+
+export type ImportMode = "merge" | "overwrite";
+
+export interface ImportResult {
+  success: boolean;
+  imported: number;
+  skipped: number;
+  failed: number;
+  error?: string;
+  details?: {
+    workspaces: number;
+    vaultEntries: number;
+    conversations: number;
+    skillProjects: number;
   };
 }

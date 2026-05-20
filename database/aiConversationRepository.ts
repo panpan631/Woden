@@ -30,6 +30,7 @@ interface ConversationRow {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string;
+  isPinned: number;
   totalPromptTokens: number;
   totalCompletionTokens: number;
   totalTokens: number;
@@ -74,6 +75,7 @@ function rowToConversation(row: ConversationRow): AIConversation {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastOpenedAt: row.lastOpenedAt,
+    isPinned: row.isPinned === 1,
     totalPromptTokens: row.totalPromptTokens,
     totalCompletionTokens: row.totalCompletionTokens,
     totalTokens: row.totalTokens,
@@ -154,7 +156,8 @@ export class AIConversationRepository {
         model TEXT NOT NULL DEFAULT 'deepseek-chat',
         createdAt TEXT NOT NULL,
         updatedAt TEXT NOT NULL,
-        lastOpenedAt TEXT NOT NULL
+        lastOpenedAt TEXT NOT NULL,
+        isPinned INTEGER NOT NULL DEFAULT 0
       )
     `);
 
@@ -238,6 +241,11 @@ export class AIConversationRepository {
       "totalCostUsd",
       "REAL NOT NULL DEFAULT 0"
     );
+    this.addColumnIfNotExists(
+      "ai_conversations",
+      "isPinned",
+      "INTEGER NOT NULL DEFAULT 0"
+    );
   }
 
   /**
@@ -278,14 +286,14 @@ export class AIConversationRepository {
       rows = this.query<ConversationRow>(
         `SELECT * FROM ai_conversations
          WHERE workspaceId IS NULL
-         ORDER BY lastOpenedAt DESC`,
+         ORDER BY isPinned DESC, lastOpenedAt DESC`,
         []
       );
     } else {
       rows = this.query<ConversationRow>(
         `SELECT * FROM ai_conversations
          WHERE workspaceId = ?
-         ORDER BY lastOpenedAt DESC`,
+         ORDER BY isPinned DESC, lastOpenedAt DESC`,
         [normalizedWsId]
       );
     }
@@ -320,8 +328,8 @@ export class AIConversationRepository {
     this.db.run(
       `INSERT INTO ai_conversations
         (id, workspaceId, title, model, createdAt, updatedAt, lastOpenedAt,
-         totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0)`,
+         isPinned, totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0)`,
       [
         id,
         normalizedWsId,
@@ -381,6 +389,34 @@ export class AIConversationRepository {
 
     const updated = await this.getConversation(id);
     if (!updated) throw new Error(`Conversation ${id} not found after update`);
+    return updated;
+  }
+
+  async pinConversation(id: string): Promise<AIConversation> {
+    const existing = await this.getConversation(id);
+    if (!existing) throw new Error(`Conversation ${id} not found`);
+    const now = new Date().toISOString();
+    this.db.run(
+      "UPDATE ai_conversations SET isPinned = 1, updatedAt = ? WHERE id = ?",
+      [now, id]
+    );
+    await this.persist();
+    const updated = await this.getConversation(id);
+    if (!updated) throw new Error(`Conversation ${id} not found after pin`);
+    return updated;
+  }
+
+  async unpinConversation(id: string): Promise<AIConversation> {
+    const existing = await this.getConversation(id);
+    if (!existing) throw new Error(`Conversation ${id} not found`);
+    const now = new Date().toISOString();
+    this.db.run(
+      "UPDATE ai_conversations SET isPinned = 0, updatedAt = ? WHERE id = ?",
+      [now, id]
+    );
+    await this.persist();
+    const updated = await this.getConversation(id);
+    if (!updated) throw new Error(`Conversation ${id} not found after unpin`);
     return updated;
   }
 
@@ -494,6 +530,18 @@ export class AIConversationRepository {
       [conversationId]
     );
 
+    await this.persist();
+  }
+
+  async deleteMessage(messageId: string): Promise<void> {
+    const rows = this.query<{ conversationId: string }>(
+      "SELECT conversationId FROM ai_conversation_messages WHERE id = ?",
+      [messageId],
+    );
+    if (rows.length === 0) return;
+    const conversationId = rows[0].conversationId;
+    this.db.run("DELETE FROM ai_conversation_messages WHERE id = ?", [messageId]);
+    await this.recalculateConversationUsage(conversationId);
     await this.persist();
   }
 
@@ -613,7 +661,7 @@ export class AIConversationRepository {
    * Used by Phase 2-D-6 backup restore to preserve original IDs and timestamps.
    */
   async upsertFromBackup(conv: {
-    conversation: { id: string; workspaceId: number | null; title: string; model: string; createdAt: string; updatedAt: string; lastOpenedAt: string; totalPromptTokens: number | null; totalCompletionTokens: number | null; totalTokens: number | null; totalCostUsd: number | null };
+    conversation: { id: string; workspaceId: number | null; title: string; model: string; createdAt: string; updatedAt: string; lastOpenedAt: string; isPinned?: boolean | number | null; totalPromptTokens: number | null; totalCompletionTokens: number | null; totalTokens: number | null; totalCostUsd: number | null };
     messages: { id: string; conversationId: string; role: string; content: string; createdAt: string; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; estimatedCostUsd: number | null }[];
   }): Promise<void> {
     const c = conv.conversation;
@@ -623,8 +671,8 @@ export class AIConversationRepository {
     this.db.run(
       `INSERT OR REPLACE INTO ai_conversations
         (id, workspaceId, title, model, createdAt, updatedAt, lastOpenedAt,
-         totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         isPinned, totalPromptTokens, totalCompletionTokens, totalTokens, totalCostUsd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         c.id,
         normalizedWsId,
@@ -633,6 +681,7 @@ export class AIConversationRepository {
         c.createdAt,
         c.updatedAt,
         c.lastOpenedAt,
+        c.isPinned ? 1 : 0,
         c.totalPromptTokens ?? 0,
         c.totalCompletionTokens ?? 0,
         c.totalTokens ?? 0,

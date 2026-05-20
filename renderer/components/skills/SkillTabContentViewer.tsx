@@ -1,12 +1,18 @@
 import React from "react";
-import type { SkillDefinition } from "../../../shared/skills/types";
+import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
 import { SkillFormRenderer } from "./SkillFormRenderer";
+import type { SkillFormState } from "./skillPromptBuilder";
 
 interface SkillTabContentViewerProps {
   skill: SkillDefinition;
+  project: SkillProjectRecord;
   modeId: string;
-  formData: Record<string, string>;
-  onFormChange: (data: Record<string, string>) => void;
+  formData: SkillFormState;
+  onFormChange: (data: SkillFormState) => void;
+  onProjectRename: (label: string) => void;
+  onSave: () => void;
+  onSaveAiAnalysis: (analysis: string) => void;
+  onBackToList: () => void;
 }
 
 /**
@@ -15,16 +21,26 @@ interface SkillTabContentViewerProps {
  */
 export function SkillTabContentViewer({
   skill,
+  project,
   modeId,
   formData,
   onFormChange,
+  onProjectRename,
+  onSave,
+  onSaveAiAnalysis,
+  onBackToList,
 }: SkillTabContentViewerProps) {
   return (
     <SkillFormRenderer
       skill={skill}
+      project={project}
       modeId={modeId}
       formData={formData}
       onFormChange={onFormChange}
+      onProjectRename={onProjectRename}
+      onSave={onSave}
+      onSaveAiAnalysis={onSaveAiAnalysis}
+      onBackToList={onBackToList}
     />
   );
 }

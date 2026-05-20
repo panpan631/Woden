@@ -8,7 +8,7 @@
 import { app, ipcMain } from "electron";
 import type { AIMessage } from "../../shared/ai/types";
 import type { FileReadResult, AIConversationMessage } from "../../shared/types";
-import { getAiSettings } from "../aiSettings";
+import { getActiveAiSettings } from "../aiProviderSettings";
 import { getAIClient } from "../services/ai/aiClient";
 import { parseFile } from "../services/fileParser";
 import {
@@ -72,7 +72,7 @@ export function registerAiWorkspaceHandlers(): void {
       workspaceContext?: string,
       model?: string
     ) => {
-      const settings = await getAiSettings(app.getPath("userData"));
+      const settings = await getActiveAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) {
         throw new Error("请先配置 API Key");
       }
@@ -171,7 +171,7 @@ export function registerAiWorkspaceHandlers(): void {
       messages: AIMessage[],
       workspaceContext?: string
     ) => {
-      const settings = await getAiSettings(app.getPath("userData"));
+      const settings = await getActiveAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) {
         throw new Error("请先配置 API Key");
       }

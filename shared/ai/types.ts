@@ -88,7 +88,15 @@ export interface AIErrorInfo {
 
 // ── Provider identification ───────────────────────────────────────────────────
 
-export type AIProvider = "deepseek" | "openai" | "anthropic" | "custom";
+export type AIProvider =
+  | "deepseek"
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "openrouter"
+  | "ollama"
+  | "azure"
+  | "custom";
 
 // ── Provider interface (contract for implementation in main process) ──────────
 

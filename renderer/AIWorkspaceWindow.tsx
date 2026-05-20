@@ -34,6 +34,7 @@ import {
   Paperclip,
   Send,
   Square,
+  Star,
   Trash2,
   User,
   X,
@@ -42,9 +43,11 @@ import {
   Plus,
   Edit3,
   Check,
+  ClipboardCopy,
   ChevronLeft,
   ChevronRight,
   Download,
+  RotateCcw,
 } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
@@ -52,6 +55,7 @@ import type { AIConversation, AIConversationMessage, ConversationUsageSummary } 
 import { calculateCost, formatTokenCount, formatCost } from "../shared/ai/costCalculator";
 import { normalizeModel } from "../shared/ai/modelCatalog";
 import { ModelSelector } from "./components/ai/ModelSelector";
+import { MarkdownRenderer } from "./components/ai/MarkdownRenderer";
 import { Button } from "./components/ui/button";
 import { getAvailableModels } from "../shared/ai/modelCatalog";
 import { Input } from "./components/ui/input";
@@ -77,7 +81,7 @@ type ExportFormat = "md" | "txt" | "json";
 export function generateAutoTitle(content: string): string {
   const cleaned = content.replace(/\s+/g, " ").trim();
   if (cleaned.length <= 40) return cleaned;
-  return cleaned.slice(0, 40) + "\u2026";
+  return cleaned.slice(0, 40) + "…";
 }
 
 // ── URL parameter parsing ────────────────────────────────────────────────────
@@ -87,7 +91,7 @@ function getUrlParams(): { workspaceId: number; label: string } {
   const searchParams = new URLSearchParams(hash.split("?")[1] ?? "");
   return {
     workspaceId: parseInt(searchParams.get("workspaceId") ?? "0", 10),
-    label: searchParams.get("label") ?? "AI \u52a9\u624b",
+    label: searchParams.get("label") ?? "AI 助手",
   };
 }
 
@@ -110,9 +114,9 @@ export function AIWorkspaceWindow() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50">
             <Bot size={24} className="text-red-400" />
           </div>
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI \u5de5\u4f5c\u7a7a\u95f4 API \u672a\u5c31\u7eea</h3>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI 工作空间 API 未就绪</h3>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-            \u9884\u52a0\u8f7d\u811a\u672c\u53ef\u80fd\u672a\u6b63\u786e\u52a0\u8f7d\u3002\u8bf7\u68c0\u67e5 preload \u8def\u5f84\u914d\u7f6e\u5e76\u91cd\u542f\u5e94\u7528\u3002
+            预加载脚本可能未正确加载。请检查 preload 路径配置并重启应用。
           </p>
         </div>
       </div>
@@ -155,11 +159,21 @@ export function AIWorkspaceWindow() {
     () => getAvailableModels(customModel),
     [customModel]
   );
+  const pinnedConversations = useMemo(
+    () => conversations.filter((item) => item.conversation.isPinned),
+    [conversations]
+  );
+  const recentConversations = useMemo(
+    () => conversations.filter((item) => !item.conversation.isPinned),
+    [conversations]
+  );
 
   // Phase 2-D-4: Export
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [conversationExportMenuId, setConversationExportMenuId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -437,7 +451,7 @@ export function AIWorkspaceWindow() {
     try {
       const conv = await window.workspace.aiConversation.create(
         effectiveWorkspaceId,
-        "\u65b0\u5bf9\u8bdd",
+        "新对话",
         selectedModel
       );
       if (activeConversationId) {
@@ -532,35 +546,62 @@ export function AIWorkspaceWindow() {
     [activeConversationId, conversations, loadConversationUsage]
   );
 
+  const handleTogglePin = useCallback(
+    async (e: React.MouseEvent, conv: AIConversation) => {
+      e.stopPropagation();
+      try {
+        const updated = conv.isPinned
+          ? await window.workspace.aiConversation.unpin(conv.id)
+          : await window.workspace.aiConversation.pin(conv.id);
+        setConversations((prev) =>
+          prev.map((item) =>
+            item.conversation.id === updated.id
+              ? { ...item, conversation: updated }
+              : item
+          )
+        );
+      } catch (err) {
+        console.warn("Failed to update pinned conversation:", err);
+      }
+    },
+    []
+  );
+
   // ── Phase 2-D-4: Export conversation ──────────────────────────────────
 
   const handleExport = useCallback(
-    async (format: ExportFormat) => {
-      if (!activeConversationId) return;
+    async (format: ExportFormat, conversationId = activeConversationId) => {
+      if (!conversationId) return;
       setExportMenuOpen(false);
       setExportSuccess(null);
       setExporting(true);
 
       try {
         const result = await window.workspace.aiConversation.export(
-          activeConversationId,
+          conversationId,
           format
         );
 
         if (result.success && result.filePath) {
-          setExportSuccess(`\u5bf9\u8bdd\u5df2\u5bfc\u51fa\u5230: ${result.filePath}`);
+          setExportSuccess(`对话已导出到: ${result.filePath}`);
           setTimeout(() => setExportSuccess(null), 8000);
         } else {
-          setError(result.error ?? "\u5bfc\u51fa\u5931\u8d25");
+          setError(result.error ?? "导出失败");
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "\u5bfc\u51fa\u5bf9\u8bdd\u65f6\u53d1\u751f\u9519\u8bef");
+        setError(err instanceof Error ? err.message : "导出对话时发生错误");
       } finally {
         setExporting(false);
       }
     },
     [activeConversationId]
   );
+
+  const copyMessage = useCallback(async (message: AIConversationMessage) => {
+    await navigator.clipboard.writeText(message.content);
+    setCopiedMessageId(message.id);
+    window.setTimeout(() => setCopiedMessageId(null), 2000);
+  }, []);
 
   // ── Close export menu on outside click ────────────────────────────────
 
@@ -581,8 +622,8 @@ export function AIWorkspaceWindow() {
 
   // ── Send message / start streaming ─────────────────────────────────────
 
-  const handleSend = useCallback(async () => {
-    const text = input.trim();
+  const handleSend = useCallback(async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
     if (!text && attachments.length === 0) return;
     if (streaming) return;
 
@@ -593,7 +634,7 @@ export function AIWorkspaceWindow() {
       try {
         const conv = await window.workspace.aiConversation.create(
           effectiveWorkspaceId,
-          "\u65b0\u5bf9\u8bdd",
+          "新对话",
           selectedModel
         );
         convId = conv.id;
@@ -603,7 +644,7 @@ export function AIWorkspaceWindow() {
           { conversation: conv, messages: [] },
         ]);
       } catch (err) {
-        setError("\u521b\u5efa\u5bf9\u8bdd\u5931\u8d25");
+        setError("创建对话失败");
         return;
       }
     }
@@ -611,7 +652,7 @@ export function AIWorkspaceWindow() {
     let userContent = text;
     if (attachments.length > 0) {
       const attachmentTexts = attachments.map(
-        (a) => `[\u9644\u4ef6: ${a.name}]\n${a.content.slice(0, 2000)}`
+        (a) => `[附件: ${a.name}]\n${a.content.slice(0, 2000)}`
       );
       userContent = `${text ? text + "\n\n" : ""}${attachmentTexts.join("\n\n---\n\n")}`;
     }
@@ -625,7 +666,7 @@ export function AIWorkspaceWindow() {
       setMessages((prev) => [...prev, savedMessage]);
 
       const conv = conversations.find((c) => c.conversation.id === convId);
-      if (conv && conv.conversation.title === "\u65b0\u5bf9\u8bdd") {
+      if (conv && conv.conversation.title === "新对话") {
         const autoTitle = generateAutoTitle(userContent);
         if (autoTitle) {
           await window.workspace.aiConversation.updateTitle(convId, autoTitle);
@@ -672,7 +713,7 @@ export function AIWorkspaceWindow() {
       setStreamId(sid);
     } catch (err) {
       setStreaming(false);
-      setError(err instanceof Error ? err.message : "\u53d1\u9001\u6d88\u606f\u5931\u8d25");
+      setError(err instanceof Error ? err.message : "发送消息失败");
     }
   }, [
     input,
@@ -685,13 +726,27 @@ export function AIWorkspaceWindow() {
     conversations,
   ]);
 
+  const retryAssistantMessage = useCallback(
+    async (message: AIConversationMessage, index: number) => {
+      if (message.role !== "assistant" || streaming) return;
+      const previousUser = [...messages.slice(0, index)].reverse().find((item) => item.role === "user");
+      if (!previousUser) return;
+      if (message.id) {
+        await window.workspace.aiConversation.deleteMessage(message.id).catch(() => {});
+      }
+      setMessages((current) => current.filter((item) => item.id !== message.id));
+      void handleSend(previousUser.content);
+    },
+    [handleSend, messages, streaming],
+  );
+
   // ── Stop generation ─────────────────────────────────────────────────────
 
   const handleStop = useCallback(async () => {
     if (streamId) {
       await window.workspace.aiWorkspace.stopStream(streamId);
       if (streamingContent) {
-        const partialContent = streamingContent + "\n\n[\u751f\u6210\u5df2\u505c\u6b62]";
+        const partialContent = streamingContent + "\n\n[生成已停止]";
         const activeId = activeConversationIdRef.current;
         if (activeId) {
           try {
@@ -790,7 +845,7 @@ export function AIWorkspaceWindow() {
           {
             name: file.name,
             path: "",
-            content: `[\u62d6\u653e\u6587\u4ef6: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
+            content: `[拖放文件: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
           },
         ]);
       }
@@ -833,10 +888,10 @@ export function AIWorkspaceWindow() {
     const diffHour = Math.floor(diffMs / 3600000);
     const diffDay = Math.floor(diffMs / 86400000);
 
-    if (diffMin < 1) return "\u521a\u521a";
-    if (diffMin < 60) return `${diffMin} \u5206\u949f\u524d`;
-    if (diffHour < 24) return `${diffHour} \u5c0f\u65f6\u524d`;
-    if (diffDay < 7) return `${diffDay} \u5929\u524d`;
+    if (diffMin < 1) return "刚刚";
+    if (diffMin < 60) return `${diffMin} 分钟前`;
+    if (diffHour < 24) return `${diffHour} 小时前`;
+    if (diffDay < 7) return `${diffDay} 天前`;
 
     return d.toLocaleDateString("zh-CN", {
       month: "numeric",
@@ -858,19 +913,84 @@ export function AIWorkspaceWindow() {
     if (cost) parts.push(cost);
     return (
       <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-        {parts.join(" \u00b7 ")}
+        {parts.join(" · ")}
       </p>
     );
   };
 
   // ── Loading state ───────────────────────────────────────────────────────
 
+  const renderConversationItem = (item: ConversationListItem) => {
+    const conv = item.conversation;
+    const isActive = conv.id === activeConversationId;
+    return (
+      <div
+        key={conv.id}
+        className={cn(
+          "group relative flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 transition-colors",
+          isActive
+            ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+        )}
+        onClick={() => void switchConversation(conv.id)}
+      >
+        <MessageSquare size={13} className="shrink-0 opacity-60" />
+        <div className="min-w-0 flex-1">
+          {renamingId === conv.id ? (
+            <input
+              ref={renameInputRef}
+              type="text"
+              value={renameValue}
+              onChange={(event) => setRenameValue(event.target.value)}
+              onKeyDown={(event) => handleRenameKeyDown(event, conv.id)}
+              onBlur={() => void handleConfirmRename(conv.id)}
+              onClick={(event) => event.stopPropagation()}
+              className="w-full rounded border border-[var(--input-border)] bg-[var(--input-bg)] px-1 py-0.5 text-xs focus:border-[var(--accent)] focus:outline-none"
+            />
+          ) : (
+            <>
+              <p className="truncate text-xs font-medium leading-tight">{conv.title}</p>
+              <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                {formatTime(conv.updatedAt)}
+                {conv.workspaceId === null && <span className="ml-1 text-[var(--text-secondary)] opacity-70">· 全局</span>}
+              </p>
+            </>
+          )}
+        </div>
+        <div className={cn("flex items-center gap-0.5", isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
+          {deleteConfirmId === conv.id ? (
+            <>
+              <button type="button" onClick={(event) => { event.stopPropagation(); void handleDeleteConfirm(conv.id); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--accent)] hover:bg-[var(--sidebar-hover)]" title="确认删除">
+                <Check size={11} />
+              </button>
+              <button type="button" onClick={(event) => { event.stopPropagation(); setDeleteConfirmId(null); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="取消">
+                <X size={11} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={(event) => handleStartRename(event, conv.id, conv.title)} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名">
+                <Edit3 size={11} />
+              </button>
+              <button type="button" onClick={(event) => void handleTogglePin(event, conv)} className={cn("flex h-5 w-5 items-center justify-center rounded hover:bg-[var(--sidebar-hover)]", conv.isPinned ? "text-[var(--accent)]" : "text-[var(--text-secondary)]")} title={conv.isPinned ? "取消收藏" : "收藏置顶"}>
+                <Star size={11} fill={conv.isPinned ? "currentColor" : "none"} />
+              </button>
+              <button type="button" onClick={(event) => { event.stopPropagation(); setDeleteConfirmId(conv.id); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除">
+                <Trash2 size={11} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
         <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
           <Bot size={18} className="animate-pulse" />
-          {"\u6b63\u5728\u52a0\u8f7d\u2026"}
+          {"正在加载…"}
         </div>
       </div>
     );
@@ -898,7 +1018,7 @@ export function AIWorkspaceWindow() {
         {/* Sidebar Header */}
         <div className="flex items-center justify-between border-b border-[var(--content-border)] px-3 py-3">
           <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-            {"\u5bf9\u8bdd"}
+            {"对话"}
           </span>
           <Button
             variant="ghost"
@@ -920,7 +1040,7 @@ export function AIWorkspaceWindow() {
             className="w-full justify-start gap-1.5 text-xs"
           >
             <Plus size={13} />
-            {"\u65b0\u5efa\u5bf9\u8bdd"}
+            {"新建对话"}
           </Button>
         </div>
 
@@ -928,23 +1048,32 @@ export function AIWorkspaceWindow() {
         <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
           {loadingConversations && conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
-              <p className="text-xs text-[var(--text-secondary)]">{"\u52a0\u8f7d\u4e2d\u2026"}</p>
+              <p className="text-xs text-[var(--text-secondary)]">{"加载中…"}</p>
             </div>
           ) : conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
               <MessageSquare size={20} className="mx-auto mb-2 text-[var(--text-secondary)] opacity-60" />
-              <p className="text-xs text-[var(--text-secondary)]">{"\u6682\u65e0\u5bf9\u8bdd"}</p>
+              <p className="text-xs text-[var(--text-secondary)]">{"暂无对话"}</p>
               <p className="text-[11px] text-[var(--text-secondary)] opacity-70 mt-1">
-                {"\u70b9\u51fb\u4e0a\u65b9\u6309\u94ae\u521b\u5efa"}
+                {"点击上方按钮创建"}
               </p>
             </div>
           ) : (
-            conversations.map((item) => {
+            conversations.map((item, index) => {
               const conv = item.conversation;
               const isActive = conv.id === activeConversationId;
+              const previous = conversations[index - 1]?.conversation;
+              const showPinnedHeader = conv.isPinned && !previous?.isPinned;
+              const showRecentHeader = !conv.isPinned && (index === 0 || previous?.isPinned);
               return (
-                <div
-                  key={conv.id}
+                <div key={conv.id}>
+                  {showPinnedHeader && (
+                    <p className="px-2 pb-1 pt-2 text-[10px] font-medium text-[var(--text-secondary)]">已收藏</p>
+                  )}
+                  {showRecentHeader && (
+                    <p className="px-2 pb-1 pt-2 text-[10px] font-medium text-[var(--text-secondary)]">最近</p>
+                  )}
+                  <div
                   className={cn(
                     "group relative flex items-center gap-1 rounded-lg px-2.5 py-2 cursor-pointer transition-colors",
                     isActive
@@ -977,7 +1106,7 @@ export function AIWorkspaceWindow() {
                         <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
                           {formatTime(conv.updatedAt)}
                           {conv.workspaceId === null && (
-                            <span className="ml-1 text-[var(--text-secondary)] opacity-70">\u00b7 \u5168\u5c40</span>
+                            <span className="ml-1 text-[var(--text-secondary)] opacity-70">· 全局</span>
                           )}
                         </p>
                       </>
@@ -1026,6 +1155,48 @@ export function AIWorkspaceWindow() {
                         </button>
                         <button
                           type="button"
+                          onClick={(e) => void handleTogglePin(e, conv)}
+                          className={cn(
+                            "h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100",
+                            conv.isPinned ? "text-[var(--accent)] opacity-100" : "text-[var(--text-secondary)]"
+                          )}
+                          title={conv.isPinned ? "取消收藏" : "收藏置顶"}
+                        >
+                          <Star size={11} fill={conv.isPinned ? "currentColor" : "none"} />
+                        </button>
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConversationExportMenuId((current) => current === conv.id ? null : conv.id);
+                            }}
+                            className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] opacity-0 group-hover:opacity-100"
+                            title="导出对话"
+                          >
+                            <Download size={11} />
+                          </button>
+                          {conversationExportMenuId === conv.id && (
+                            <div className="absolute right-0 top-6 z-50 w-32 rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] py-1 shadow-lg">
+                              {(["md", "txt", "json"] as ExportFormat[]).map((format) => (
+                                <button
+                                  key={format}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConversationExportMenuId(null);
+                                    void handleExport(format, conv.id);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                                >
+                                  {format === "md" ? "Markdown" : format === "txt" ? "TXT" : "JSON"}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setDeleteConfirmId(conv.id);
@@ -1037,6 +1208,7 @@ export function AIWorkspaceWindow() {
                         </button>
                       </>
                     )}
+                  </div>
                   </div>
                 </div>
               );
@@ -1159,11 +1331,11 @@ export function AIWorkspaceWindow() {
             </div>
           ) : (
             <>
-              {messages.map((msg) => (
+              {messages.map((msg, index) => (
                 <div
                   key={msg.id || Math.random().toString()}
                   className={cn(
-                    "flex gap-3",
+                    "group relative flex gap-3",
                     msg.role === "user" ? "justify-end" : "justify-start"
                   )}
                 >
@@ -1174,15 +1346,37 @@ export function AIWorkspaceWindow() {
                   )}
                   <div
                     className={cn(
-                      "max-w-[75%] rounded-2xl px-4 py-2.5",
+                      "relative max-w-[75%] rounded-2xl px-4 py-2.5",
                       msg.role === "user"
                         ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-br-md"
                         : "bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md"
                     )}
                   >
-                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                      {msg.content}
-                    </p>
+                    <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => void copyMessage(msg)}
+                        className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--content-border)] bg-[var(--content-bg)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
+                        title="复制消息"
+                      >
+                        {copiedMessageId === msg.id ? <Check size={12} /> : <ClipboardCopy size={12} />}
+                      </button>
+                      {msg.role === "assistant" && (
+                        <button
+                          type="button"
+                          onClick={() => void retryAssistantMessage(msg, index)}
+                          className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--content-border)] bg-[var(--content-bg)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
+                          title="重新生成"
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      )}
+                    </div>
+                    {msg.role === "assistant" ? (
+                      <MarkdownRenderer content={msg.content} />
+                    ) : (
+                      <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                    )}
                     {msg.role === "assistant" && renderMessageUsage(msg)}
                     <p
                       className={cn(
@@ -1208,10 +1402,8 @@ export function AIWorkspaceWindow() {
                     <Bot size={14} className="text-[var(--text-secondary)]" />
                   </div>
                   <div className="max-w-[75%] rounded-2xl px-4 py-2.5 bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md">
-                    <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                      {streamingContent}
-                      <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
-                    </p>
+                    <MarkdownRenderer content={streamingContent} />
+                    <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
                   </div>
                 </div>
               )}
@@ -1260,7 +1452,7 @@ export function AIWorkspaceWindow() {
 
         {/* Input Area */}
         <div className="border-t border-[var(--content-border)] bg-white px-4 py-3">
-          <div className="flex items-end gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-orange-100 transition-colors">
+          <div className="flex items-end gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)]/20 transition-colors">
             <button
               type="button"
               onClick={handlePickFiles}

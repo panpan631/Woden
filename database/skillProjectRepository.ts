@@ -188,6 +188,11 @@ export function deleteProject(id: string): boolean {
   return true;
 }
 
+export function clearAll(): void {
+  const d = requireDb();
+  d.run("DELETE FROM skill_projects");
+}
+
 // ── Phase Skill-1.5: New methods ─────────────────────────────────────────────
 
 export function saveAiAnalysis(id: string, analysis: string): SkillProjectRecord | null {

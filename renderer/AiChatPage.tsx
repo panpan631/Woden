@@ -3,7 +3,9 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Bot,
+  Check,
   ClipboardCopy,
+  Download,
   Eraser,
   File as FileIcon,
   FileText,
@@ -12,6 +14,7 @@ import {
   Paperclip,
   Presentation,
   RefreshCw,
+  RotateCcw,
   Send,
   Settings,
   Trash2,
@@ -24,6 +27,7 @@ import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Textarea } from "./components/ui/textarea";
 import { WorkspaceContextPanel } from "./components/WorkspaceContextPanel";
+import { MarkdownRenderer } from "./components/ai/MarkdownRenderer";
 
 // ── Primitive components ──────────────────────────────────────────────────────
 
@@ -40,10 +44,12 @@ const QUICK_PROMPTS: { label: string; text: string }[] = [
 
 function ChatBubble({
   message,
-  onDelete
+  onDelete,
+  onRetry
 }: {
   message: ChatMessage;
   onDelete: () => void;
+  onRetry?: () => void;
 }) {
   const isUser = message.role === "user";
   const [copied, setCopied] = useState(false);
@@ -51,12 +57,21 @@ function ChatBubble({
   function handleCopy() {
     void navigator.clipboard.writeText(message.content).then(() => {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => setCopied(false), 2000);
     });
   }
 
   return (
-    <div className={`group flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+    <div className={`group relative flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+      {/* Copy icon - top right corner on hover */}
+      <button
+        onClick={handleCopy}
+        className="absolute -top-2 right-0 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-400 opacity-0 shadow-sm transition-opacity hover:text-zinc-700 group-hover:opacity-100"
+        title="复制消息"
+      >
+        {copied ? <Check size={12} className="text-green-600" /> : <ClipboardCopy size={12} />}
+      </button>
+
       {/* Avatar */}
       <div
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
@@ -75,7 +90,11 @@ function ChatBubble({
               : "rounded-tl-sm border border-zinc-200 bg-white text-zinc-800"
           }`}
         >
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          {isUser ? (
+            <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          ) : (
+            <MarkdownRenderer content={message.content} />
+          )}
         </div>
 
         {/* Actions row (shown on hover) */}
@@ -84,15 +103,18 @@ function ChatBubble({
             isUser ? "justify-end" : "justify-start"
           }`}
         >
-          <Button
-            onClick={handleCopy}
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1 text-xs text-zinc-400 hover:text-zinc-700"
-          >
-            <ClipboardCopy size={11} />
-            {copied ? "已复制" : "复制"}
-          </Button>
+          {!isUser && onRetry && (
+            <Button
+              onClick={onRetry}
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1 text-xs text-zinc-400 hover:text-zinc-700"
+              title="重新生成"
+            >
+              <RotateCcw size={11} />
+              重试
+            </Button>
+          )}
           <Button
             onClick={onDelete}
             variant="ghost"
@@ -201,7 +223,7 @@ export function AiChatPage({
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [readingAttachments, setReadingAttachments] = useState(false);
-  const [exportingChat, setExportingChat] = useState<"markdown" | "word" | "pdf" | null>(null);
+  const [exportingChat, setExportingChat] = useState<"markdown" | "txt" | "json" | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<() => void>(() => {});
 
@@ -386,16 +408,15 @@ export function AiChatPage({
     setError(null);
   }
 
-  async function exportChat(format: "markdown" | "word" | "pdf") {
+  async function exportChat(format: "markdown" | "txt" | "json") {
     setExportingChat(format);
     setError(null);
     try {
-      const result =
-        format === "markdown"
-          ? await window.workspace.exportChatMarkdown(workspace.name, messages)
-          : format === "word"
-            ? await window.workspace.exportChatWord(workspace.name, messages)
-            : await window.workspace.exportChatPdf(workspace.name, messages);
+      const result = await window.workspace.exportConversation?.(
+        workspace.name,
+        messages,
+        format,
+      ) ?? { canceled: true };
       if (!result.canceled) {
         setError(`聊天记录已导出：${result.filePath ?? ""}`);
       }
@@ -511,13 +532,13 @@ export function AiChatPage({
             {exportingChat === "markdown" ? <RefreshCw size={15} className="animate-spin" /> : <FileText size={15} />}
             导出 Markdown
           </Button>
-          <Button variant="ghost" onClick={() => void exportChat("word")} disabled={messages.length === 0 || exportingChat !== null} title="导出 Word">
-            {exportingChat === "word" ? <RefreshCw size={15} className="animate-spin" /> : <Presentation size={15} />}
-            导出 Word
+          <Button variant="ghost" onClick={() => void exportChat("txt")} disabled={messages.length === 0 || exportingChat !== null} title="导出 TXT">
+            {exportingChat === "txt" ? <RefreshCw size={15} className="animate-spin" /> : <FileType size={15} />}
+            导出 TXT
           </Button>
-          <Button variant="ghost" onClick={() => void exportChat("pdf")} disabled={messages.length === 0 || exportingChat !== null} title="导出 PDF">
-            {exportingChat === "pdf" ? <RefreshCw size={15} className="animate-spin" /> : <FileType size={15} />}
-            导出 PDF
+          <Button variant="ghost" onClick={() => void exportChat("json")} disabled={messages.length === 0 || exportingChat !== null} title="导出 JSON">
+            {exportingChat === "json" ? <RefreshCw size={15} className="animate-spin" /> : <Download size={15} />}
+            导出 JSON
           </Button>
           <Button variant="ghost" onClick={startNewConversation} title="新建对话">
             <MessageSquarePlus size={15} />
@@ -573,6 +594,19 @@ export function AiChatPage({
                 key={i}
                 message={msg}
                 onDelete={() => deleteDisplayMessage(i)}
+                onRetry={
+                  msg.role === "assistant" && i > 0 && displayMessages[i - 1].role === "user"
+                    ? () => {
+                        // Delete this AI reply and the last user message, then re-send
+                        const userMsg = displayMessages[i - 1];
+                        setMessages((prev) => {
+                          const newMsgs = prev.filter((m) => m !== msg && m !== userMsg);
+                          return newMsgs;
+                        });
+                        setInput(userMsg.content);
+                      }
+                    : undefined
+                }
               />
             ))}
 

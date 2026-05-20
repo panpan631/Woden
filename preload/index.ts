@@ -29,6 +29,8 @@ const workspaceApi: WorkspaceApi = {
   skillProjects: {
     list: (skillId?: string) => ipcRenderer.invoke("skillProject:list", skillId),
     export: (projectId: string, format: string) => ipcRenderer.invoke("skillProject:export", projectId, format),
+    exportPrompt: (defaultName: string, content: string) =>
+      ipcRenderer.invoke("skillProject:exportPrompt", defaultName, content),
     get: (id: string) => ipcRenderer.invoke("skillProject:get", id),
     create: (params: { skillId: string; tabLabel: string; modeId: string; formData?: string }) =>
       ipcRenderer.invoke("skillProject:create", params),
@@ -92,6 +94,14 @@ const workspaceApi: WorkspaceApi = {
   saveAiSettings: (settings: AiSettings) => ipcRenderer.invoke("ai:saveSettings", settings),
   sendAiMessage: (messages: ChatMessage[], settings: AiSettings) =>
     ipcRenderer.invoke("ai:sendMessage", messages, settings),
+  aiProviders: {
+    list: () => ipcRenderer.invoke("aiProvider:list"),
+    getActive: () => ipcRenderer.invoke("aiProvider:getActive"),
+    setActive: (id: string) => ipcRenderer.invoke("aiProvider:setActive", id),
+    create: (input) => ipcRenderer.invoke("aiProvider:create", input),
+    update: (id, input) => ipcRenderer.invoke("aiProvider:update", id, input),
+    delete: (id: string) => ipcRenderer.invoke("aiProvider:delete", id),
+  },
 
   // Chat history
   getChatHistory: (workspaceId: number) =>
@@ -196,12 +206,18 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("conversation:updateTitle", id, title),
     updateModel: (id: string, model: string) =>
       ipcRenderer.invoke("conversation:updateModel", id, model),
+    pin: (id: string) =>
+      ipcRenderer.invoke("conversation:pin", id),
+    unpin: (id: string) =>
+      ipcRenderer.invoke("conversation:unpin", id),
     delete: (id: string) =>
       ipcRenderer.invoke("conversation:delete", id),
     listMessages: (conversationId: string) =>
       ipcRenderer.invoke("conversation:listMessages", conversationId),
     addMessage: (conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }) =>
       ipcRenderer.invoke("conversation:addMessage", conversationId, role, content, usage),
+    deleteMessage: (messageId: string) =>
+      ipcRenderer.invoke("conversation:deleteMessage", messageId),
     deleteMessages: (conversationId: string) =>
       ipcRenderer.invoke("conversation:deleteMessages", conversationId),
     getLastActive: (workspaceId: number | null) =>
@@ -222,8 +238,11 @@ const workspaceApi: WorkspaceApi = {
 
   // ── Backup & Restore (Phase 2-D-6) ───────────────────────────────────
   backup: {
-    export: () => ipcRenderer.invoke("backup:export"),
-    import: () => ipcRenderer.invoke("backup:import"),
+    export: (options?: import("../shared/backupTypes").SelectiveExportOptions) =>
+      ipcRenderer.invoke("backup:export", options),
+    previewImport: () => ipcRenderer.invoke("backup:previewImport"),
+    import: (mode?: import("../shared/backupTypes").ImportMode) =>
+      ipcRenderer.invoke("backup:import", mode),
   },
 
   // ── Update Notification (Phase 3-B) ──────────────────────────────────
@@ -238,6 +257,16 @@ const workspaceApi: WorkspaceApi = {
     clearLogs: () => ipcRenderer.invoke("crashLog:clearLogs"),
     getLogCount: () => ipcRenderer.invoke("crashLog:getLogCount"),
     getFilePath: () => ipcRenderer.invoke("crashLog:getFilePath"),
+  },
+
+  // ── Settings (Phase Skill-1.7) ────────────────────────────────────────────
+  settings: {
+    getAll: () => ipcRenderer.invoke("settings:getAll"),
+    setLoginItem: (enabled: boolean) => ipcRenderer.invoke("settings:setLoginItem", enabled),
+    setMinimizeToTray: (enabled: boolean) => ipcRenderer.invoke("settings:setMinimizeToTray", enabled),
+    setFontSize: (size: "small" | "medium" | "large") => ipcRenderer.invoke("settings:setFontSize", size),
+    setTheme: (theme: "system" | "light" | "dark") => ipcRenderer.invoke("settings:setTheme", theme),
+    setLanguage: (language: string) => ipcRenderer.invoke("settings:setLanguage", language),
   },
 };
 

@@ -7,6 +7,52 @@
 
 ## 1. Directory Boundaries
 
+### Phase Skill-1.6 + AI-Provider Files
+
+New:
+- `database/aiProviderRepository.ts` — SQLite repository for `ai_providers`.
+- `main/aiProviderSettings.ts` — active Provider settings adapter with legacy fallback.
+- `main/ipc/aiProviderHandlers.ts` — thin IPC handlers for `aiProvider:*`.
+- `renderer/AIProviderPage.tsx` — AI Provider management page.
+- `tests/aiProviderRepository.test.ts` — required AI Provider repository tests.
+- `tests/aiProviderRepository.extra.test.ts` — additional migration and edge-case tests.
+- `tests/skillCategory.test.ts` — required skill category repository tests.
+
+Modified:
+- `database/skillCategoryRepository.ts` — local persistence and built-in category protection.
+- `database/aiConversationRepository.ts` — `isPinned` conversation field and pin/unpin repository methods.
+- `main/index.ts` — startup registration for skill categories and AI Provider repository.
+- `main/ipc/aiHandlers.ts` and `main/ipc/aiWorkspaceHandlers.ts` — AI calls read the active Provider settings first.
+- `main/ipc/aiConversationHandlers.ts` — `conversation:pin` and `conversation:unpin`.
+- `preload/index.ts` — exposes `aiProviders` and conversation pin/unpin APIs.
+- `shared/types.ts` and `shared/ai/types.ts` — AI Provider and conversation API surface.
+- `renderer/App.tsx` — adds the `AI 配置` navigation entry.
+- `renderer/SettingsPage.tsx` — old model configuration replaced by navigation to `AI 配置`.
+- `renderer/SkillsPage.tsx` — editable category filter bar.
+- `renderer/components/skills/SkillFormRenderer.tsx` — vertical product thinking workflow.
+- `renderer/components/skills/SkillTabContentViewer.tsx` — passes project lifecycle callbacks to the form renderer.
+- `renderer/AIWorkspaceWindow.tsx` — conversation favorite/pin controls and direct UTF-8 text.
+
+### Phase Skill-1.7 Files
+
+New:
+- `renderer/components/ai/MarkdownRenderer.tsx` — Markdown and code-block renderer for AI replies.
+- `renderer/components/skills/skillPromptBuilder.ts` — pure prompt/background/placeholder helpers for the product thinking framework.
+- `main/services/backupServiceHelpers.ts` — backup schema normalization and import/upsert helpers.
+- `main/ipc/settingsHandlers.ts` — application settings IPC for login item, minimize-to-tray, theme/language placeholders, and font size.
+- `tests/backup.test.ts` — v9 backup rule tests for full/selective export, preview, merge, and overwrite.
+
+Modified:
+- `main/services/backupService.ts` — v9 backup structure, selective export, import preview, merge/overwrite mode, AI Provider API key sanitization.
+- `main/ipc/backupHandlers.ts` — native save/open dialog integration for v9 backups.
+- `shared/backupTypes.ts` — v9 backup schema and import/export option types.
+- `database/skillProjectRepository.ts` — clear-all helper for overwrite import.
+- `database/aiProviderRepository.ts` — clear-custom helper for overwrite import.
+- `database/aiConversationRepository.ts`, `main/ipc/aiConversationHandlers.ts`, `preload/index.ts`, `shared/types.ts` — single-message delete API for AI retry.
+- `renderer/AIWorkspaceWindow.tsx` and `renderer/AiChatPage.tsx` — AI message Markdown/copy/retry/export improvements.
+- `renderer/SettingsPage.tsx` — application/display/shortcut settings and backup dialogs.
+- `renderer/components/skills/SkillFormRenderer.tsx` — background-first flow, loading state, chapter AI, full Prompt export.
+
 | Directory | Responsibility | Allowed Imports | Banned Imports |
 |-----------|---------------|----------------|----------------|
 | `renderer/` | UI components, pages, styling | `react`, `lucide-react`, `framer-motion`, `shared/` types | `fs`, `path`, `electron`, `os`, `child_process`, `better-sqlite3`, `sql.js` |

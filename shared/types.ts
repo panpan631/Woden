@@ -98,6 +98,28 @@ export interface AiSettings {
   model: string;
 }
 
+export type AiProviderKind =
+  | "deepseek"
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "openrouter"
+  | "ollama"
+  | "azure"
+  | "custom";
+
+export interface AiProviderRecord {
+  id: string;
+  name: string;
+  provider: AiProviderKind;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  isActive: boolean;
+  isBuiltIn: boolean;
+  createdAt: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
@@ -212,6 +234,7 @@ export interface AIConversation {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string;
+  isPinned?: boolean;
   // Phase 2-D-2: Aggregate usage
   totalPromptTokens: number;
   totalCompletionTokens: number;
@@ -243,11 +266,14 @@ export interface AIConversationRepository {
   updateConversationTitle(id: string, title: string): Promise<AIConversation>;
   /** Phase 2-D-3: Update conversation model. */
   updateConversationModel(id: string, model: string): Promise<AIConversation>;
+  pinConversation(id: string): Promise<AIConversation>;
+  unpinConversation(id: string): Promise<AIConversation>;
   deleteConversation(id: string): Promise<void>;
 
   // Message CRUD
   listMessages(conversationId: string): Promise<AIConversationMessage[]>;
   addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }): Promise<AIConversationMessage>;
+  deleteMessage(messageId: string): Promise<void>;
   deleteMessages(conversationId: string): Promise<void>;
 
   // Usage (Phase 2-D-2)
@@ -314,6 +340,7 @@ export interface SkillProjectApi {
   list(skillId?: string): Promise<import("./skills/types").SkillProjectRecord[]>;
   /** Export skill project to a file. */
   export(projectId: string, format: string): Promise<{ success: boolean; filePath?: string } | null>;
+  exportPrompt(defaultName: string, content: string): Promise<{ success: boolean; filePath?: string } | null>;
   get(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
   create(params: { skillId: string; tabLabel: string; modeId: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord>;
   update(id: string, data: { tabLabel?: string; modeId?: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord | null>;
@@ -375,9 +402,12 @@ export interface AiConversationApi {
   updateTitle(id: string, title: string): Promise<AIConversation>;
   /** Phase 2-D-3: Update conversation model. */
   updateModel(id: string, model: string): Promise<AIConversation>;
+  pin(id: string): Promise<AIConversation>;
+  unpin(id: string): Promise<AIConversation>;
   delete(id: string): Promise<void>;
   listMessages(conversationId: string): Promise<AIConversationMessage[]>;
   addMessage(conversationId: string, role: "user" | "assistant" | "system", content: string, usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; estimatedCostUsd?: number | null }): Promise<AIConversationMessage>;
+  deleteMessage(messageId: string): Promise<void>;
   deleteMessages(conversationId: string): Promise<void>;
   getLastActive(workspaceId: number | null): Promise<AIConversation | null>;
   touch(id: string): Promise<void>;
@@ -387,21 +417,48 @@ export interface AiConversationApi {
   export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
 }
 
+export interface AiProviderApi {
+  list(): Promise<AiProviderRecord[]>;
+  getActive(): Promise<AiProviderRecord | null>;
+  setActive(id: string): Promise<AiProviderRecord | null>;
+  create(input: Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt">): Promise<AiProviderRecord>;
+  update(id: string, input: Partial<Omit<AiProviderRecord, "id" | "isActive" | "isBuiltIn" | "createdAt">>): Promise<AiProviderRecord | null>;
+  delete(id: string): Promise<boolean>;
+}
+
 export interface OnboardingApi {
   isFirstRun(): Promise<boolean>;
   complete(): Promise<void>;
 }
 
 export interface BackupApi {
-  export(): Promise<import("./backupTypes").BackupResult>;
-  import(): Promise<import("./backupTypes").BackupResult>;
+  export(options?: import("./backupTypes").SelectiveExportOptions): Promise<import("./backupTypes").BackupResult>;
+  previewImport(): Promise<import("./backupTypes").ImportPreview | null>;
+  import(mode?: import("./backupTypes").ImportMode): Promise<import("./backupTypes").BackupResult>;
+}
+
+export interface SettingsApi {
+  getAll(): Promise<{
+    autoLaunch: boolean;
+    minimizeToTray: boolean;
+    language: string;
+    theme: "system" | "light" | "dark";
+    fontSize: "small" | "medium" | "large";
+  }>;
+  setLoginItem(enabled: boolean): Promise<{ success: boolean; error?: string }>;
+  setMinimizeToTray(enabled: boolean): Promise<{ success: boolean }>;
+  setFontSize(size: "small" | "medium" | "large"): Promise<{ success: boolean }>;
+  setTheme(theme: "system" | "light" | "dark"): Promise<{ success: boolean }>;
+  setLanguage(language: string): Promise<{ success: boolean }>;
 }
 
 export interface WorkspaceApi {
+  settings: SettingsApi;
   backup: BackupApi;
   skills: SkillApi;
   skillCategories: SkillCategoryApi;
   skillProjects: SkillProjectApi;
+  aiProviders: AiProviderApi;
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;
@@ -462,6 +519,8 @@ export interface WorkspaceApi {
   exportChatMarkdown(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
   exportChatWord(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
   exportChatPdf(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
+  /** New unified export: markdown | txt | json */
+  exportConversation?(workspaceName: string, messages: ChatMessage[], format: "markdown" | "txt" | "json"): Promise<ExportResult>;
 
   // Context Builder
   buildWorkspaceContext(workspaceId: number, options?: BuildContextOptions): Promise<BuiltContext>;

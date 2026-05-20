@@ -18,6 +18,7 @@ const CHANNELS = {
   UPDATE_LAST_USED: "skillProject:updateLastUsed",
   MARK_COMPLETED: "skillProject:markCompleted",
   EXPORT: "skillProject:export",
+  EXPORT_PROMPT: "skillProject:exportPrompt",
 } as const;
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
@@ -193,6 +194,25 @@ ipcMain.handle(
       return { success: true, filePath: result.filePath };
     } catch (err) {
       console.error("Export failed:", err);
+      return { success: false };
+    }
+  }
+);
+
+ipcMain.handle(
+  CHANNELS.EXPORT_PROMPT,
+  async (_event, defaultName: string, content: string): Promise<{ success: boolean; filePath?: string } | null> => {
+    const result = await dialog.showSaveDialog({
+      title: "保存完整 Prompt",
+      defaultPath: defaultName,
+      filters: [{ name: "文本文件", extensions: ["txt"] }],
+    });
+    if (result.canceled || !result.filePath) return { success: false };
+    try {
+      fs.writeFileSync(result.filePath, content, "utf-8");
+      return { success: true, filePath: result.filePath };
+    } catch (error) {
+      console.error("Export prompt failed:", error);
       return { success: false };
     }
   }

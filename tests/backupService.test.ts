@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { BackupService } from "../main/services/backupService";
 import type { Workspace, VaultItem, AIConversation, AIConversationMessage } from "../shared/types";
-import type { BackupData, ConversationBackup } from "../shared/backupTypes";
+import type { BackupData, ConversationBackup, WodenBackupData } from "../shared/backupTypes";
 
 // ── Mock node:fs/promises ─────────────────────────────────────────────────────
 
@@ -227,14 +227,14 @@ describe("exportBackup", () => {
 
     // Verify the written JSON content
     const writeArg = mockWriteFile.mock.calls[0][1];
-    const parsed: BackupData = JSON.parse(writeArg);
-    expect(parsed.version).toBe("1.0.0");
+    const parsed: WodenBackupData = JSON.parse(writeArg);
+    expect(parsed.version).toBe("9");
     expect(parsed.exportedAt).toBeDefined();
-    expect(parsed.appVersion).toBe("1.0.0");
-    expect(parsed.workspaces).toHaveLength(1);
-    expect(parsed.vaultItems).toHaveLength(1);
-    expect(parsed.conversations).toHaveLength(1);
-    expect(parsed.conversations[0].messages).toHaveLength(1);
+    expect(parsed.exportType).toBe("full");
+    expect(parsed.data.workspaces).toHaveLength(1);
+    expect(parsed.data.vaultEntries).toHaveLength(1);
+    expect(parsed.data.conversations).toHaveLength(1);
+    expect(parsed.data.conversations[0].messages).toHaveLength(1);
 
     // Verify result
     expect(result.success).toBe(true);
@@ -257,10 +257,10 @@ describe("exportBackup", () => {
     const result = await service.exportBackup(FILE_PATH);
 
     const writeArg = mockWriteFile.mock.calls[0][1];
-    const parsed: BackupData = JSON.parse(writeArg);
-    expect(parsed.workspaces).toHaveLength(0);
-    expect(parsed.vaultItems).toHaveLength(0);
-    expect(parsed.conversations).toHaveLength(0);
+    const parsed: WodenBackupData = JSON.parse(writeArg);
+    expect(parsed.data.workspaces).toHaveLength(0);
+    expect(parsed.data.vaultEntries).toHaveLength(0);
+    expect(parsed.data.conversations).toHaveLength(0);
 
     expect(result.success).toBe(true);
     expect(result.stats!.workspaces).toBe(0);
@@ -298,10 +298,10 @@ describe("exportBackup", () => {
 
     const result = await service.exportBackup(FILE_PATH);
 
-    const parsed: BackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
-    expect(parsed.conversations).toHaveLength(2);
-    expect(parsed.conversations[0].messages).toHaveLength(2);
-    expect(parsed.conversations[1].messages).toHaveLength(0);
+    const parsed: WodenBackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
+    expect(parsed.data.conversations).toHaveLength(2);
+    expect(parsed.data.conversations[0].messages).toHaveLength(2);
+    expect(parsed.data.conversations[1].messages).toHaveLength(0);
 
     expect(result.stats!.conversations).toBe(2);
     expect(result.stats!.messages).toBe(2);
@@ -327,10 +327,10 @@ describe("exportBackup", () => {
 
     // Should still succeed — c1's messages error out, so only c2 is included
     expect(result.success).toBe(true);
-    const parsed: BackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
+    const parsed: WodenBackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
     // gatherConversations skips conversations whose messages fail to load
-    expect(parsed.conversations).toHaveLength(1);
-    expect(parsed.conversations[0].messages).toHaveLength(1);
+    expect(parsed.data.conversations).toHaveLength(1);
+    expect(parsed.data.conversations[0].messages).toHaveLength(1);
   });
 
   it("returns error when write fails", async () => {
@@ -360,7 +360,7 @@ describe("exportBackup", () => {
     );
 
     await service.exportBackup(FILE_PATH);
-    const parsed: BackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
+    const parsed: WodenBackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
     expect(parsed.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 });

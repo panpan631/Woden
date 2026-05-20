@@ -97,6 +97,22 @@ export function registerAiConversationHandlers(): void {
   );
 
   ipcMain.handle(
+    "conversation:pin",
+    async (_event, id: string): Promise<ReturnType<AIConversationRepository["pinConversation"]>> => {
+      const repo = await getRepository();
+      return repo.pinConversation(id);
+    }
+  );
+
+  ipcMain.handle(
+    "conversation:unpin",
+    async (_event, id: string): Promise<ReturnType<AIConversationRepository["unpinConversation"]>> => {
+      const repo = await getRepository();
+      return repo.unpinConversation(id);
+    }
+  );
+
+  ipcMain.handle(
     "conversation:delete",
     async (_event, id: string): Promise<void> => {
       const repo = await getRepository();
@@ -133,6 +149,14 @@ export function registerAiConversationHandlers(): void {
     ): Promise<ReturnType<AIConversationRepository["addMessage"]>> => {
       const repo = await getRepository();
       return repo.addMessage(conversationId, role, content, usage);
+    }
+  );
+
+  ipcMain.handle(
+    "conversation:deleteMessage",
+    async (_event, messageId: string): Promise<void> => {
+      const repo = await getRepository();
+      return repo.deleteMessage(messageId);
     }
   );
 

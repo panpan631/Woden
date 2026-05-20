@@ -4,9 +4,12 @@ import { WorkspaceRepository } from "../database/workspaceRepository";
 import { VaultRepository } from "../database/vaultRepository";
 import { SkillRepository } from "../database/skillRepository";
 import { open as openSkillProjectRepo, close as closeSkillProjectRepo } from "../database/skillProjectRepository";
+import { open as openSkillCategoryRepo, close as closeSkillCategoryRepo } from "../database/skillCategoryRepository";
+import { open as openAiProviderRepo, close as closeAiProviderRepo, migrateLegacySettings } from "../database/aiProviderRepository";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
 import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
+import { registerAiProviderHandlers } from "./ipc/aiProviderHandlers";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
 import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
 import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
@@ -14,11 +17,14 @@ import { registerBackupHandlers } from "./ipc/backupHandlers";
 import { registerUpdateHandlers } from "./ipc/updateHandlers";
 import { CrashLogger } from "./services/crashLogger";
 import { registerCrashLogHandlers } from "./ipc/crashLogHandlers";
+import { getAppSettings, registerSettingsHandlers } from "./ipc/settingsHandlers";
+import { getAiSettings } from "./aiSettings";
 
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
 let vaultRepository: VaultRepository | null = null;
 let skillRepository: SkillRepository | null = null;
+let isQuitting = false;
 
 function getSqlWasmPath(): string {
   return app.isPackaged
@@ -58,6 +64,18 @@ function createWindow(): void {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
+  mainWindow.on("close", (event) => {
+    if (isQuitting || process.platform === "darwin") return;
+    event.preventDefault();
+    void getAppSettings().then((settings) => {
+      if (settings.minimizeToTray) {
+        mainWindow?.minimize();
+        return;
+      }
+      isQuitting = true;
+      app.quit();
+    });
+  });
 }
 
 function buildMenu(): void {
@@ -81,9 +99,19 @@ app.whenReady().then(async () => {
   });
 
   registerWorkspaceIpc(repository, vaultRepository);
+  await openSkillCategoryRepo({
+    dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-categories.sqlite"),
+    wasmPath: getSqlWasmPath()
+  });
   registerSkillHandlers(skillRepository);
   await openSkillProjectRepo();
   registerSkillProjectHandlers();
+  await openAiProviderRepo({
+    dbPath: path.join(app.getPath("userData"), "workspace-drawer-ai-providers.sqlite"),
+    wasmPath: getSqlWasmPath()
+  });
+  migrateLegacySettings(await getAiSettings(app.getPath("userData")));
+  registerAiProviderHandlers();
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
   setUserDataPath(app.getPath("userData"));
@@ -91,6 +119,7 @@ app.whenReady().then(async () => {
   CrashLogger.init(app.getPath("userData"), app.getVersion());
   registerCrashLogHandlers();
   registerUpdateHandlers(app.getVersion());
+  registerSettingsHandlers();
   registerBackupHandlers(() => mainWindow);
   // Install global error handlers after logger is fully initialized
   CrashLogger.getInstance().installGlobalHandlers();
@@ -105,12 +134,13 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
+  if (process.platform !== "darwin" && isQuitting) {
     app.quit();
   }
 });
 
 app.on("before-quit", async (event) => {
+  isQuitting = true;
   if (!repository && !vaultRepository && !skillRepository) {
     return;
   }
@@ -126,5 +156,7 @@ app.on("before-quit", async (event) => {
   if (currentVaultRepository) await currentVaultRepository.close();
   if (currentSkillRepository) await currentSkillRepository.close();
   try { closeSkillProjectRepo(); } catch {}
+  try { closeSkillCategoryRepo(); } catch {}
+  try { closeAiProviderRepo(); } catch {}
   app.quit();
 });

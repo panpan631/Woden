@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Brain,
+  Cpu,
   Copy,
   Edit3,
   FileDown,
@@ -30,6 +31,7 @@ import { WorkspaceFormPage } from "./WorkspaceFormPage";
 import { KnowledgeVaultPage } from "./KnowledgeVaultPage";
 import { SkillsPage } from "./SkillsPage";
 import { SettingsPage } from "./SettingsPage";
+import { AIProviderPage } from "./AIProviderPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -40,7 +42,7 @@ import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills";
+type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills" | "aiProviders";
 
 interface Notice {
   tone: "success" | "error";
@@ -307,6 +309,11 @@ export function App() {
     setNotice(null);
   }
 
+  function openAiProviders() {
+    setMode("aiProviders");
+    setNotice(null);
+  }
+
   function goHome() {
     setMode("list");
     setNotice(null);
@@ -557,6 +564,12 @@ export function App() {
             onClick={() => openAiWorkspaceNoWs()}
           />
           <SidebarNavItem
+            icon={Cpu}
+            label="AI 配置"
+            active={mode === "aiProviders"}
+            onClick={openAiProviders}
+          />
+          <SidebarNavItem
             icon={Settings}
             label="设置"
             active={mode === "settings"}
@@ -620,7 +633,9 @@ export function App() {
 
         {/* Routed content */}
         {mode === "settings" ? (
-          <SettingsPage onBack={goHome} />
+          <SettingsPage onBack={goHome} onOpenAiProviders={openAiProviders} />
+        ) : mode === "aiProviders" ? (
+          <AIProviderPage onBack={goHome} />
         ) : mode === "vault" ? (
           <KnowledgeVaultPage onBack={goHome} />
         ) : mode === "skills" ? (

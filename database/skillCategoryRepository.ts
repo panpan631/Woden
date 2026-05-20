@@ -5,6 +5,9 @@
  * Fields: id, name, isBuiltIn, sortOrder
  */
 
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -35,21 +38,31 @@ const BUILT_IN_CATEGORIES: { id: string; name: string; sortOrder: number }[] = [
 // ── Module-level singletons ──────────────────────────────────────────────────
 
 let db: Database | null = null;
+let dbPath: string | undefined;
 let sqlRuntime: Promise<SqlJsStatic> | null = null;
 
-function getSqlRuntime(): Promise<SqlJsStatic> {
+function defaultWasmPath(file: string): string {
+  return path.join(process.cwd(), "node_modules", "sql.js", "dist", file);
+}
+
+function getSqlRuntime(wasmPath?: string): Promise<SqlJsStatic> {
   if (!sqlRuntime) {
-    sqlRuntime = initSqlJs();
+    sqlRuntime = initSqlJs({
+      locateFile: (file) => wasmPath ?? defaultWasmPath(file),
+    });
   }
   return sqlRuntime;
 }
 
 // ── Exported async lifecycle ─────────────────────────────────────────────────
 
-export async function open(): Promise<void> {
+export async function open(options: { dbPath?: string; wasmPath?: string } = {}): Promise<void> {
   if (db) return;
-  const SQL = await getSqlRuntime();
-  db = new SQL.Database();
+  dbPath = options.dbPath;
+  const SQL = await getSqlRuntime(options.wasmPath);
+  db = options.dbPath && existsSync(options.dbPath)
+    ? new SQL.Database(await readFile(options.dbPath))
+    : new SQL.Database();
   db.run(`
     CREATE TABLE IF NOT EXISTS skill_categories (
       id TEXT PRIMARY KEY,
@@ -59,6 +72,7 @@ export async function open(): Promise<void> {
     )
   `);
   seedBuiltInCategories();
+  persist();
 }
 
 function seedBuiltInCategories(): void {
@@ -78,8 +92,10 @@ function seedBuiltInCategories(): void {
 
 export function close(): void {
   if (!db) return;
+  persist();
   db.close();
   db = null;
+  dbPath = undefined;
 }
 
 // ── Guards ────────────────────────────────────────────────────────────────────
@@ -113,6 +129,12 @@ function rowToCategory(row: SkillCategoryRow): SkillCategory {
   };
 }
 
+function persist(): void {
+  if (!dbPath || !db) return;
+  mkdirSync(path.dirname(dbPath), { recursive: true });
+  writeFileSync(dbPath, Buffer.from(db.export()));
+}
+
 // ── CRUD API ─────────────────────────────────────────────────────────────────
 
 export function listCategories(): SkillCategory[] {
@@ -141,6 +163,7 @@ export function createCategory(name: string): SkillCategory {
     "INSERT INTO skill_categories (id, name, isBuiltIn, sortOrder) VALUES (?, ?, 0, ?)",
     [id, name, sortOrder],
   );
+  persist();
   return getCategory(id)!;
 }
 
@@ -149,6 +172,7 @@ export function renameCategory(id: string, name: string): SkillCategory | null {
   const existing = getCategory(id);
   if (!existing) return null;
   d.run("UPDATE skill_categories SET name = ? WHERE id = ?", [name, id]);
+  persist();
   return getCategory(id);
 }
 
@@ -156,8 +180,9 @@ export function deleteCategory(id: string): boolean {
   const d = requireDb();
   const existing = getCategory(id);
   if (!existing) return false;
-  // Built-in categories cannot be deleted
-  if (existing.isBuiltIn) return false;
+  // All categories can be deleted (frontend handles "all" special case).
+  // Built-in categories (product, operations, sales, other) are deletable.
   d.run("DELETE FROM skill_categories WHERE id = ?", [id]);
+  persist();
   return true;
 }

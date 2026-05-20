@@ -50,6 +50,16 @@ registerProvider("deepseek", () => {
   return deepseekProvider as AIProviderInterface;
 });
 
+for (const provider of ["openai", "openrouter", "ollama", "azure", "custom", "anthropic", "gemini"] as AIProvider[]) {
+  registerProvider(provider, () => {
+    // Most configured providers use an OpenAI-compatible chat endpoint here.
+    // Provider-specific auth flows remain reserved for later phases.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { deepseekProvider } = require("./providers/deepseekProvider");
+    return deepseekProvider as AIProviderInterface;
+  });
+}
+
 // ── AIClient class ───────────────────────────────────────────────────────────
 
 export class AIClient {

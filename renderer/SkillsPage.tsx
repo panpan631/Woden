@@ -1,171 +1,174 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
-import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Brain, Plus } from "lucide-react";
+import type { SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
+import { Button } from "./components/ui/button";
 import { SkillCard } from "./components/skills/SkillCard";
+import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
-import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
-import { Brain, Plus } from "lucide-react";
-import { Button } from "./components/ui/button";
-
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-const CATEGORIES = ["全部", "产品", "运营", "销售", "其他"] as const;
-type Category = (typeof CATEGORIES)[number];
+import type { SkillFormState } from "./components/skills/skillPromptBuilder";
 
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
+  const [categories, setCategories] = useState<SkillCategory[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<Category>("全部");
+  const [selectedCategory, setSelectedCategory] = useState("全部");
   const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [categoryDraft, setCategoryDraft] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
 
-  // Build a map from skillId -> latest project record for usage tracking
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
-    for (const p of projects) {
-      const existing = map.get(p.skillId);
-      // Keep the one with the most recent lastUsedAt
-      if (!existing || (p.lastUsedAt && existing.lastUsedAt && p.lastUsedAt > existing.lastUsedAt)) {
-        map.set(p.skillId, p);
+    for (const project of projects) {
+      const existing = map.get(project.skillId);
+      if (!existing || (project.lastUsedAt ?? "") > (existing.lastUsedAt ?? "")) {
+        map.set(project.skillId, project);
       }
     }
     return map;
   }, [projects]);
 
-  // Load skills and projects on mount
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
+  const currentSkill = activeProject ? skills.find((skill) => skill.id === activeProject.skillId) ?? null : null;
+
+  const filteredSkills = useMemo(() => {
+    if (selectedCategory === "全部") return skills;
+    return skills.filter((skill) => skill.category === selectedCategory);
+  }, [selectedCategory, skills]);
+
   const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      const [skillList, projectList] = await Promise.all([
+      const [skillList, projectList, categoryList] = await Promise.all([
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
+        window.workspace.skillCategories?.list?.() ?? Promise.resolve([]),
       ]);
       setSkills(skillList);
       setProjects(projectList);
-    } catch (err) {
-      console.error("Failed to load skills page data:", err);
+      setCategories(categoryList);
+    } catch (error) {
+      console.error("Failed to load skills page data:", error);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  // Derive active project from currently selected project ID
-  const activeProject = projects.find((p) => p.id === activeProjectId) || null;
-  const currentSkill = activeProject
-    ? skills.find((s) => s.id === activeProject.skillId) || null
-    : null;
-
-  // Filter skills by category
-  const filteredSkills = useMemo(() => {
-    if (selectedCategory === "全部") return skills;
-    return skills.filter((s) => s.category === selectedCategory);
-  }, [skills, selectedCategory]);
-
-  // ── Tab / project operations ──────────────────────────────────────────────
-
-  const getFormData = (project: SkillProjectRecord): Record<string, string> => {
+  function getFormData(project: SkillProjectRecord): SkillFormState {
     try {
       return JSON.parse(project.formData || "{}");
     } catch {
       return {};
     }
-  };
+  }
 
-  const updateFormData = async (projectId: string, data: Record<string, string>) => {
-    try {
-      await window.workspace.skillProjects.updateFormData(projectId, JSON.stringify(data));
-      const projectList = await window.workspace.skillProjects.list();
-      setProjects(projectList);
-    } catch (err) {
-      console.error("Failed to update form data:", err);
-    }
-  };
+  async function reloadProjects() {
+    setProjects(await window.workspace.skillProjects.list());
+  }
 
-  const handleAddProject = async () => {
-    const skill = skills[0];
-    if (!skill) return;
+  async function updateFormData(projectId: string, data: SkillFormState) {
+    await window.workspace.skillProjects.updateFormData(projectId, JSON.stringify(data));
+    await reloadProjects();
+  }
 
-    try {
-      const newProject = await window.workspace.skillProjects.create({
-        skillId: skill.id,
-        tabLabel: skill.name,
-        modeId: "build",
-        formData: "{}",
-      });
-      setProjects((prev) => [...prev, newProject]);
-      setActiveProjectId(newProject.id);
-      setShowSkillList(false);
-    } catch (err) {
-      console.error("Failed to create project:", err);
-    }
-  };
+  async function handleRenameProject(id: string, label: string) {
+    await window.workspace.skillProjects.rename(id, label);
+    setProjects((prev) => prev.map((project) => (project.id === id ? { ...project, tabLabel: label } : project)));
+  }
 
-  const handleCloseProject = async (id: string) => {
-    if (projects.length <= 1) {
-      setActiveProjectId(null);
-      setShowSkillList(true);
-    }
-    try {
-      await window.workspace.skillProjects.delete(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-      if (activeProjectId === id) {
-        setActiveProjectId(projects.length > 1 ? projects.find((p) => p.id !== id)?.id || null : null);
-      }
-    } catch (err) {
-      console.error("Failed to close project:", err);
-    }
-  };
+  async function handleSaveAiAnalysis(id: string, analysis: string) {
+    await window.workspace.skillProjects.saveAiAnalysis(id, analysis);
+    await reloadProjects();
+  }
 
-  const handleRenameProject = async (id: string, label: string) => {
-    try {
-      await window.workspace.skillProjects.rename(id, label);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, tabLabel: label } : p))
-      );
-    } catch (err) {
-      console.error("Failed to rename project:", err);
-    }
-  };
+  async function handleSaveProject(id: string) {
+    await window.workspace.skillProjects.updateLastUsed(id);
+    await reloadProjects();
+  }
 
-  const handleOpenSkill = (skill: SkillDefinition) => {
-    const skillProjects = projects.filter((p) => p.skillId === skill.id);
+  async function handleCreateNewProject(skill: SkillDefinition) {
+    const newProject = await window.workspace.skillProjects.create({
+      skillId: skill.id,
+      tabLabel: skill.name,
+      modeId: "build",
+      formData: "{}",
+    });
+    setProjects((prev) => [...prev, newProject]);
+    setActiveProjectId(newProject.id);
+    setShowSkillList(false);
+  }
+
+  function handleOpenSkill(skill: SkillDefinition) {
+    const skillProjects = projects.filter((project) => project.skillId === skill.id);
     if (skillProjects.length > 0) {
       setPickerSkill(skill);
+      return;
+    }
+    void handleCreateNewProject(skill);
+  }
+
+  async function handleAddProject() {
+    const skill = skills[0];
+    if (skill) await handleCreateNewProject(skill);
+  }
+
+  async function handleCloseProject(id: string) {
+    await window.workspace.skillProjects.delete(id);
+    const remaining = projects.filter((project) => project.id !== id);
+    setProjects(remaining);
+    if (activeProjectId === id) {
+      setActiveProjectId(remaining[0]?.id ?? null);
+      setShowSkillList(remaining.length === 0);
+    }
+  }
+
+  async function saveNewCategory() {
+    const name = categoryDraft.trim();
+    if (name) {
+      await window.workspace.skillCategories.create(name);
+      setSelectedCategory(name);
+      setCategories(await window.workspace.skillCategories.list());
+    }
+    setAddingCategory(false);
+    setCategoryDraft("");
+  }
+
+  async function saveRenamedCategory(category: SkillCategory) {
+    const name = categoryDraft.trim();
+    if (name) {
+      await window.workspace.skillCategories.rename(category.id, name);
+      setSelectedCategory(name);
+      setCategories(await window.workspace.skillCategories.list());
+    }
+    setEditingCategoryId(null);
+    setCategoryDraft("");
+  }
+
+  async function deleteCategory(category: SkillCategory) {
+    // Check if any skills belong to this category
+    const skillsInCategory = skills.filter((s) => s.category === category.name || s.category === category.id);
+    if (skillsInCategory.length > 0) {
+      if (!window.confirm(`分类「${category.name}」下有 ${skillsInCategory.length} 个技能，删除后这些技能将变为未分类。确认删除吗？`)) return;
     } else {
-      handleCreateNewProject(skill);
+      if (!window.confirm(`确认删除分类「${category.name}」吗？`)) return;
     }
-  };
-
-  const handleCreateNewProject = async (skill: SkillDefinition) => {
-    try {
-      const newProject = await window.workspace.skillProjects.create({
-        skillId: skill.id,
-        tabLabel: skill.name,
-        modeId: "build",
-        formData: "{}",
-      });
-      setProjects((prev) => [...prev, newProject]);
-      setActiveProjectId(newProject.id);
-      setShowSkillList(false);
-    } catch (err) {
-      console.error("Failed to create project:", err);
-    }
-  };
-
-  // ── Skill list view ──────────────────────────────────────────────────────
+    await window.workspace.skillCategories.delete(category.id);
+    if (selectedCategory === category.name) setSelectedCategory("全部");
+    setCategories(await window.workspace.skillCategories.list());
+  }
 
   if (showSkillList) {
     return (
-      <div className="flex flex-col h-full">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white flex-shrink-0">
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
               <Brain size={15} />
@@ -175,58 +178,92 @@ export function SkillsPage() {
               <p className="text-[11px] text-[var(--text-secondary)]">共 {skills.length} 项</p>
             </div>
           </div>
-          <Button variant="primary" size="sm" onClick={() => { alert("即将推出"); }}>
+          <Button variant="primary" size="sm" onClick={() => alert("即将推出")}>
             <Plus size={13} />
             新增技能
           </Button>
         </div>
 
-        {/* Category filter bar */}
-        <div className="flex items-center gap-2 px-6 py-3 border-b border-gray-100 bg-white flex-shrink-0 overflow-x-auto">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap ${
-                selectedCategory === cat
-                  ? "bg-[var(--text-primary)] text-white"
-                  : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
-              }`}
-            >
-              {cat}
+        <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
+          {["全部", ...categories.map((category) => category.name)].map((name) => {
+            const category = categories.find((item) => item.name === name);
+            const isEditing = category && editingCategoryId === category.id;
+            // "全部" is a special filter — not an actual category, so no edit/delete
+            const isAllFilter = name === "全部";
+            return (
+              <div key={category?.id ?? name} className="group flex items-center gap-1">
+                {isEditing ? (
+                  <input
+                    value={categoryDraft}
+                    onChange={(event) => setCategoryDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void saveRenamedCategory(category);
+                      if (event.key === "Escape") setEditingCategoryId(null);
+                    }}
+                    onBlur={() => void saveRenamedCategory(category)}
+                    className="h-7 w-24 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+                    autoFocus
+                  />
+                ) : (
+                  <button
+                    onClick={() => setSelectedCategory(name)}
+                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                      selectedCategory === name
+                        ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                        : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                )}
+                {category && !isAllFilter && !isEditing && (
+                  <div className="hidden items-center gap-0.5 group-hover:flex">
+                    <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名" onClick={() => { setEditingCategoryId(category.id); setCategoryDraft(category.name); }}>
+                      ✏️
+                    </button>
+                    <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除" onClick={() => void deleteCategory(category)}>
+                      🗑️
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {addingCategory ? (
+            <input
+              value={categoryDraft}
+              onChange={(event) => setCategoryDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void saveNewCategory();
+                if (event.key === "Escape") setAddingCategory(false);
+              }}
+              onBlur={() => void saveNewCategory()}
+              className="h-7 w-28 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+              autoFocus
+            />
+          ) : (
+            <button className="whitespace-nowrap rounded-full bg-[var(--sidebar-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]" onClick={() => { setAddingCategory(true); setCategoryDraft(""); }}>
+              + 新增分类
             </button>
-          ))}
+          )}
         </div>
 
-        {/* Skill cards grid */}
         <div className="flex-1 overflow-y-auto p-6">
-          {loading && (
-            <div className="flex items-center justify-center h-32 text-sm text-[var(--text-secondary)]">
-              加载中...
-            </div>
-          )}
-
-          {!loading && filteredSkills.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-32 text-sm text-[var(--text-secondary)]">
+          {loading ? (
+            <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
+          ) : filteredSkills.length === 0 ? (
+            <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
               {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
             </div>
-          )}
-
-          {!loading && filteredSkills.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredSkills.map((skill) => (
-                <SkillCard
-                  key={skill.id}
-                  skill={skill}
-                  project={latestProjectBySkill.get(skill.id) ?? null}
-                  onOpen={handleOpenSkill}
-                />
+                <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} />
               ))}
             </div>
           )}
         </div>
 
-        {/* SkillProjectPicker modal */}
         {pickerSkill && (
           <SkillProjectPicker
             skillId={pickerSkill.id}
@@ -240,7 +277,7 @@ export function SkillsPage() {
             onNewProject={() => {
               const skill = pickerSkill;
               setPickerSkill(null);
-              handleCreateNewProject(skill);
+              void handleCreateNewProject(skill);
             }}
             onClose={() => setPickerSkill(null)}
           />
@@ -249,11 +286,8 @@ export function SkillsPage() {
     );
   }
 
-  // ── Skill workspace view (active project with tabs) ──────────────────────
-
   return (
-    <div className="flex flex-col h-full">
-      {/* Tab bar */}
+    <div className="flex h-full flex-col">
       <SkillTabBar
         projects={projects}
         activeProjectId={activeProjectId}
@@ -265,25 +299,29 @@ export function SkillsPage() {
           setShowSkillList(true);
           setActiveProjectId(null);
         }}
-        onAddProject={handleAddProject}
-        onCloseProject={handleCloseProject}
-        onRenameProject={handleRenameProject}
+        onAddProject={() => void handleAddProject()}
+        onCloseProject={(id) => void handleCloseProject(id)}
+        onRenameProject={(id, label) => void handleRenameProject(id, label)}
       />
-
-      {/* Content area */}
       <div className="flex-1 overflow-hidden">
         {currentSkill && activeProject ? (
           <SkillTabContentViewer
             key={activeProject.id}
             skill={currentSkill}
+            project={activeProject}
             modeId={activeProject.modeId}
             formData={getFormData(activeProject)}
-            onFormChange={(data) => updateFormData(activeProject.id, data)}
+            onFormChange={(data) => void updateFormData(activeProject.id, data)}
+            onProjectRename={(label) => void handleRenameProject(activeProject.id, label)}
+            onSave={() => void handleSaveProject(activeProject.id)}
+            onSaveAiAnalysis={(analysis) => void handleSaveAiAnalysis(activeProject.id, analysis)}
+            onBackToList={() => {
+              setShowSkillList(true);
+              setActiveProjectId(null);
+            }}
           />
         ) : (
-          <div className="flex items-center justify-center h-full text-sm text-[var(--text-secondary)]">
-            技能不可用
-          </div>
+          <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">技能不可用</div>
         )}
       </div>
     </div>
