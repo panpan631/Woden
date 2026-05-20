@@ -1,3 +1,12 @@
+// ── Skill Category ────────────────────────────────────────────────────────────
+
+export interface SkillCategory {
+  id: string
+  name: string
+  isBuiltIn: boolean
+  sortOrder: number
+}
+
 // ── Skill Definition ──────────────────────────────────────────────────────────
 
 export interface SkillDefinition {

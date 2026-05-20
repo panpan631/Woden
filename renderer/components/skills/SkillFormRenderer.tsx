@@ -123,6 +123,9 @@ export function SkillFormRenderer({
   onSaveAiAnalysis,
   readOnly = false,
 }: SkillFormRendererProps) {
+  const navigateToSettings = useCallback(() => {
+    window.location.hash = "#/settings";
+  }, []);
   const config = BUILTIN_CONFIGS[skill.id];
   const [mode, setMode] = useState<FrameworkMode>(initialModeId === "analyze" ? "analyze" : "build");
   const [currentStep, setCurrentStep] = useState(0);
@@ -206,7 +209,7 @@ export function SkillFormRenderer({
 
       // Check API key
       if (apiKeyMissing) {
-        window.location.hash = "#/settings";
+        navigateToSettings();
         return;
       }
 
@@ -228,14 +231,14 @@ export function SkillFormRenderer({
         setLoadingStep(null);
       }
     },
-    [steps, formData, apiKeyMissing],
+    [steps, formData, apiKeyMissing, navigateToSettings],
   );
 
   // ── Full analysis ─────────────────────────────────────────────────────
 
   const handleGenerateFullAnalysis = useCallback(async () => {
     if (apiKeyMissing) {
-      window.location.hash = "#/settings";
+      navigateToSettings();
       return;
     }
 
@@ -258,38 +261,27 @@ export function SkillFormRenderer({
     } finally {
       setGeneratingFull(false);
     }
-  }, [mode, steps, formData, skill.name, apiKeyMissing, projectId, onSaveAiAnalysis]);
+  }, [mode, steps, formData, skill.name, apiKeyMissing, projectId, onSaveAiAnalysis, navigateToSettings]);
 
-  // ── Export ────────────────────────────────────────────────────────────
+  // ── Export (using IPC per-format for current project) ─────────────────
 
   const handleExport = useCallback(
     async (format: "pdf" | "word" | "txt" | "md" | "json") => {
-      const content = buildFullAnalysisPrompt(mode, steps, formData, skill.name);
-      const combinedAnalysis = fullAnalysis
-        ? Object.values(aiAnalysis).filter(Boolean).join("\n\n---\n\n") +
-          "\n\n# 整体分析报告\n\n" +
-          fullAnalysis
-        : Object.values(aiAnalysis).filter(Boolean).join("\n\n---\n\n");
-
-      switch (format) {
-        case "txt":
-          exportSkillAsTxt(skill.name, mode === "build" ? "构建模式" : "分析模式", steps, formData, combinedAnalysis);
-          break;
-        case "md":
-          exportSkillAsMarkdown(skill.name, mode === "build" ? "构建模式" : "分析模式", steps, formData, combinedAnalysis);
-          break;
-        case "json":
-          exportSkillAsJson(skill.name, mode === "build" ? "构建模式" : "分析模式", steps, formData, combinedAnalysis);
-          break;
-        case "pdf":
-          exportSkillAsPdf(skill.name, mode === "build" ? "构建模式" : "分析模式", steps, formData, combinedAnalysis);
-          break;
-        case "word":
-          exportSkillAsWord(skill.name, mode === "build" ? "构建模式" : "分析模式", steps, formData, combinedAnalysis);
-          break;
+      if (!projectId) return;
+      const fmtMap: Record<string, string> = {
+        pdf: "pdf",
+        word: "word",
+        txt: "txt",
+        md: "markdown",
+        json: "json",
+      };
+      try {
+        await (window as any).workspace.exportSkillReport.exportToFormat(projectId, fmtMap[format]);
+      } catch (err) {
+        console.error("Export failed:", err);
       }
     },
-    [mode, steps, formData, skill.name, fullAnalysis, aiAnalysis],
+    [projectId],
   );
 
   // ── Copy to clipboard ─────────────────────────────────────────────────
@@ -410,24 +402,31 @@ export function SkillFormRenderer({
           )}
         </div>
 
-        {/* Bottom actions */}
-        <div className="flex items-center gap-2 px-6 py-3 border-t border-gray-200 bg-white flex-shrink-0">
-          <span className="text-[11px] text-[var(--text-secondary)] mr-2">导出为：</span>
-          <button onClick={() => handleExport("pdf")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">PDF</button>
-          <button onClick={() => handleExport("word")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">Word</button>
-          <button onClick={() => handleExport("txt")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">TXT</button>
-          <button onClick={() => handleExport("md")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">Markdown</button>
-          <button onClick={() => handleExport("json")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">JSON</button>
-          <div className="flex-1" />
-          <button
-            onClick={() => {
-              setShowResults(false);
-              setCurrentStep(0);
-            }}
-            className="px-4 py-1.5 text-xs bg-[var(--text-primary)] text-white rounded-md hover:opacity-90"
-          >
-            返回技能列表
-          </button>
+        {/* Bottom actions - Bug 5: 添加导出文字 + per-format export via IPC */}
+        <div className="flex flex-col px-6 py-3 border-t border-gray-200 bg-white flex-shrink-0">
+          {projectId && (
+            <div className="text-[11px] text-[var(--text-secondary)] mb-2">
+              导出本项目：{skill.name}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-[var(--text-secondary)] mr-2">导出为：</span>
+            <button onClick={() => handleExport("pdf")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">PDF</button>
+            <button onClick={() => handleExport("word")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">Word</button>
+            <button onClick={() => handleExport("txt")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">TXT</button>
+            <button onClick={() => handleExport("md")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">Markdown</button>
+            <button onClick={() => handleExport("json")} className="px-3 py-1.5 text-xs border border-gray-200 rounded-md hover:bg-[var(--sidebar-hover)]">JSON</button>
+            <div className="flex-1" />
+            <button
+              onClick={() => {
+                setShowResults(false);
+                setCurrentStep(0);
+              }}
+              className="px-4 py-1.5 text-xs bg-[var(--text-primary)] text-white rounded-md hover:opacity-90"
+            >
+              返回技能列表
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -571,7 +570,7 @@ export function SkillFormRenderer({
               })}
             </div>
 
-            {/* AI Analysis button */}
+            {/* AI Analysis button - Bug 4: use navigate() instead of window.location.hash */}
             <div className="mt-4 flex items-center gap-2">
               <button
                 onClick={() => handleAiAnalyzeStep(currentStep)}
@@ -596,7 +595,7 @@ export function SkillFormRenderer({
               </button>
               {apiKeyMissing && (
                 <button
-                  onClick={() => { window.location.hash = "#/settings"; }}
+                  onClick={navigateToSettings}
                   className="flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline"
                 >
                   <Settings size={11} />

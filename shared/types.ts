@@ -298,6 +298,14 @@ export interface SkillApi {
   list(): Promise<import("./skills/types").SkillDefinition[]>;
   get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
   getEntryPath(id: string): Promise<string | null>;
+  export(skillId: string): Promise<string | null>;
+}
+
+export interface SkillCategoryApi {
+  list(): Promise<import("./skills/types").SkillCategory[]>;
+  create(name: string): Promise<import("./skills/types").SkillCategory>;
+  rename(id: string, name: string): Promise<import("./skills/types").SkillCategory | null>;
+  delete(id: string): Promise<boolean>;
 }
 
 // ── Skill Project API (Phase Skill-2: Multi-tab persistence) ────────────────
@@ -390,6 +398,7 @@ export interface BackupApi {
 export interface WorkspaceApi {
   backup: BackupApi;
   skills: SkillApi;
+  skillCategories: SkillCategoryApi;
   skillProjects: SkillProjectApi;
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;

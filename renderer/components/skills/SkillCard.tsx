@@ -1,10 +1,13 @@
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
 import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
+import { Layers, BarChart2, TrendingUp, FileText, MoreHorizontal } from "lucide-react";
 
 interface SkillCardProps {
   skill: SkillDefinition;
   project?: SkillProjectRecord | null;
   onOpen: (skill: SkillDefinition) => void;
+  onRename?: (skill: SkillDefinition) => void;
+  onExport?: (skill: SkillDefinition) => void;
 }
 
 /** Format a date string into a human-readable relative time ("3天前" format). */
@@ -29,19 +32,117 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
   return new Date(dateStr).toLocaleDateString("zh-CN");
 }
 
-export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
+function getCategoryIcon(category: string): React.ReactNode {
+  switch (category) {
+    case "产品":
+      return <Layers size={20} />;
+    case "运营":
+      return <BarChart2 size={20} />;
+    case "销售":
+      return <TrendingUp size={20} />;
+    default:
+      return <FileText size={20} />;
+  }
+}
+
+export function SkillCard({ skill, project, onOpen, onRename, onExport }: SkillCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    if (menuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [menuOpen]);
+
   const hasAnalysis = project?.aiAnalysis && project.aiAnalysis !== "null" && project.aiAnalysis !== "";
   const lastUsed = formatRelativeTime(project?.lastUsedAt ?? null);
+  const isBuiltIn = skill.kind === "built-in";
 
   return (
     <div className="flex flex-col rounded-xl border border-gray-200 bg-white hover:border-[var(--accent)]/30 hover:shadow-sm transition-all cursor-pointer overflow-hidden"
          onClick={() => onOpen(skill)}
          data-testid={`skill-card-${skill.id}`}>
-      {/* Top row: icon + badge */}
+      {/* Top row: icon + menu */}
       <div className="flex items-start justify-between px-4 pt-4 pb-2">
-        <div className="text-2xl leading-none" aria-hidden="true">
-          {skill.icon || "📘"}
+        <div className="text-[var(--text-secondary)]" aria-hidden="true">
+          {getCategoryIcon(skill.category)}
         </div>
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((prev) => !prev);
+            }}
+            className="p-1 rounded-md hover:bg-[var(--sidebar-hover)] transition-colors text-[var(--text-secondary)]"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-8 z-50 w-36 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
+              <button
+                className="w-full px-3 py-1.5 text-xs text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  onOpen(skill);
+                }}
+              >
+                打开
+              </button>
+              <button
+                className="w-full px-3 py-1.5 text-xs text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  onRename?.(skill);
+                }}
+              >
+                重命名
+              </button>
+              <button
+                className="w-full px-3 py-1.5 text-xs text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  onExport?.(skill);
+                }}
+              >
+                分享
+              </button>
+              <button
+                className={`w-full px-3 py-1.5 text-xs text-left transition-colors ${
+                  isBuiltIn
+                    ? "text-gray-300 cursor-not-allowed"
+                    : "text-red-500 hover:bg-red-50"
+                }`}
+                disabled={isBuiltIn}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  if (!isBuiltIn) {
+                    // Delete logic here if needed
+                  }
+                }}
+              >
+                删除
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Category badge */}
+      <div className="px-4 pb-1">
         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
           {skill.category}
         </span>

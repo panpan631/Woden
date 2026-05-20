@@ -3,6 +3,7 @@ import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
+import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { Brain, Plus } from "lucide-react";
 import { Button } from "./components/ui/button";
 
@@ -20,6 +21,7 @@ export function SkillsPage() {
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<Category>("全部");
+  const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
 
   // Build a map from skillId -> latest project record for usage tracking
   const latestProjectBySkill = useMemo(() => {
@@ -132,13 +134,16 @@ export function SkillsPage() {
     }
   };
 
-  const handleOpenSkill = async (skill: SkillDefinition) => {
-    const existing = projects.find((p) => p.skillId === skill.id);
-    if (existing) {
-      setActiveProjectId(existing.id);
-      setShowSkillList(false);
-      return;
+  const handleOpenSkill = (skill: SkillDefinition) => {
+    const skillProjects = projects.filter((p) => p.skillId === skill.id);
+    if (skillProjects.length > 0) {
+      setPickerSkill(skill);
+    } else {
+      handleCreateNewProject(skill);
     }
+  };
+
+  const handleCreateNewProject = async (skill: SkillDefinition) => {
     try {
       const newProject = await window.workspace.skillProjects.create({
         skillId: skill.id,
@@ -150,7 +155,7 @@ export function SkillsPage() {
       setActiveProjectId(newProject.id);
       setShowSkillList(false);
     } catch (err) {
-      console.error("Failed to open skill:", err);
+      console.error("Failed to create project:", err);
     }
   };
 
@@ -220,6 +225,26 @@ export function SkillsPage() {
             </div>
           )}
         </div>
+
+        {/* SkillProjectPicker modal */}
+        {pickerSkill && (
+          <SkillProjectPicker
+            skillId={pickerSkill.id}
+            skillName={pickerSkill.name}
+            projects={projects}
+            onSelectProject={(project) => {
+              setActiveProjectId(project.id);
+              setShowSkillList(false);
+              setPickerSkill(null);
+            }}
+            onNewProject={() => {
+              const skill = pickerSkill;
+              setPickerSkill(null);
+              handleCreateNewProject(skill);
+            }}
+            onClose={() => setPickerSkill(null)}
+          />
+        )}
       </div>
     );
   }

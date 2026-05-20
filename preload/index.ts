@@ -16,6 +16,13 @@ const workspaceApi: WorkspaceApi = {
     list: () => ipcRenderer.invoke("skill:list"),
     get: (id: string) => ipcRenderer.invoke("skill:get", id),
     getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
+    export: (skillId: string) => ipcRenderer.invoke("skill:export", skillId),
+  },
+  skillCategories: {
+    list: () => ipcRenderer.invoke("skillCategory:list"),
+    create: (name: string) => ipcRenderer.invoke("skillCategory:create", name),
+    rename: (id: string, name: string) => ipcRenderer.invoke("skillCategory:rename", id, name),
+    delete: (id: string) => ipcRenderer.invoke("skillCategory:delete", id),
   },
 
   // ── Skill Projects (Phase Skill-2: Multi-tab persistence) ──────────────
