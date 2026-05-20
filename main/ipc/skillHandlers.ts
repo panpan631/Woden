@@ -35,8 +35,12 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     return skillRepo.get(id);
   });
 
-  // ── Get entry path for a skill ──────────────────────────────────────────────
+  // ── Get entry path for a skill (returns file:// URL for iframe) ──────────────
   ipcMain.handle(SKILL_CHANNELS.GET_ENTRY_PATH, async (_event, id: string): Promise<string | null> => {
-    return skillRepo.getEntryPath(id);
+    const absPath = await skillRepo.getEntryPath(id);
+    if (!absPath) return null;
+    // Convert Windows absolute path to file:// URL
+    // e.g. C:\Users\...\pm_thinking.html → file:///C:/Users/.../pm_thinking.html
+    return "file:///" + absPath.replace(/\\/g, "/");
   });
 }

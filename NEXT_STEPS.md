@@ -27,31 +27,84 @@
 - 文档完善
 - 发布流程
 
-### Phase Skill-1 — PM 思考框架完整实现
-- [ ] 创造模式（产品构建）
-- [ ] 分析模式（产品分析）
-- [ ] 框架表单填写
-- [ ] Prompt 自动生成
-- [ ] 发送到 AI 工作台
-- [ ] 保存历史记录
-- [ ] 导出分析结果（Markdown/PDF）
+## Skill Hub Roadmap
 
-### Phase Skill-2 — 技能包格式
-- [ ] 定义 .wdskill 包格式
-- [ ] manifest.json + schema.json + prompts.json
-- [ ] 导入 .wdskill 文件
-- [ ] 导出 .wdskill 文件
+### ✅ Phase Skill-0 — 技能中心骨架（已完成）
+- [x] 侧边栏"技能中心"一级入口
+- [x] 内置产品思考框架（iframe 加载 pm_thinking.html）
+- [x] 技能卡片列表
+- [x] 本地 SQLite 存储技能元数据
+- [x] 普通用户无需配置即可使用
+
+### Phase Skill-1 — 技能引擎重构 + 多标签
+- [ ] 定义技能配置格式（fields.json + prompts.json）
+- [ ] Woden 原生渲染表单，不依赖 iframe
+- [ ] 把 pm_thinking.html 转换为 skill.json 配置
+  - 13个构建步骤 → 13个表单字段
+  - 7个分析维度 → 7个表单字段
+  - AI提示词 → Prompt模板
+- [ ] 删除 iframe 加载方式，改为原生渲染
+- [ ] 技能中心支持多标签同时使用
+  - 每个技能可独立打开为一个标签
+  - 切换标签不丢失当前数据
+  - 类似浏览器标签页模式
+- [ ] 标签页：新建 / 切换 / 关闭
+- [ ] 每个技能项目数据独立保存
+
+### Phase Skill-2 — 技能包格式（.wdskill）
+- [ ] 定义 .wdskill 包格式：
+  - manifest.json（技能元信息）
+  - fields.json（表单字段定义）
+  - prompts.json（AI提示词模板）
+  - README.md（使用说明）
+  - icon.svg（技能图标）
+- [ ] 导入 .wdskill 文件（拖入或点击导入）
+- [ ] 导出 .wdskill 文件（分享给他人）
+- [ ] 技能版本管理（升级/回滚）
+- [ ] 预留技能市场接口
 
 ### Phase Skill-3 — AI 生成技能
 - [ ] 用自然语言描述需要的技能
-- [ ] AI 生成 .wdskill 草稿
+  例："帮我做一个钢琴老师备课工具"
+- [ ] AI 自动生成：
+  - 表单字段列表
+  - Prompt 模板
+  - 技能配置文件
 - [ ] 用户确认字段和 Prompt
-- [ ] 保存为本地技能，可导出
+- [ ] 保存为本地技能
+- [ ] 可导出为 .wdskill 分享
 
 ### Phase Skill-4 — 安全层
-- [ ] 禁止任意代码执行
-- [ ] Skill schema 校验
+- [ ] 导入技能包只能声明字段和 Prompt
+- [ ] 禁止执行任意代码
+- [ ] Schema 校验
 - [ ] Prompt 模板变量校验
+- [ ] 权限声明机制
+
+### Phase Skill-5 — 多技能生态
+- [ ] 内置更多岗位技能包：
+  - 🎹 音乐教师备课工具
+  - 📊 运营增长分析框架
+  - ⚖️ 法务合同审查工具
+  - 💼 销售话术训练框架
+  - 👥 HR 面试评估框架
+  - 🏗️ 研发代码审查工具
+  - 🎯 创业商业计划框架
+- [ ] 技能安装 / 卸载 / 启用 / 禁用
+- [ ] 技能分类筛选
+- [ ] 技能使用统计
+
+---
+
+## 发布节奏建议
+
+v1.0  当前发布（Skill-0 iframe版本）
+v1.1  Skill-1（引擎重构 + 多标签）
+v1.2  Skill-2（导入导出 .wdskill）
+v1.3  Skill-3（AI生成技能）
+v2.0  Skill-5（多技能生态）
+
+---
 
 ### Phase 2-D-7 — 图片与多模态支持
 - [ ] AI 工作台支持 jpg / png / webp 附件

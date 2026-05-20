@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Layers } from "lucide-react";
 import type { SkillDefinition } from "../../../shared/skills/types";
 
 interface SkillViewerProps {
@@ -40,7 +41,7 @@ export function SkillViewer({ skill, onBack }: SkillViewerProps) {
           返回技能列表
         </button>
         <div className="flex items-center gap-2">
-          <span className="text-lg">{skill.icon}</span>
+          <Layers size={20} color="#6b7280" />
           <h2 className="text-sm font-medium text-gray-900">{skill.name}</h2>
         </div>
       </div>
@@ -63,7 +64,6 @@ export function SkillViewer({ skill, onBack }: SkillViewerProps) {
             src={entryPath}
             className="w-full h-full border-none"
             title={skill.name}
-            sandbox="allow-scripts allow-same-origin allow-forms"
           />
         )}
       </div>

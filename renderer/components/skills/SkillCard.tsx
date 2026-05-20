@@ -1,4 +1,5 @@
 import React from "react";
+import { Layers } from "lucide-react";
 import type { SkillDefinition } from "../../../shared/skills/types";
 
 interface SkillCardProps {
@@ -11,8 +12,8 @@ export function SkillCard({ skill, onOpen }: SkillCardProps) {
     <div className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer bg-white"
          onClick={() => onOpen(skill)}>
       {/* Icon */}
-      <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center text-xl rounded-lg bg-blue-50">
-        {skill.icon}
+      <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-lg bg-blue-50">
+        <Layers size={20} color="#6b7280" />
       </div>
 
       {/* Info */}
@@ -28,7 +29,7 @@ export function SkillCard({ skill, onOpen }: SkillCardProps) {
 
       {/* Action */}
       <button
-        className="flex-shrink-0 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+        className="flex-shrink-0 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-md hover:bg-gray-50 transition-colors"
         onClick={(e) => {
           e.stopPropagation();
           onOpen(skill);
