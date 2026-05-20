@@ -28,6 +28,7 @@ const workspaceApi: WorkspaceApi = {
   // ── Skill Projects (Phase Skill-2: Multi-tab persistence) ──────────────
   skillProjects: {
     list: (skillId?: string) => ipcRenderer.invoke("skillProject:list", skillId),
+    export: (projectId: string, format: string) => ipcRenderer.invoke("skillProject:export", projectId, format),
     get: (id: string) => ipcRenderer.invoke("skillProject:get", id),
     create: (params: { skillId: string; tabLabel: string; modeId: string; formData?: string }) =>
       ipcRenderer.invoke("skillProject:create", params),

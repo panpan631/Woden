@@ -190,6 +190,11 @@ export function App() {
   if (hash.startsWith("#/ai-workspace")) {
     return <AIWorkspaceWindow />;
   }
+  if (hash.startsWith("#/settings")) {
+    // Clear hash so we don't loop
+    window.location.hash = "";
+    return <SettingsPage onBack={() => { window.location.reload(); }} />;
+  }
   // ── End route detection ──────────────────────────────────────────────
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);

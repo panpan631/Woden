@@ -124,7 +124,8 @@ export function SkillFormRenderer({
   readOnly = false,
 }: SkillFormRendererProps) {
   const navigateToSettings = useCallback(() => {
-    window.location.hash = "#/settings";
+    window.location.hash = '#/settings';
+    window.location.reload();
   }, []);
   const config = BUILTIN_CONFIGS[skill.id];
   const [mode, setMode] = useState<FrameworkMode>(initialModeId === "analyze" ? "analyze" : "build");
@@ -276,7 +277,10 @@ export function SkillFormRenderer({
         json: "json",
       };
       try {
-        await (window as any).workspace.exportSkillReport.exportToFormat(projectId, fmtMap[format]);
+        const result = await window.workspace.skillProjects.export(projectId, fmtMap[format]);
+        if (!result) {
+          console.warn("Export cancelled or failed");
+        }
       } catch (err) {
         console.error("Export failed:", err);
       }
@@ -402,7 +406,7 @@ export function SkillFormRenderer({
           )}
         </div>
 
-        {/* Bottom actions - Bug 5: 添加导出文字 + per-format export via IPC */}
+        {/* Bottom actions - Export with IPC for current project */}
         <div className="flex flex-col px-6 py-3 border-t border-gray-200 bg-white flex-shrink-0">
           {projectId && (
             <div className="text-[11px] text-[var(--text-secondary)] mb-2">
@@ -570,7 +574,7 @@ export function SkillFormRenderer({
               })}
             </div>
 
-            {/* AI Analysis button - Bug 4: use navigate() instead of window.location.hash */}
+            {/* AI Analysis button with navigate to settings */}
             <div className="mt-4 flex items-center gap-2">
               <button
                 onClick={() => handleAiAnalyzeStep(currentStep)}

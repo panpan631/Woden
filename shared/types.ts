@@ -312,6 +312,8 @@ export interface SkillCategoryApi {
 
 export interface SkillProjectApi {
   list(skillId?: string): Promise<import("./skills/types").SkillProjectRecord[]>;
+  /** Export skill project to a file. */
+  export(projectId: string, format: string): Promise<{ success: boolean; filePath?: string } | null>;
   get(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
   create(params: { skillId: string; tabLabel: string; modeId: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord>;
   update(id: string, data: { tabLabel?: string; modeId?: string; formData?: string }): Promise<import("./skills/types").SkillProjectRecord | null>;

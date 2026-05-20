@@ -1,5 +1,7 @@
-import { ipcMain } from "electron";
+import { ipcMain, dialog } from "electron";
 import * as skillProjectRepository from "../../database/skillProjectRepository";
+import * as fs from "fs";
+import * as path from "path";
 import type { SkillProjectRecord } from "../../database/skillProjectRepository";
 
 // ── Channel constants ─────────────────────────────────────────────────────────
@@ -15,6 +17,7 @@ const CHANNELS = {
   SAVE_AI_ANALYSIS: "skillProject:saveAiAnalysis",
   UPDATE_LAST_USED: "skillProject:updateLastUsed",
   MARK_COMPLETED: "skillProject:markCompleted",
+  EXPORT: "skillProject:export",
 } as const;
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
@@ -98,6 +101,102 @@ export function registerSkillProjectHandlers(): void {
 }
 
 // ── Channel list for registration ─────────────────────────────────────────────
+
+// ── Export handler ──────────────────────────────────────────────────────────
+
+ipcMain.handle(
+  CHANNELS.EXPORT,
+  async (_event, projectId: string, format: string): Promise<{ success: boolean; filePath?: string } | null> => {
+    const project = skillProjectRepository.getProject(projectId);
+    if (!project) return null;
+
+    // Build export data
+    const formData = JSON.parse(project.formData || "{}");
+    const exportData = {
+      id: project.id,
+      skillId: project.skillId,
+      name: project.tabLabel,
+      modeId: project.modeId,
+      formData: formData,
+      aiAnalysis: project.aiAnalysis ? JSON.parse(project.aiAnalysis) : null,
+      createdAt: project.createdAt,
+      updatedAt: project.updatedAt,
+      exportedAt: new Date().toISOString(),
+    };
+
+    // Determine file extension and filter
+    const extMap: Record<string, string> = {
+      pdf: ".json",
+      word: ".json",
+      txt: ".txt",
+      markdown: ".md",
+      json: ".json",
+    };
+
+    const ext = extMap[format] || ".json";
+    const defaultName = `${project.tabLabel || "skill-project"}${ext}`;
+
+    const result = await dialog.showSaveDialog({
+      title: "导出技能项目",
+      defaultPath: defaultName,
+      filters: format === "json" || format === "pdf" || format === "word"
+        ? [{ name: "JSON 文件", extensions: ["json"] }]
+        : format === "txt"
+        ? [{ name: "文本文件", extensions: ["txt"] }]
+        : [{ name: "Markdown 文件", extensions: ["md"] }],
+    });
+
+    if (result.canceled || !result.filePath) return { success: false };
+
+    // Write content
+    let content: string;
+    if (format === "json" || format === "pdf" || format === "word") {
+      content = JSON.stringify(exportData, null, 2);
+    } else if (format === "txt") {
+      const lines: string[] = [
+        `# ${exportData.name}`,
+        `模式: ${exportData.modeId}`,
+        `导出时间: ${exportData.exportedAt}`,
+        "",
+        "---",
+        "",
+      ];
+      for (const [key, value] of Object.entries(exportData.formData)) {
+        lines.push(`${key}: ${String(value)}`);
+      }
+      if (exportData.aiAnalysis) {
+        lines.push("", "---", "", "AI 分析:");
+        lines.push(String(exportData.aiAnalysis));
+      }
+      content = lines.join("\n");
+    } else {
+      const lines: string[] = [
+        `# ${exportData.name}`,
+        ``,
+        `**模式**: ${exportData.modeId}`,
+        `**导出时间**: ${exportData.exportedAt}`,
+        ``,
+        `---`,
+        ``,
+      ];
+      for (const [key, value] of Object.entries(exportData.formData)) {
+        lines.push(`## ${key}`, ``, `${String(value)}`, ``);
+      }
+      if (exportData.aiAnalysis) {
+        lines.push(`---`, ``, `## AI 分析`, ``, String(exportData.aiAnalysis));
+      }
+      content = lines.join("\n");
+    }
+
+    try {
+      fs.writeFileSync(result.filePath, content, "utf-8");
+      return { success: true, filePath: result.filePath };
+    } catch (err) {
+      console.error("Export failed:", err);
+      return { success: false };
+    }
+  }
+);
 
 export function getSkillProjectChannels(): string[] {
   return Object.values(CHANNELS);
