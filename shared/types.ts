@@ -292,6 +292,14 @@ export interface CrashLogApi {
   getFilePath(): Promise<string>;
 }
 
+// ── Skill Hub API (Phase Skill-0) ────────────────────────────────────────────
+
+export interface SkillApi {
+  list(): Promise<import("./skills/types").SkillDefinition[]>;
+  get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
+  getEntryPath(id: string): Promise<string | null>;
+}
+
 // ── IPC API surface ───────────────────────────────────────────────────────────
 
 export interface AIWindowApi {
@@ -361,6 +369,7 @@ export interface BackupApi {
 
 export interface WorkspaceApi {
   backup: BackupApi;
+  skills: SkillApi;
   ai: AIWindowApi;
   aiWorkspace: AiWorkspaceApi;
   aiConversation: AiConversationApi;

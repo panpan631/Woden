@@ -106,6 +106,6 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Phase 2-D-5 completed — First Run Onboarding  
+> **Current Phase**: v9 Phase Skill-0 completed — Skill Hub Skeleton  
 > **Supported Models**: DeepSeek Chat, DeepSeek Reasoner  
-> **Total Tests**: 486+ passing
+> **Built-in Skills**: Product Thinking (产品思考框架)

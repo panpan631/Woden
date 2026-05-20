@@ -1,6 +1,6 @@
 # Gizmo — Architecture Boundary Document
 
-> **Version**: 1.2 (2026-05-20)
+> **Version**: 1.3 (2026-05-20)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -77,6 +77,20 @@ shared/ai/contextBudgetManager.ts    — Pure function for budget management
 tests/contextBudgetManager.test.ts   — Unit tests
 ```
 
+### Example: Skill Hub (Phase Skill-0)
+
+```
+shared/skills/types.ts                  — SkillDefinition, SkillProject types
+database/skillRepository.ts             — SQLite CRUD for skills and projects
+main/ipc/skillHandlers.ts               — skill:list, skill:get, skill:getEntryPath
+renderer/SkillsPage.tsx                 — Skill Hub page with left/right panels
+renderer/components/skills/SkillCard.tsx    — Skill card list item
+renderer/components/skills/SkillViewer.tsx  — iframe-based skill viewer
+renderer/assets/pm_thinking.html            — Built-in Product Thinking tool
+tests/skillRepository.test.ts          — 6 tests
+tests/SkillsPage.test.tsx              — 4 tests
+```
+
 ---
 
 ## 6. File Size Guidelines
@@ -112,13 +126,19 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 
 ### Files Within Guidelines
 
-- ✅ `main/ipc.ts` — ~40 lines (orchestration only, handlers extracted)
+- ✅ `main/ipc.ts` — ~50 lines (orchestration only, handlers extracted)
+- ✅ `main/ipc/skillHandlers.ts` — ~30 lines (Phase Skill-0: skill IPC channels)
 - ✅ `shared/ai/contextBuilder.ts` — ~150 lines
 - ✅ `shared/ai/costCalculator.ts` — ~80 lines (Phase 2-D-2: token/cost pure functions)
 - ✅ `shared/ai/modelPricing.ts` — ~40 lines (Phase 2-D-2: pricing defaults)
 - ✅ `shared/ai/modelCatalog.ts` — ~40 lines (Phase 2-D-3: model definitions and normalization)
 - ✅ `shared/ai/conversationFormatter.ts` — ~100 lines (Phase 2-D-4: conversation export formatters)
-- ✅ `renderer/App.tsx` — ~310 lines (Phase 2-D-5: onboarding overlay + Phase 3-B: update banner)
+- ✅ `shared/skills/types.ts` — ~30 lines (Phase Skill-0: skill type definitions)
+- ✅ `database/skillRepository.ts` — ~90 lines (Phase Skill-0: skill database CRUD)
+- ✅ `renderer/App.tsx` — ~340 lines (Phase 2-D-5: onboarding overlay + Phase 3-B: update banner + Phase Skill-0: skills nav)
+- ✅ `renderer/SkillsPage.tsx` — ~70 lines (Phase Skill-0: skill hub page)
+- ✅ `renderer/components/skills/SkillCard.tsx` — ~50 lines (Phase Skill-0: skill card)
+- ✅ `renderer/components/skills/SkillViewer.tsx` — ~40 lines (Phase Skill-0: iframe viewer)
 - ✅ `renderer/KnowledgeVaultPage.tsx` — ~190 lines (split from ~580)
 - ✅ `renderer/AIWorkspaceWindow.tsx` — ~480 lines (streaming + conversation sidebar + usage display + export button)
 - ✅ `renderer/components/WorkspaceCard.tsx` — ~200 lines
@@ -143,6 +163,23 @@ None currently exceed limits.
 ### Boundary Violations Found
 
 None — all files respect the dependency direction rules.
+
+### Phase Skill-0: Skill Hub
+
+Added Skill Hub infrastructure:
+- `shared/skills/types.ts` — `SkillDefinition` and `SkillProject` interfaces. Pure types, no Node.js/Electron imports.
+- `database/skillRepository.ts` — `initSkillDatabase()`, `listSkills()`, `getSkill()`, `createSkillProject()`, `listSkillProjects()`. All SQL contained within repository boundary.
+- `main/ipc/skillHandlers.ts` — `skill:list`, `skill:get`, `skill:getEntryPath` thin IPC handlers.
+- `shared/types.ts` — `SkillApi` interface, `skills` property on `WorkspaceApi`.
+- `preload/index.ts` — `window.workspace.skills.list()`, `.get(id)`, `.getEntryPath(id)` exposed via contextBridge.
+- `main/index.ts` — `initSkillDatabase()` called after DB init, `registerSkillHandlers()` in `app.whenReady()`.
+- `renderer/SkillsPage.tsx` — Skill Hub page with left panel (skill list) and right panel (detail/launch).
+- `renderer/components/skills/SkillCard.tsx` — Skill card with icon, name, description, category badge, 打开 button.
+- `renderer/components/skills/SkillViewer.tsx` — Full-height iframe loading pm_thinking.html with 返回技能列表 button.
+- `renderer/assets/pm_thinking.html` — Built-in Product Thinking standalone HTML tool.
+- `renderer/App.tsx` — New "技能中心" nav item with Brain icon between 知识库 and 设置. Route: `/skills`.
+- `tests/skillRepository.test.ts` — 6 tests covering list, get, built-in init, unknown id, entry path.
+- `tests/SkillsPage.test.tsx` — 4 tests covering heading, skill card, 打开/返回 buttons.
 
 ### Phase 3-B: Update Notification
 
@@ -183,12 +220,12 @@ Added update checker infrastructure:
 
 All database access uses the repository pattern:
 ```ts
-class WorkspaceRepository {
-  list(): Promise<Workspace[]>
-  get(id: number): Promise<Workspace | null>
-  create(data: Partial<WorkspaceInput>): Promise<Workspace>
-  update(id: number, data: Partial<WorkspaceInput>): Promise<Workspace>
-  delete(id: number): Promise<void>
+class SkillRepository {
+  init(): Promise<void>
+  list(): Promise<SkillDefinition[]>
+  get(id: string): Promise<SkillDefinition | null>
+  createProject(data: Partial<SkillProject>): Promise<SkillProject>
+  listProjects(skillId: string): Promise<SkillProject[]>
 }
 ```
 
@@ -356,11 +393,13 @@ rcedit runs successfully, custom icon is embedded in Woden.exe.
 ### 目录结构
 
 ```
-shared/skills/
-database/skillRepository.ts
-main/ipc/skillHandlers.ts
-renderer/SkillsPage.tsx
-renderer/components/skills/
+shared/skills/types.ts                      — SkillDefinition, SkillProject types
+database/skillRepository.ts                 — SQLite CRUD for skills and projects
+main/ipc/skillHandlers.ts                   — Thin IPC handlers
+renderer/SkillsPage.tsx                     — Skill Hub page
+renderer/components/skills/SkillCard.tsx    — Skill card component
+renderer/components/skills/SkillViewer.tsx  — iframe-based skill viewer
+renderer/assets/pm_thinking.html            — Built-in Product Thinking tool
 ```
 
 ### 核心类型
@@ -373,6 +412,8 @@ interface SkillDefinition {
   category: string;
   version: string;
   kind: "built-in" | "imported" | "ai-generated";
+  icon: string;
+  entryFile?: string;
 }
 
 interface SkillProject {

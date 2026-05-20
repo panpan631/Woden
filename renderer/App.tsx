@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   BookOpen,
   Bot,
+  Brain,
   Copy,
   Edit3,
   FileDown,
@@ -27,6 +28,7 @@ import {
 } from "./workspaceForm";
 import { WorkspaceFormPage } from "./WorkspaceFormPage";
 import { KnowledgeVaultPage } from "./KnowledgeVaultPage";
+import { SkillsPage } from "./SkillsPage";
 import { SettingsPage } from "./SettingsPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
 import { Badge } from "./components/ui/badge";
@@ -38,7 +40,7 @@ import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type ViewMode = "list" | "create" | "edit" | "settings" | "vault";
+type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills";
 
 interface Notice {
   tone: "success" | "error";
@@ -538,6 +540,12 @@ export function App() {
             onClick={() => setMode("vault")}
           />
           <SidebarNavItem
+            icon={Brain}
+            label="技能中心"
+            active={mode === "skills"}
+            onClick={() => setMode("skills")}
+          />
+          <SidebarNavItem
             icon={Bot}
             label="AI 工作台"
             active={false}
@@ -610,6 +618,8 @@ export function App() {
           <SettingsPage onBack={goHome} />
         ) : mode === "vault" ? (
           <KnowledgeVaultPage onBack={goHome} />
+        ) : mode === "skills" ? (
+          <SkillsPage />
         ) : mode === "create" || mode === "edit" ? (
           <WorkspaceFormPage
             key={`${mode}-${editingId ?? "new"}`}

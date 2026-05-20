@@ -2,7 +2,9 @@ import path from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { WorkspaceRepository } from "../database/workspaceRepository";
 import { VaultRepository } from "../database/vaultRepository";
+import { SkillRepository } from "../database/skillRepository";
 import { registerWorkspaceIpc } from "./ipc";
+import { registerSkillHandlers } from "./ipc/skillHandlers";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
 import { registerAiConversationHandlers } from "./ipc/aiConversationHandlers";
 import { registerOnboardingHandlers, setUserDataPath } from "./ipc/onboardingHandlers";
@@ -14,6 +16,7 @@ import { registerCrashLogHandlers } from "./ipc/crashLogHandlers";
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
 let vaultRepository: VaultRepository | null = null;
+let skillRepository: SkillRepository | null = null;
 
 function getSqlWasmPath(): string {
   return app.isPackaged
@@ -68,7 +71,13 @@ app.whenReady().then(async () => {
     wasmPath: getSqlWasmPath()
   });
 
+  skillRepository = await SkillRepository.open({
+    dbPath: path.join(app.getPath("userData"), "workspace-drawer-skills.sqlite"),
+    wasmPath: getSqlWasmPath()
+  });
+
   registerWorkspaceIpc(repository, vaultRepository);
+  registerSkillHandlers(skillRepository);
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
   setUserDataPath(app.getPath("userData"));
@@ -96,16 +105,19 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", async (event) => {
-  if (!repository && !vaultRepository) {
+  if (!repository && !vaultRepository && !skillRepository) {
     return;
   }
 
   event.preventDefault();
   const currentRepository = repository;
   const currentVaultRepository = vaultRepository;
+  const currentSkillRepository = skillRepository;
   repository = null;
   vaultRepository = null;
+  skillRepository = null;
   if (currentRepository) await currentRepository.close();
   if (currentVaultRepository) await currentVaultRepository.close();
+  if (currentSkillRepository) await currentSkillRepository.close();
   app.quit();
 });

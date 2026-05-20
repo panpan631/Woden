@@ -11,6 +11,13 @@ import type {
 } from "../shared/types";
 
 const workspaceApi: WorkspaceApi = {
+  // ── Skill Hub (Phase Skill-0) ──────────────────────────────────────────
+  skills: {
+    list: () => ipcRenderer.invoke("skill:list"),
+    get: (id: string) => ipcRenderer.invoke("skill:get", id),
+    getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
+  },
+
   // Workspace CRUD
   list: () => ipcRenderer.invoke("workspace:list"),
   get: (id: number) => ipcRenderer.invoke("workspace:get", id),
@@ -148,7 +155,7 @@ const workspaceApi: WorkspaceApi = {
     },
   },
 
-  // ── AI Conversation API (Phase 2-D-1) ──────────────────────────────
+  // ── AI Conversation API (Phase 2-D-1) ──────────────────────────────────
   aiConversation: {
     list: (workspaceId: number | null) =>
       ipcRenderer.invoke("conversation:list", workspaceId),
@@ -178,25 +185,25 @@ const workspaceApi: WorkspaceApi = {
     export: (conversationId: string, format: "md" | "txt" | "json") =>
       ipcRenderer.invoke("conversation:export", conversationId, format),
   },
-  // ── Onboarding (Phase 2-D-5) ─────────────────────────────────────
+  // ── Onboarding (Phase 2-D-5) ─────────────────────────────────────────
   onboarding: {
     isFirstRun: () => ipcRenderer.invoke("onboarding:isFirstRun"),
     complete: () => ipcRenderer.invoke("onboarding:complete"),
   },
 
-  // ── Backup & Restore (Phase 2-D-6) ───────────────────────────────
+  // ── Backup & Restore (Phase 2-D-6) ───────────────────────────────────
   backup: {
     export: () => ipcRenderer.invoke("backup:export"),
     import: () => ipcRenderer.invoke("backup:import"),
   },
 
-  // ── Update Notification (Phase 3-B) ──────────────────────────────
+  // ── Update Notification (Phase 3-B) ──────────────────────────────────
   updates: {
     checkForUpdates: () => ipcRenderer.invoke("update:check"),
     openDownloadPage: (url: string) => ipcRenderer.invoke("update:openDownloadPage", url),
   },
 
-  // ── Crash Logs (Phase 3-C) ───────────────────────────────────────
+  // ── Crash Logs (Phase 3-C) ───────────────────────────────────────────
   crashLogs: {
     getLogs: () => ipcRenderer.invoke("crashLog:getLogs"),
     clearLogs: () => ipcRenderer.invoke("crashLog:clearLogs"),

@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
 > Last updated: 2026-05-20
-> Current version: v9 Phase 3-B completed
+> Current version: v9 Phase Skill-0 completed
 
 ---
 
@@ -15,30 +15,17 @@
 - [x] Phase 2-D-5 — 首次使用引导
 - [x] Phase 3-A — Windows 打包 (electron-builder/.exe/图标/versionName/build:win 脚本)
 - [x] Phase 3-B — 更新通知 (GitHub 版本检测 + 非侵入式横幅 + 浏览器打开下载页)
+- [x] Phase 3-C — 崩溃日志
+- [x] Phase Skill-0 — 技能中心骨架
 
 ---
 
 ## Upcoming
 
-### Phase 3-C — 崩溃日志
-- 本地错误日志文件
-- 崩溃时自动记录
-- 用户可查看并复制发给开发者
-
-### Phase 2-D-7 — 图片与多模态支持
-- AI 工作台支持 jpg / png / webp 附件
-- 知识库支持图片导入
-- OCR fallback
-- DeepSeek 不支持图片时走文本提示路径
-
----
-
-### Phase Skill-0 — 技能中心骨架（发布前完成）
-- [ ] 侧边栏新增"技能中心"一级入口
-- [ ] 技能列表页，展示已安装技能
-- [ ] 内置 PM 思考框架（来自 pm_thinking.html）
-- [ ] Skill 项目本地保存（skillRepository）
-- [ ] 普通用户无需任何说明即可上手
+### v1.0 Release Preparation
+- 功能完整度审核
+- 文档完善
+- 发布流程
 
 ### Phase Skill-1 — PM 思考框架完整实现
 - [ ] 创造模式（产品构建）
@@ -66,6 +53,12 @@
 - [ ] Skill schema 校验
 - [ ] Prompt 模板变量校验
 
+### Phase 2-D-7 — 图片与多模态支持
+- [ ] AI 工作台支持 jpg / png / webp 附件
+- [ ] 知识库支持图片导入
+- [ ] OCR fallback
+- [ ] DeepSeek 不支持图片时走文本提示路径
+
 ---
 
 ## Deferred
@@ -81,6 +74,8 @@
 
 - Phase 2-D-5 已完成：检测首次启动 → 弹出 4 步引导（欢迎、API Key 设置、隐私说明、免费额度）→ 标记完成
 - Phase 3-B 已完成：GitHub API 版本检测，非侵入式顶部横幅，浏览器打开下载页，无自动下载/安装
+- Phase 3-C 已完成：本地错误日志文件，崩溃时自动记录，用户可查看并复制发给开发者
+- Phase Skill-0 已完成：技能中心骨架，内置产品思考框架（pm_thinking.html via iframe），skillRepository，IPC 注册，Preload 暴露
 - Phase 6-B depends on Phase 6-A being stable first.
 - Cloud Sync and Plugin System are intentionally deferred until core desktop experience is complete.
 - New provider pricing must be added to shared/ai/modelPricing.ts when added.
