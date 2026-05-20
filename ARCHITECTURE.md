@@ -233,3 +233,27 @@ When adding a new AI provider or model (e.g. in `modelPricing.ts` or via a provi
 **Decision**: Use `sql.js` (WASM SQLite) instead of `better-sqlite3`.
 
 **Rationale**: `better-sqlite3` requires native compilation and caused build failures in early development. `sql.js` runs entirely in user space. The tradeoff is higher memory usage and no concurrent write support, which is acceptable for a single-user desktop app.
+
+### DR-004: Windows Icon Embedding Fix (Phase 3-A)
+
+**Problem**: electron-builder failed to embed custom icon into Woden.exe on Windows.
+Root cause: electron-builder internally uses 7z to extract winCodeSign-2.6.0.7z,
+which contains macOS symlinks (darwin/10.12/lib/libcrypto.dylib etc).
+Windows users without SeCreateSymbolicLinkPrivilege cannot extract these symlinks,
+causing the entire winCodeSign extraction to fail silently,
+resulting in rcedit not running and the default Electron icon being retained.
+
+**Solution**: Added scripts/prepare-electron-builder-win-cache.cjs
+This script runs BEFORE electron-builder in the build:win pipeline:
+1. Downloads winCodeSign-2.6.0.7z from GitHub (fallback: npmmirror)
+2. Extracts to a temp directory
+3. Copies only Windows-needed files (rcedit, signtool, windows-10, windows-6)
+4. Skips all darwin/ symlink files entirely
+5. Places result in electron-builder cache directory
+
+**Result**: electron-builder finds pre-populated cache, skips download,
+rcedit runs successfully, custom icon is embedded in Woden.exe.
+
+**Affected files**:
+- scripts/prepare-electron-builder-win-cache.cjs (new)
+- package.json build:win script (prepend cache preparation step)
