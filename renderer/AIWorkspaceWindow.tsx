@@ -28,26 +28,20 @@
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { motion } from "framer-motion";
 import {
   Bot,
   Paperclip,
   Send,
   Square,
-  Star,
-  Trash2,
   User,
   X,
   File as FileIcon,
   MessageSquare,
   Plus,
-  Edit3,
   Check,
-  ClipboardCopy,
   ChevronLeft,
   ChevronRight,
   Download,
-  RotateCcw,
 } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
@@ -58,7 +52,6 @@ import { ModelSelector } from "./components/ai/ModelSelector";
 import { MarkdownRenderer } from "./components/ai/MarkdownRenderer";
 import { Button } from "./components/ui/button";
 import { getAvailableModels } from "../shared/ai/modelCatalog";
-import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -135,7 +128,7 @@ export function AIWorkspaceWindow() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [openConversationMenuId, setOpenConversationMenuId] = useState<string | null>(null);
 
   // Chat
   const [messages, setMessages] = useState<AIConversationMessage[]>([]);
@@ -173,8 +166,6 @@ export function AIWorkspaceWindow() {
   const [conversationExportMenuId, setConversationExportMenuId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
@@ -541,7 +532,7 @@ export function AIWorkspaceWindow() {
       } catch (err) {
         console.warn("Failed to delete conversation:", err);
       }
-      setDeleteConfirmId(null);
+      setOpenConversationMenuId(null);
     },
     [activeConversationId, conversations, loadConversationUsage]
   );
@@ -596,12 +587,6 @@ export function AIWorkspaceWindow() {
     },
     [activeConversationId]
   );
-
-  const copyMessage = useCallback(async (message: AIConversationMessage) => {
-    await navigator.clipboard.writeText(message.content);
-    setCopiedMessageId(message.id);
-    window.setTimeout(() => setCopiedMessageId(null), 2000);
-  }, []);
 
   // ── Close export menu on outside click ────────────────────────────────
 
@@ -725,20 +710,6 @@ export function AIWorkspaceWindow() {
     effectiveWorkspaceId,
     conversations,
   ]);
-
-  const retryAssistantMessage = useCallback(
-    async (message: AIConversationMessage, index: number) => {
-      if (message.role !== "assistant" || streaming) return;
-      const previousUser = [...messages.slice(0, index)].reverse().find((item) => item.role === "user");
-      if (!previousUser) return;
-      if (message.id) {
-        await window.workspace.aiConversation.deleteMessage(message.id).catch(() => {});
-      }
-      setMessages((current) => current.filter((item) => item.id !== message.id));
-      void handleSend(previousUser.content);
-    },
-    [handleSend, messages, streaming],
-  );
 
   // ── Stop generation ─────────────────────────────────────────────────────
 
@@ -918,72 +889,26 @@ export function AIWorkspaceWindow() {
     );
   };
 
-  // ── Loading state ───────────────────────────────────────────────────────
+  // ── Close conversation menu on outside click ─────────────────────────
 
-  const renderConversationItem = (item: ConversationListItem) => {
-    const conv = item.conversation;
-    const isActive = conv.id === activeConversationId;
-    return (
-      <div
-        key={conv.id}
-        className={cn(
-          "group relative flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 transition-colors",
-          isActive
-            ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
-        )}
-        onClick={() => void switchConversation(conv.id)}
-      >
-        <MessageSquare size={13} className="shrink-0 opacity-60" />
-        <div className="min-w-0 flex-1">
-          {renamingId === conv.id ? (
-            <input
-              ref={renameInputRef}
-              type="text"
-              value={renameValue}
-              onChange={(event) => setRenameValue(event.target.value)}
-              onKeyDown={(event) => handleRenameKeyDown(event, conv.id)}
-              onBlur={() => void handleConfirmRename(conv.id)}
-              onClick={(event) => event.stopPropagation()}
-              className="w-full rounded border border-[var(--input-border)] bg-[var(--input-bg)] px-1 py-0.5 text-xs focus:border-[var(--accent)] focus:outline-none"
-            />
-          ) : (
-            <>
-              <p className="truncate text-xs font-medium leading-tight">{conv.title}</p>
-              <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
-                {formatTime(conv.updatedAt)}
-                {conv.workspaceId === null && <span className="ml-1 text-[var(--text-secondary)] opacity-70">· 全局</span>}
-              </p>
-            </>
-          )}
-        </div>
-        <div className={cn("flex items-center gap-0.5", isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
-          {deleteConfirmId === conv.id ? (
-            <>
-              <button type="button" onClick={(event) => { event.stopPropagation(); void handleDeleteConfirm(conv.id); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--accent)] hover:bg-[var(--sidebar-hover)]" title="确认删除">
-                <Check size={11} />
-              </button>
-              <button type="button" onClick={(event) => { event.stopPropagation(); setDeleteConfirmId(null); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="取消">
-                <X size={11} />
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" onClick={(event) => handleStartRename(event, conv.id, conv.title)} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名">
-                <Edit3 size={11} />
-              </button>
-              <button type="button" onClick={(event) => void handleTogglePin(event, conv)} className={cn("flex h-5 w-5 items-center justify-center rounded hover:bg-[var(--sidebar-hover)]", conv.isPinned ? "text-[var(--accent)]" : "text-[var(--text-secondary)]")} title={conv.isPinned ? "取消收藏" : "收藏置顶"}>
-                <Star size={11} fill={conv.isPinned ? "currentColor" : "none"} />
-              </button>
-              <button type="button" onClick={(event) => { event.stopPropagation(); setDeleteConfirmId(conv.id); }} className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除">
-                <Trash2 size={11} />
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
+  useEffect(() => {
+    if (!openConversationMenuId) return;
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      const menuEl = document.querySelector("[data-conv-menu='" + openConversationMenuId + "']");
+      const btnEl = document.querySelector("[data-conv-btn='" + openConversationMenuId + "']");
+      if (
+        menuEl &&
+        !menuEl.contains(target) &&
+        btnEl &&
+        !btnEl.contains(target)
+      ) {
+        setOpenConversationMenuId(null);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [openConversationMenuId]);
 
   if (loading) {
     return (
@@ -1075,19 +1000,15 @@ export function AIWorkspaceWindow() {
                   )}
                   <div
                   className={cn(
-                    "group relative flex items-center gap-1 rounded-lg px-2.5 py-2 cursor-pointer transition-colors",
+                    "relative flex items-start gap-2 rounded-xl px-3 py-2 cursor-pointer transition-colors",
                     isActive
-                      ? "bg-slate-100 text-[var(--text-primary)] dark:bg-white/[0.06]"
-                      : "hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]"
+                      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] shadow-none"
+                      : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
                   )}
                   onClick={() => void switchConversation(conv.id)}
                 >
-                  {/* Left accent bar for active item */}
-                  {isActive && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 rounded-full bg-[var(--accent)]" />
-                  )}
-                  <MessageSquare size={13} className="shrink-0 opacity-60" />
-                  <div className="flex-1 min-w-0">
+                  <MessageSquare size={13} className="shrink-0 mt-0.5 opacity-60" />
+                  <div className="min-w-0 flex-1">
                     {renamingId === conv.id ? (
                       <input
                         ref={renameInputRef}
@@ -1104,10 +1025,10 @@ export function AIWorkspaceWindow() {
                       />
                     ) : (
                       <>
-                        <p className="text-xs font-medium truncate leading-tight text-[var(--text-primary)]">
+                        <p className="truncate text-xs font-medium leading-tight text-[var(--text-primary)]">
                           {conv.title}
                         </p>
-                        <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
+                        <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                           {formatTime(conv.updatedAt)}
                           {conv.workspaceId === null && (
                             <span className="ml-1 text-[var(--text-secondary)] opacity-70">· 全局</span>
@@ -1116,101 +1037,62 @@ export function AIWorkspaceWindow() {
                       </>
                     )}
                   </div>
-                  <div
-                    className={cn(
-                      "flex shrink-0 items-center gap-0.5 rounded-md",
-                      isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                    )}
-                  >
-                    {deleteConfirmId === conv.id ? (
-                      <div className="flex items-center gap-0.5 px-0.5">
+                  {/* ··· button + dropdown menu */}
+                  <div className="relative overflow-visible">
+                    <button
+                      type="button"
+                      data-conv-btn={conv.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenConversationMenuId(openConversationMenuId === conv.id ? null : conv.id);
+                      }}
+                      className={cn(
+                        "h-7 w-7 flex items-center justify-center rounded-md text-[18px] font-bold leading-none text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]",
+                        isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                      )}
+                      title="更多操作"
+                    >
+                      <span>···</span>
+                    </button>
+                    {openConversationMenuId === conv.id && (
+                      <div
+                        data-conv-menu={conv.id}
+                        className="absolute right-0 top-9 z-[9999] w-32 rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] p-1 shadow-xl"
+                      >
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            setOpenConversationMenuId(null);
+                            handleStartRename(e, conv.id, conv.title);
+                          }}
+                          className="flex w-full items-center rounded-md px-3 py-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]"
+                        >
+                          重命名
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenConversationMenuId(null);
+                            void handleTogglePin(e, conv);
+                          }}
+                          className="flex w-full items-center rounded-md px-3 py-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]"
+                        >
+                          {conv.isPinned ? "取消收藏" : "收藏"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenConversationMenuId(null);
                             void handleDeleteConfirm(conv.id);
                           }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-red-500 hover:bg-red-50"
-                          title="确认删除"
+                          className="flex w-full items-center rounded-md px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
                         >
-                          <Check size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteConfirmId(null);
-                          }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]"
-                          title="取消"
-                        >
-                          <X size={11} />
+                          删除
                         </button>
                       </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartRename(e, conv.id, conv.title)}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]/60"
-                          title="重命名"
-                        >
-                          <Edit3 size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => void handleTogglePin(e, conv)}
-                          className={cn(
-                            "h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)]/60",
-                            conv.isPinned ? "text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          )}
-                          title={conv.isPinned ? "取消收藏" : "收藏置顶"}
-                        >
-                          <Star size={11} fill={conv.isPinned ? "currentColor" : "none"} />
-                        </button>
-                        <div className="relative">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConversationExportMenuId((current) => current === conv.id ? null : conv.id);
-                            }}
-                            className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)]/60"
-                            title="导出对话"
-                          >
-                            <Download size={11} />
-                          </button>
-                          {conversationExportMenuId === conv.id && (
-                            <div className="absolute right-0 top-6 z-50 w-32 rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] py-1 shadow-lg">
-                              {(["md", "txt", "json"] as ExportFormat[]).map((format) => (
-                                <button
-                                  key={format}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setConversationExportMenuId(null);
-                                    void handleExport(format, conv.id);
-                                  }}
-                                  className="w-full px-3 py-1.5 text-left text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
-                                >
-                                  {format === "md" ? "Markdown" : format === "txt" ? "TXT" : "JSON"}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteConfirmId(conv.id);
-                          }}
-                          className="h-5 w-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-[var(--sidebar-hover)]/60"
-                          title="删除"
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      </>
                     )}
                   </div>
                   </div>
@@ -1339,7 +1221,7 @@ export function AIWorkspaceWindow() {
                 <div
                   key={msg.id || Math.random().toString()}
                   className={cn(
-                    "group relative flex gap-3",
+                    "flex gap-3",
                     msg.role === "user" ? "justify-end" : "justify-start"
                   )}
                 >
@@ -1350,46 +1232,23 @@ export function AIWorkspaceWindow() {
                   )}
                   <div
                     className={cn(
-                      "relative max-w-[75%] rounded-2xl px-4 py-2.5",
+                      "flex gap-2 max-w-[75%] rounded-2xl px-4 py-2.5",
                       msg.role === "user"
                         ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-br-md"
                         : "bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md"
                     )}
                   >
-                    <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => void copyMessage(msg)}
-                        className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--content-border)] bg-[var(--content-bg)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
-                        title="复制消息"
-                      >
-                        {copiedMessageId === msg.id ? <Check size={12} /> : <ClipboardCopy size={12} />}
-                      </button>
-                      {msg.role === "assistant" && (
-                        <button
-                          type="button"
-                          onClick={() => void retryAssistantMessage(msg, index)}
-                          className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--content-border)] bg-[var(--content-bg)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
-                          title="重新生成"
-                        >
-                          <RotateCcw size={12} />
-                        </button>
+                    <div className="min-w-0 flex-1">
+                      {msg.role === "assistant" ? (
+                        <MarkdownRenderer content={msg.content} />
+                      ) : (
+                        <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                       )}
+                      {msg.role === "assistant" && renderMessageUsage(msg)}
+                      <p className="text-[10px] mt-1 text-[var(--text-secondary)]">
+                        {formatTime(msg.createdAt)}
+                      </p>
                     </div>
-                    {msg.role === "assistant" ? (
-                      <MarkdownRenderer content={msg.content} />
-                    ) : (
-                      <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                    )}
-                    {msg.role === "assistant" && renderMessageUsage(msg)}
-                    <p
-                      className={cn(
-                        "text-[10px] mt-1",
-                        msg.role === "user" ? "text-[var(--text-secondary)]" : "text-[var(--text-secondary)]"
-                      )}
-                    >
-                      {formatTime(msg.createdAt)}
-                    </p>
                   </div>
                   {msg.role === "user" && (
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">

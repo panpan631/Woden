@@ -71,14 +71,14 @@ describe("getModelOption", () => {
     const option = getModelOption("deepseek-chat");
     expect(option.model).toBe("deepseek-chat");
     expect(option.provider).toBe("deepseek");
-    expect(option.label).toBe("DeepSeek Chat");
+    expect(option.label).toBe("Flash");
   });
 
   it("returns option for deepseek-reasoner", () => {
     const option = getModelOption("deepseek-reasoner");
     expect(option.model).toBe("deepseek-reasoner");
     expect(option.provider).toBe("deepseek");
-    expect(option.label).toBe("DeepSeek Reasoner");
+    expect(option.label).toBe("Pro");
   });
 
   it("falls back to first option for unknown model", () => {
