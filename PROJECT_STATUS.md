@@ -1,7 +1,7 @@
 # Woden — Project Status
 
-> **Version**: v9 Phase 3-B completed (2026-05-20)
-> **Validation**: TypeScript clean ✅ | Tests 485/485 passing ✅
+> **Version**: v9 Phase 3-C completed (2026-05-20)
+> **Validation**: TypeScript clean ✅ | Tests 542/542 passing ✅
 
 ---
 
@@ -133,9 +133,9 @@
 
 ## 2. Current Focus
 
-**Current version:** v9 Phase 3-B completed
+**Current version:** v9 Phase 3-C completed
 
-**Current focus:** Phase 3-C Crash Logs
+**Current focus:** Next phase (see NEXT_STEPS.md)
 
 ---
 
@@ -179,6 +179,7 @@ WorkspaceDrawer/
 │   │   ├── macos/             # macOS stubs
 │   │   └── linux/             # Linux stubs
 │   ├── services/
+│   │   ├── crashLogger.ts    # Crash log service (Phase 3-C)
 │   │   ├── updateChecker.ts   # GitHub release version check (Phase 3-B)
 │   │   ├── ai/                # AI Provider Abstraction
 │   │   ├── firstRunDetector.ts # First-run detection
@@ -188,6 +189,7 @@ WorkspaceDrawer/
 │   │   ├── fileParser.ts      # File content extraction
 │   │   └── ...                # App search, aliases, ranker, cache, registry
 │   └── ipc/
+│       ├── crashLogHandlers.ts        # Crash log IPC handlers (Phase 3-C)
 │       ├── updateHandlers.ts           # Update check IPC handlers (Phase 3-B)
 │       ├── aiHandlers.ts              # AI IPC handler delegation
 │       ├── vaultHandlers.ts           # Vault CRUD and search handlers
@@ -271,18 +273,22 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 | `main/ipc/vaultHandlers.ts` | ~80 | 300 | ✅ |
 | `main/ipc/aiWorkspaceHandlers.ts` | ~50 | 300 | ✅ |
 | `main/ipc/aiConversationHandlers.ts` | ~130 | 300 | ✅ |
+| `main/services/crashLogger.ts` | ~120 | 300 | ✅ |
+| `main/ipc/crashLogHandlers.ts` | ~60 | 300 | ✅ |
+| `renderer/components/CrashLogViewer.tsx` | ~150 | 400 | ✅ |
 
 ---
 
 ## 5. Test Coverage
 
-### Test Files (31 total, 485 tests passing)
+### Test Files (33 total, 542 tests passing)
 
 | File | Tests | Area |
 |------|-------|------|
 | `aiConversationRepository.test.ts` | 56 | AI conversation persistence + token/cost + model switching |
 | `aiWorkspaceWindow.test.ts` | 48 | AI Workspace Window + usage display + model selector |
-| `updateChecker.test.ts` | 11 | Update checker service |
+| `crashLogger.test.ts` | 30 | Crash log service (Phase 3-C) |
+| `updateChecker.test.ts` | 13 | Update checker service |
 | `costCalculator.test.ts` | 20 | Cost calculation pure functions |
 | `modelPricing.test.ts` | 14 | Model pricing defaults |
 | `modelCatalog.test.ts` | 11 | Model catalog |
@@ -320,11 +326,63 @@ renderer/ ──IPC──> preload/ ──contextBridge──> main/ ──> dat
 |---------|--------|
 | `npx tsc -p tsconfig.node.json --noEmit` | ✅ Clean (0 errors) |
 | `npx tsc -p tsconfig.json --noEmit` | ✅ Clean (0 errors) |
-| `npx vitest run` | ✅ 485/485 pass (31 files) |
+| `npx vitest run` | ✅ 542/542 pass (33 files) |
 
 ---
 
 ## 7. Recently Completed (v9 Phases)
+
+### Phase 3-C: Crash Logs
+
+**Crash Logger Service (main/services/crashLogger.ts)**
+- `initCrashLogger()` — hooks into `process.on('uncaughtException')` and `process.on('unhandledRejection')` to capture unhandled errors
+- `getCrashLogs()` — returns all crash logs from the SQL database, newest first
+- `clearCrashLogs()` — deletes all crash logs
+- `getCrashLogCount()` — returns total count of stored crash logs
+- Creates `crash_logs` table on init with columns: `id`, `type` (uncaughtException/unhandledRejection), `message`, `stack`, `timestamp`
+- Persists crash data to SQLite via `better-sqlite3` in the app's user data directory
+- Fatal errors (uncaught exceptions) trigger `app.quit()` after logging; non-fatal errors (unhandled rejections) are logged only
+
+**IPC Handlers (main/ipc/crashLogHandlers.ts)**
+- `crashLogs:list` — returns all crash logs via `getCrashLogs()`
+- `crashLogs:clear` — clears all crash logs via `clearCrashLogs()`
+- `crashLogs:count` — returns total log count via `getCrashLogCount()`
+- Separate channel registration from main process bootstrap
+
+**Shared Types (shared/types.ts)**
+- `CrashLogEntry` interface: `id`, `type`, `message`, `stack`, `timestamp`
+- `CrashLogApi` interface: `list()`, `clear()`, `count()`
+- `crashLogs: CrashLogApi` added to `WorkspaceApi`
+
+**Preload API (preload/index.ts)**
+- `window.workspace.crashLogs.list()` — invokes `crashLogs:list`
+- `window.workspace.crashLogs.clear()` — invokes `crashLogs:clear`
+- `window.workspace.crashLogs.count()` — invokes `crashLogs:count`
+
+**Main Integration (main/index.ts)**
+- `initCrashLogger()` called at the very start of `app.whenReady()`, before any other initialization
+- `registerCrashLogHandlers()` called in `app.whenReady()` alongside other handlers
+
+**UI (renderer/components/CrashLogViewer.tsx)**
+- Full crash log viewer component integrated into Settings Page
+- Displays crash count badge on Settings navigation item
+- Clear all button with confirmation dialog
+- Empty state: "暂未记录到崩溃日志 ✓"
+- Each crash log card shows: type badge (红色 for fatal, 黄色 for non-fatal), message (truncated), timestamp, expandable stack trace
+- Responsive card layout matching the app's design system
+
+**Settings Page Integration (renderer/SettingsPage.tsx)**
+- "崩溃日志" section added to the Settings page layout
+- CrashLogViewer rendered within a settings section card
+- Count badge shown in the section header
+
+**Tests (tests/crashLogger.test.ts)**
+- 30 tests covering: crash log table creation, getCrashLogs empty, logging uncaught exception, logging unhandled rejection, fetching logs newset first, getCrashLogCount, clearing all logs, clear when empty, init hooks handlers, malformed crash data, large stack traces, timestamp precision, IPC handler delegation for list/clear/count, preload API delegation, main integration registration, log formatting, UI rendering with empty/with-logs states, clear confirmation dialog, stack trace expand/collapse, and crash count badge display.
+
+**Validation**
+- `npx tsc -p tsconfig.node.json --noEmit` — ✅ 0 errors
+- `npx tsc -p tsconfig.json --noEmit` — ✅ 0 errors
+- `npx vitest run` — ✅ 542/542 tests passing (33 files)
 
 ### Phase 3-B: Update Notification
 

@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>思考框架</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400;500&display=swap');
+
+:root {
+  --ink: #1c1917;
+  --paper: #f5f0e8;
+  --accent: #c94a2a;
+  --accent2: #2a6ec9;
+  --muted: #8a8078;
+  --border: #d4cfc6;
+  --surface: #fffdf9;
+  --tag-bg: #eee8dc;
+  --sb: #ede9e0;
+  --sb-border: #d4cfc6;
+  --sb-hover: #e4dfd5;
+  --sb-active: #dbd5c8;
+  --sb-w: 248px;
+  --header-h: 58px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans SC', sans-serif; background: var(--paper); color: var(--ink); font-size: 14px; line-height: 1.7; }
+
+/* ── HEADER ── */
+header {
+  background: var(--ink); color: var(--paper);
+  height: var(--header-h); padding: 0 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 3px solid var(--accent);
+  position: sticky; top: 0; z-index: 200;
+}
+header h1 { font-family: 'Noto Serif SC', serif; font-size: 17px; font-weight: 700; letter-spacing: .05em; }
+.hpill {
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px;
+  padding: 4px 14px; border-radius: 20px; cursor: pointer; transition: all .15s;
+  border: 1px solid #3a3a3a; color: #888; background: #252525;
+}
+.hpill.on { color: var(--accent); border-color: var(--accent); background: #1e1410; }
+.hpill:hover { background: #2e2e2e; }
+
+/* ── LAYOUT ── */
+.app { display: grid; grid-template-columns: var(--sb-w) 1fr; height: calc(100vh - var(--header-h)); overflow: hidden; }
+
+/* ── SIDEBAR ── */
+aside { background: var(--sb); border-right: 1px solid var(--sb-border); display: flex; flex-direction: column; overflow-y: auto; }
+
+.proj-panel { padding: 14px; border-bottom: 1px solid var(--sb-border); }
+.panel-lbl { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #b8b0a6; letter-spacing: .2em; text-transform: uppercase; margin-bottom: 8px; }
+.proj-list { display: flex; flex-direction: column; gap: 2px; }
+
+.proj-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 4px; cursor: pointer;
+  transition: all .12s; border: 1px solid transparent;
+}
+.proj-item:hover { background: var(--sb-hover); }
+.proj-item.active { background: var(--sb-active); border-color: var(--sb-border); }
+.proj-item .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.proj-item .pname { font-size: 12px; color: #7a7068; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proj-item.active .pname { color: var(--ink); font-weight: 500; }
+.proj-item .pbadge {
+  font-family: 'JetBrains Mono', monospace; font-size: 8px;
+  padding: 1px 5px; border-radius: 2px; flex-shrink: 0;
+}
+.pbadge.build { background: #fde8e4; color: #c94a2a; border: 1px solid #f0c4ba; }
+.pbadge.analyze { background: #e4eeff; color: #2a6ec9; border: 1px solid #bdd0f0; }
+.proj-item .pdel { color: #c8c0b8; font-size: 13px; cursor: pointer; display: none; padding: 0 2px; flex-shrink: 0; }
+.proj-item:hover .pdel { display: block; }
+.proj-item .pdel:hover { color: var(--accent); }
+
+.btn-new {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; margin-top: 8px; padding: 7px 10px;
+  border-radius: 4px; border: 1px dashed #c4bdb4;
+  background: none; color: #9a9088; font-size: 11.5px;
+  font-family: 'Noto Sans SC', sans-serif; cursor: pointer; transition: all .12s;
+}
+.btn-new:hover { color: var(--ink); border-color: var(--muted); background: var(--sb-hover); }
+
+/* ── NAV ── */
+.fw-nav { flex: 1; padding: 8px 0; overflow-y: auto; }
+.nav-section { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #c0b8ae; letter-spacing: .2em; text-transform: uppercase; padding: 12px 16px 4px; }
+
+.nav-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 16px; color: #8a8078; font-size: 12px;
+  cursor: pointer; transition: all .12s;
+  border-left: 2px solid transparent; user-select: none; position: relative;
+}
+.nav-item:hover { color: var(--ink); background: var(--sb-hover); }
+.nav-item.active { color: var(--ink); background: var(--sb-active); border-left-color: var(--accent); font-weight: 500; }
+.nav-item.done { color: #7a9a78; }
+.nav-item.done::after { content: '✓'; position: absolute; right: 14px; font-size: 10px; color: #7a9a78; }
+.nav-item.current { color: var(--accent); }
+.nav-item.current::after { content: '▶'; position: absolute; right: 14px; font-size: 9px; color: var(--accent); }
+.nav-icon { font-size: 12px; width: 15px; text-align: center; flex-shrink: 0; }
+.nav-num { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #c8c0b8; }
+.nav-item.done .nav-num, .nav-item.current .nav-num { display: none; }
+
+/* ── MAIN ── */
+main { overflow-y: auto; }
+.screen { display: none; }
+.screen.visible { display: block; }
+
+/* ── EMPTY ── */
+.empty-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100vh - var(--header-h)); text-align: center; padding: 48px; }
+.empty-icon { font-size: 32px; opacity: .2; margin-bottom: 20px; }
+.empty-title { font-family: 'Noto Serif SC', serif; font-size: 17px; opacity: .45; margin-bottom: 10px; }
+.empty-desc { font-size: 12.5px; color: var(--muted); line-height: 1.9; }
+.empty-link { color: var(--accent); border-bottom: 1px solid var(--accent); cursor: pointer; }
+
+/* ── SETUP ── */
+.setup-wrap { padding: 40px 48px 80px; max-width: 720px; }
+.setup-badge { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--accent); background: #fdf0ec; border: 1px solid #f0c4ba; padding: 3px 8px; border-radius: 3px; margin-bottom: 12px; }
+.setup-title { font-family: 'Noto Serif SC', serif; font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+.setup-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 26px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+
+/* mode picker */
+.mode-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+.mode-card {
+  padding: 18px 20px; border-radius: 6px; cursor: pointer;
+  border: 2px solid var(--border); background: var(--surface);
+  transition: all .15s; user-select: none;
+}
+.mode-card:hover { border-color: var(--muted); }
+.mode-card.sel-build { border-color: var(--accent); background: #fdf5f3; }
+.mode-card.sel-analyze { border-color: var(--accent2); background: #f3f6fd; }
+.mode-icon { font-size: 20px; margin-bottom: 8px; }
+.mode-title { font-family: 'Noto Serif SC', serif; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.mode-desc { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+
+/* ── FRAMEWORK ── */
+.fw-wrap { padding: 32px 48px 80px; max-width: 760px; animation: fadeUp .18s ease; }
+@keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+
+/* stage bar */
+.stage-bar { display: flex; gap: 0; margin-bottom: 28px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.stage-step {
+  flex: 1; padding: 10px 12px; text-align: center;
+  font-size: 11px; color: var(--muted); background: var(--surface);
+  border-right: 1px solid var(--border); cursor: pointer; transition: all .12s;
+  position: relative;
+}
+.stage-step:last-child { border-right: none; }
+.stage-step:hover { background: var(--tag-bg); color: var(--ink); }
+.stage-step.active { background: var(--accent); color: #fff; font-weight: 500; }
+.stage-step.done { background: #f0f5f0; color: #5a8a58; }
+.stage-step .snum { font-family: 'JetBrains Mono', monospace; font-size: 9px; display: block; margin-bottom: 2px; opacity: .7; }
+
+.fw-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.fw-num { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent); background: #fdf0ec; border: 1px solid #f0c4ba; padding: 3px 8px; border-radius: 3px; white-space: nowrap; margin-top: 4px; }
+.fw-num.analyze { color: var(--accent2); background: #eef4ff; border-color: #bdd0f0; }
+.fw-title { font-family: 'Noto Serif SC', serif; font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.fw-desc { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+/* ctx banner */
+.ctx-bar { background: #f0ece4; border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; margin-bottom: 20px; display: flex; gap: 12px; align-items: flex-start; }
+.ctx-icon { font-size: 13px; margin-top: 2px; flex-shrink: 0; }
+.ctx-body { flex: 1; min-width: 0; }
+.ctx-label { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--muted); letter-spacing: .15em; margin-bottom: 3px; }
+.ctx-text { font-size: 12px; color: var(--ink); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-edit { font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 8px; border-radius: 3px; border: 1px solid var(--border); background: var(--paper); font-family: 'Noto Sans SC', sans-serif; white-space: nowrap; flex-shrink: 0; }
+.ctx-edit:hover { border-color: var(--accent); color: var(--accent); }
+
+/* next-step bar */
+.next-bar { background: #f0f5f0; border: 1px solid #b8d8b6; border-radius: 6px; padding: 14px 18px; margin-top: 20px; display: flex; align-items: center; gap: 14px; }
+.next-bar-text { flex: 1; font-size: 12.5px; color: #3a6a38; }
+.next-bar-text strong { font-weight: 600; }
+.next-bar-btn { background: #3a6a38; color: #fff; border: none; padding: 7px 16px; border-radius: 4px; font-size: 12px; cursor: pointer; font-family: 'Noto Sans SC', sans-serif; white-space: nowrap; }
+.next-bar-btn:hover { background: #2e5430; }
+
+/* ── CARDS ── */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 14px; overflow: hidden; }
+.card-hd { padding: 12px 18px; background: #f0ece4; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+.card-hd:hover { background: #e8e3d8; }
+.card-title { font-family: 'Noto Serif SC', serif; font-size: 13px; font-weight: 600; flex: 1; }
+.card-tag { font-family: 'JetBrains Mono', monospace; font-size: 9px; background: var(--tag-bg); border: 1px solid #c8c0b0; padding: 2px 7px; border-radius: 2px; color: #6b6358; }
+.card-arr { color: var(--muted); font-size: 10px; transition: transform .2s; flex-shrink: 0; }
+.card-arr.open { transform: rotate(180deg); }
+.card-bd { padding: 16px 18px; display: none; }
+.card-bd.open { display: block; }
+
+/* ── FIELDS ── */
+.fg { margin-bottom: 15px; }
+.fl { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--accent); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fl.analyze-label { color: var(--accent2); }
+.fh { font-size: 11px; color: var(--muted); font-family: 'Noto Sans SC', sans-serif; font-weight: 300; letter-spacing: 0; text-transform: none; }
+.saved-dot { width: 5px; height: 5px; border-radius: 50%; background: #5a9a58; margin-left: auto; flex-shrink: 0; display: none; }
+.saved-dot.show { display: block; }
+
+textarea, input[type="text"] {
+  width: 100%; border: 1px solid var(--border); background: var(--paper);
+  border-radius: 4px; padding: 10px 12px; font-family: 'Noto Sans SC', sans-serif;
+  font-size: 13px; color: var(--ink); resize: vertical; transition: border-color .15s; line-height: 1.6;
+}
+textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--accent2); background: #fff; }
+textarea { min-height: 70px; }
+.tall { min-height: 108px; }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* ── PROMPT BOX ── */
+.pbox { background: #0f1117; border-radius: 6px; padding: 16px 20px; margin-top: 20px; position: relative; }
+.pbox-lbl { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #4a9eff; letter-spacing: .2em; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.pbox-saved { font-size: 9px; color: #5a9a58; margin-left: auto; }
+.pout { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #d4d4d4; white-space: pre-wrap; line-height: 1.7; max-height: 340px; overflow-y: auto; }
+.pout-ph { color: #383838; font-style: italic; }
+
+/* ── BUTTONS ── */
+.actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+button { font-family: 'Noto Sans SC', sans-serif; font-size: 12px; padding: 8px 18px; border-radius: 4px; border: none; cursor: pointer; transition: all .15s; }
+.btn-p { background: var(--accent); color: #fff; font-weight: 500; }
+.btn-p:hover { background: #a83820; }
+.btn-p.analyze { background: var(--accent2); }
+.btn-p.analyze:hover { background: #1a5ab8; }
+.btn-s { background: transparent; color: var(--ink); border: 1px solid var(--border); }
+.btn-s:hover { background: var(--tag-bg); }
+.btn-copy { position: absolute; top: 12px; right: 12px; background: #1e1e1e; color: #666; border: 1px solid #2a2a2a; font-size: 11px; padding: 4px 10px; }
+.btn-copy:hover { background: #2a2a2a; color: #aaa; }
+.btn-copy.ok { color: #4ec94e; border-color: #4ec94e; }
+.auto-save-note { font-size: 11px; color: var(--muted); margin-left: auto; }
+
+/* ── HISTORY DRAWER ── */
+.hist-toggle { display: flex; align-items: center; gap: 8px; padding: 10px 18px; font-size: 12px; color: var(--muted); cursor: pointer; border-top: 1px solid var(--border); margin-top: 8px; user-select: none; }
+.hist-toggle:hover { color: var(--ink); }
+.hist-list { padding: 0 18px 18px; display: none; }
+.hist-list.open { display: block; }
+.hist-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.hist-item:last-child { border-bottom: none; }
+.hist-time { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-top: 2px; }
+.hist-text { font-size: 12px; color: var(--ink); line-height: 1.5; flex: 1; cursor: pointer; }
+.hist-text:hover { color: var(--accent2); }
+.hist-del { color: #d0c8c0; font-size: 13px; cursor: pointer; flex-shrink: 0; padding: 0 2px; }
+.hist-del:hover { color: var(--accent); }
+
+/* ── MODAL ── */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 300; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.overlay.open { opacity: 1; pointer-events: all; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 32px; width: 520px; max-width: 94vw; transform: translateY(10px); transition: transform .2s; }
+.overlay.open .modal { transform: translateY(0); }
+.modal-title { font-family: 'Noto Serif SC', serif; font-size: 17px; font-weight: 700; margin-bottom: 5px; }
+.modal-sub { font-size: 12px; color: var(--muted); margin-bottom: 22px; }
+.modal-foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+.colors { display: flex; gap: 8px; margin-top: 6px; }
+.co { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: all .12s; }
+.co.sel { border-color: #555; transform: scale(1.2); }
+
+/* ── TOAST ── */
+.toast { position: fixed; bottom: 22px; right: 22px; background: #111; color: #fff; padding: 9px 18px; border-radius: 4px; font-size: 11.5px; opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none; z-index: 999; font-family: 'JetBrains Mono', monospace; }
+.toast.show { opacity: 1; transform: translateY(0); }
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c8c0b0; border-radius: 3px; }
+aside ::-webkit-scrollbar-thumb { background: #c4bdb4; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>思考框架</h1>
+  <span class="hpill" id="hpill" onclick="onPillClick()">+ 新建项目</span>
+</header>
+
+<div class="app">
+<aside>
+  <div class="proj-panel">
+    <div class="panel-lbl">项目</div>
+    <div class="proj-list" id="proj-list"></div>
+    <button class="btn-new" onclick="openModal()">＋ 新建项目</button>
+  </div>
+  <div class="fw-nav" id="fw-nav">
+    <!-- populated by renderNav() -->
+  </div>
+</aside>
+
+<main>
+  <div class="screen visible" id="s-empty">
+    <div class="empty-wrap">
+      <div class="empty-icon">◎</div>
+      <div class="empty-title">先创建一个项目</div>
+      <div class="empty-desc">
+        项目背景填写一次，所有框架自动带入<br>
+        支持创造模式（从0构建）和分析模式（拆解现有产品）<br>
+        所有填写内容自动保存，关闭重开不丢失<br><br>
+        <span class="empty-link" onclick="openModal()">+ 新建项目</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="s-setup">
+    <div class="setup-wrap">
+      <div class="setup-badge" id="setup-badge">NEW PROJECT</div>
+      <div class="setup-title" id="setup-title">新建项目</div>
+      <div class="setup-sub">选择模式，填写背景，所有框架自动带入这些信息</div>
+
+      <div class="mode-pick" id="mode-pick">
+        <div class="mode-card" id="mc-build" onclick="pickMode('build')">
+          <div class="mode-icon">🔨</div>
+          <div class="mode-title">创造模式</div>
+          <div class="mode-desc">从0构建一个产品，有阶段引导：定位→需求→规划→执行→度量</div>
+        </div>
+        <div class="mode-card" id="mc-analyze" onclick="pickMode('analyze')">
+          <div class="mode-icon">🔍</div>
+          <div class="mode-title">分析模式</div>
+          <div class="mode-desc">拆解一个现有产品，研究竞品、学习商业模式、寻找改进机会</div>
+        </div>
+      </div>
+
+      <!-- BUILD CONTEXT -->
+      <div id="ctx-build" style="display:none">
+        <div class="card">
+          <div class="card-hd" onclick="toggleCard(this)">
+            <span class="card-title">📌 产品基本信息</span><span class="card-tag">必填</span><span class="card-arr open">▼</span>
+          </div>
+          <div class="card-bd open">
+            <div class="fg"><div class="fl">产品 / 方向描述 <span class="fh">一句话说清楚在做什么</span></div><textarea id="b_product" placeholder="例：给小区门口便利店做数字化，让用户线上下单、门店配送到家"></textarea></div>
+            <div class="g2">
+              <div class="fg"><div class="fl">目标用户</div><textarea id="b_user" placeholder="例：小区居民 / 便利店老板" style="min-height:58px"></textarea></div>
+              <div class="fg"><div class="fl">当前阶段</div><textarea id="b_stage" placeholder="例：想法阶段 / 已有原型 / 有早期用户" style="min-height:58px"></textarea></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd" onclick="toggleCard(this)">
+            <span class="card-title">🎯 核心判断</span><span class="card-tag">选填</span><span class="card-arr">▼</span>
+          </div>
+          <div class="card-bd">
+            <div class="fg"><div class="fl">你认为的底层痛点</div><textarea id="b_pain" placeholder="例：用户需要及时到家、品质有保障的商品，但大平台把购物变得冷冰冰"></textarea></div>
+            <div class="g2">
+              <div class="fg"><div class="fl">主要竞品</div><textarea id="b_comp" placeholder="例：小象超市、美团闪购" style="min-height:58px"></textarea></div>
+              <div class="fg"><div class="fl">最大不确定性</div><textarea id="b_risk" placeholder="例：品控能否达到用户预期" style="min-height:58px"></textarea></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANALYZE CONTEXT -->
+      <div id="ctx-analyze" style="display:none">
+        <div class="card">
+          <div class="card-hd" onclick="toggleCard(this)">
+            <span class="card-title">🔍 产品基本信息</span><span class="card-tag">必填</span><span class="card-arr open">▼</span>
+          </div>
+          <div class="card-bd open">
+            <div class="fg"><div class="fl analyze-label">产品名称 / 描述</div><input type="text" id="a_name" placeholder="例：小象超市 / Notion / 微信读书"></div>
+            <div class="fg"><div class="fl analyze-label">这个产品在做什么 <span class="fh">客观描述</span></div><textarea id="a_what" placeholder="例：美团旗下的即时零售平台，前置仓模式，主打30分钟配送生鲜和日用品到家"></textarea></div>
+            <div class="g2">
+              <div class="fg"><div class="fl analyze-label">核心用户群</div><textarea id="a_user" placeholder="例：25-40岁城市家庭主妇，追求便捷品质购物" style="min-height:58px"></textarea></div>
+              <div class="fg"><div class="fl analyze-label">当前规模 / 阶段</div><textarea id="a_scale" placeholder="例：已在30+城市运营，月活数百万" style="min-height:58px"></textarea></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd" onclick="toggleCard(this)">
+            <span class="card-title">🎯 你的分析目的</span><span class="card-tag">必填</span><span class="card-arr">▼</span>
+          </div>
+          <div class="card-bd">
+            <div class="fg"><div class="fl analyze-label">你为什么要分析这个产品</div><textarea id="a_why" placeholder="例：这是我的竞品，想找到差异化机会 / 我想加入这家公司做面试准备 / 纯粹学习它的商业模式"></textarea></div>
+            <div class="fg"><div class="fl analyze-label">你最想搞清楚的问题</div><textarea id="a_question" placeholder="例：它的增长飞轮是什么？为什么用户愿意从传统超市切换过来？它的护城河在哪里？"></textarea></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions" style="margin-top:20px">
+        <button class="btn-p" id="setup-save-btn" onclick="saveCtx()">保存项目背景</button>
+        <button class="btn-s" onclick="cancelSetup()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="s-fw">
+    <div id="fw-body"></div>
+  </div>
+</main>
+</div>
+
+<!-- MODAL -->
+<div class="overlay" id="modal" onclick="onOvClick(event)">
+  <div class="modal">
+    <div class="modal-title">新建项目</div>
+    <div class="modal-sub">起个名字，背景信息在下一步填写</div>
+    <div class="fg"><div class="fl">项目名称</div><input type="text" id="m-name" placeholder="例：小区便利店数字化" maxlength="28"></div>
+    <div class="fg">
+      <div class="fl">标记颜色</div>
+      <div class="colors" id="colors">
+        <div class="co sel" style="background:#c94a2a" data-c="#c94a2a" onclick="pickColor(this)"></div>
+        <div class="co" style="background:#2a6ec9" data-c="#2a6ec9" onclick="pickColor(this)"></div>
+        <div class="co" style="background:#2a9a4a" data-c="#2a9a4a" onclick="pickColor(this)"></div>
+        <div class="co" style="background:#8a4ac9" data-c="#8a4ac9" onclick="pickColor(this)"></div>
+        <div class="co" style="background:#c97a2a" data-c="#c97a2a" onclick="pickColor(this)"></div>
+        <div class="co" style="background:#777" data-c="#777" onclick="pickColor(this)"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-s" onclick="closeModal()">取消</button>
+      <button class="btn-p" onclick="createProj()">创建</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let projects = [];
+let activePid = null;
+let activeFwId = null;
+let chosenColor = '#c94a2a';
+let setupMode = 'build';
+
+const STORE_KEY = 'pm_fw_v3';
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    projects = d.projects || [];
+    activePid = d.activePid || null;
+  } catch(e) { projects = []; activePid = null; }
+}
+
+function saveStore() {
+  localStorage.setItem(STORE_KEY, JSON.stringify({ projects, activePid }));
+}
+
+function getProj(id) { return projects.find(p => p.id === id); }
+
+// ═══════════════════════════════════════════════════════════
+// FRAMEWORK DEFINITIONS
+// ═══════════════════════════════════════════════════════════
+
+// Build mode stages: each stage has frameworks
+const BUILD_STAGES = [
+  { id:'strategy',  label:'战略',  fws:['f1','f2'] },
+  { id:'user',      label:'用户',  fws:['f3','f4'] },
+  { id:'plan',      label:'规划',  fws:['f5','f6','f7'] },
+  { id:'exec',      label:'执行',  fws:['f8','f9'] },
+  { id:'measure',   label:'度量',  fws:['f10','f11'] },
+  { id:'review',    label:'复盘',  fws:['f12','f13'] },
+];
+
+const BUILD_FW_ORDER = ['f1','f2','f3','f4','f5','f6','f7','f8','f9','f10','f11','f12','f13'];
+
+// Analyze mode recommended order
+const ANALYZE_FW_ORDER = ['a1','a2','a3','a4','a5','a6','a7'];
+
+const FW_META = {
+  // BUILD
+  f1:  { icon:'◎', label:'产品定位 & 时机',   num:'01', stage:'strategy' },
+  f2:  { icon:'△', label:'商业模式设计',       num:'02', stage:'strategy' },
+  f3:  { icon:'◉', label:'需求分析 & 验证',    num:'03', stage:'user' },
+  f4:  { icon:'♦', label:'用户研究 & 洞察',    num:'04', stage:'user' },
+  f5:  { icon:'▣', label:'优先级 & Roadmap',   num:'05', stage:'plan' },
+  f6:  { icon:'⊕', label:'方案决策',           num:'06', stage:'plan' },
+  f7:  { icon:'▷', label:'竞品 & 差异化',      num:'07', stage:'plan' },
+  f8:  { icon:'≡', label:'PRD & 需求文档',     num:'08', stage:'exec' },
+  f9:  { icon:'◈', label:'跨职能沟通',         num:'09', stage:'exec' },
+  f10: { icon:'∿', label:'数据分析 & 指标',    num:'10', stage:'measure' },
+  f11: { icon:'↑', label:'增长 & 留存',        num:'11', stage:'measure' },
+  f12: { icon:'↺', label:'复盘 & 根因分析',    num:'12', stage:'review' },
+  f13: { icon:'✦', label:'认知升级 & 元思考',  num:'13', stage:'review' },
+  // ANALYZE
+  a1:  { icon:'◎', label:'产品全貌拆解',       num:'A1' },
+  a2:  { icon:'△', label:'商业模式分析',       num:'A2' },
+  a3:  { icon:'♦', label:'用户与需求洞察',     num:'A3' },
+  a4:  { icon:'▷', label:'竞争格局判断',       num:'A4' },
+  a5:  { icon:'∿', label:'增长与留存机制',     num:'A5' },
+  a6:  { icon:'◈', label:'产品体验拆解',       num:'A6' },
+  a7:  { icon:'✦', label:'机会与风险判断',     num:'A7' },
+};
+
+// ═══════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════
+loadStore();
+(function init() {
+  renderProjList();
+  const p = getProj(activePid);
+  if (p) {
+    updatePill(p.name, true);
+    renderNav(p);
+    show('s-empty');
+  } else {
+    show('s-empty');
+  }
+})();
+
+// ═══════════════════════════════════════════════════════════
+// SCREENS
+// ═══════════════════════════════════════════════════════════
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('visible'));
+  document.getElementById(id).classList.add('visible');
+}
+
+// ═══════════════════════════════════════════════════════════
+// HEADER PILL
+// ═══════════════════════════════════════════════════════════
+function updatePill(name, isProj) {
+  const el = document.getElementById('hpill');
+  el.textContent = name || '+ 新建项目';
+  el.classList.toggle('on', !!isProj);
+}
+function onPillClick() {
+  if (activePid && getProj(activePid)) openSetup(true);
+  else openModal();
+}
+
+// ═══════════════════════════════════════════════════════════
+// PROJECT LIST
+// ═══════════════════════════════════════════════════════════
+function renderProjList() {
+  const el = document.getElementById('proj-list');
+  el.innerHTML = '';
+  projects.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'proj-item' + (p.id === activePid ? ' active' : '');
+    const badge = p.mode === 'analyze'
+      ? '<span class="pbadge analyze">分析</span>'
+      : '<span class="pbadge build">创造</span>';
+    d.innerHTML = `<span class="dot" style="background:${p.color}"></span><span class="pname" title="${p.name}">${p.name}</span>${badge}<span class="pdel" onclick="event.stopPropagation();delProj('${p.id}')">✕</span>`;
+    d.onclick = () => selectProj(p.id);
+    el.appendChild(d);
+  });
+}
+
+function selectProj(id) {
+  activePid = id;
+  activeFwId = null;
+  saveStore();
+  renderProjList();
+  const p = getProj(id);
+  updatePill(p.name, true);
+  renderNav(p);
+  if (!p.ctx_saved) openSetup(false);
+  else show('s-empty');
+}
+
+function delProj(id) {
+  if (!confirm('删除这个项目及所有填写记录？')) return;
+  projects = projects.filter(p => p.id !== id);
+  if (activePid === id) {
+    activePid = projects.length ? projects[0].id : null;
+  }
+  saveStore();
+  renderProjList();
+  const p = getProj(activePid);
+  if (p) { updatePill(p.name, true); renderNav(p); show('s-empty'); }
+  else { updatePill(null, false); renderNav(null); show('s-empty'); }
+}
+
+// ═══════════════════════════════════════════════════════════
+// MODAL
+// ═══════════════════════════════════════════════════════════
+function openModal() {
+  document.getElementById('m-name').value = '';
+  chosenColor = '#c94a2a';
+  document.querySelectorAll('.co').forEach(o => o.classList.toggle('sel', o.dataset.c === chosenColor));
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('m-name').focus(), 80);
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function onOvClick(e) { if (e.target.id === 'modal') closeModal(); }
+function pickColor(el) {
+  document.querySelectorAll('.co').forEach(o => o.classList.remove('sel'));
+  el.classList.add('sel'); chosenColor = el.dataset.c;
+}
+function createProj() {
+  const name = document.getElementById('m-name').value.trim();
+  if (!name) { toast('请填写项目名称'); return; }
+  const id = 'p' + Date.now();
+  const proj = { id, name, color: chosenColor, mode: 'build', ctx_saved: false, fw_data: {}, fw_history: {}, fw_done: [] };
+  projects.push(proj);
+  activePid = id;
+  saveStore();
+  renderProjList();
+  updatePill(name, true);
+  closeModal();
+  openSetup(false);
+}
+document.getElementById('m-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') createProj();
+  if (e.key === 'Escape') closeModal();
+});
+
+// ═══════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════
+function openSetup(isEdit) {
+  const p = getProj(activePid);
+  if (!p) return;
+  setupMode = p.mode || 'build';
+  document.getElementById('setup-badge').textContent = isEdit ? 'EDIT PROJECT' : 'NEW PROJECT';
+  document.getElementById('setup-title').textContent = isEdit ? `编辑：${p.name}` : `填写项目背景：${p.name}`;
+  document.getElementById('mode-pick').style.display = isEdit ? 'none' : 'grid';
+  pickMode(setupMode);
+  // Fill saved values
+  const fields = { build: ['b_product','b_user','b_stage','b_pain','b_comp','b_risk'], analyze: ['a_name','a_what','a_user','a_scale','a_why','a_question'] };
+  [...fields.build, ...fields.analyze].forEach(f => {
+    const el = document.getElementById(f);
+    if (el) el.value = p[f] || '';
+  });
+  const btn = document.getElementById('setup-save-btn');
+  btn.className = setupMode === 'analyze' ? 'btn-p analyze' : 'btn-p';
+  show('s-setup');
+}
+
+function pickMode(mode) {
+  setupMode = mode;
+  document.getElementById('mc-build').className = 'mode-card' + (mode === 'build' ? ' sel-build' : '');
+  document.getElementById('mc-analyze').className = 'mode-card' + (mode === 'analyze' ? ' sel-analyze' : '');
+  document.getElementById('ctx-build').style.display = mode === 'build' ? 'block' : 'none';
+  document.getElementById('ctx-analyze').style.display = mode === 'analyze' ? 'block' : 'none';
+  const btn = document.getElementById('setup-save-btn');
+  btn.className = mode === 'analyze' ? 'btn-p analyze' : 'btn-p';
+}
+
+function cancelSetup() { show(activePid && getProj(activePid)?.ctx_saved ? 's-empty' : 's-empty'); }
+
+function saveCtx() {
+  const p = getProj(activePid);
+  if (!p) return;
+  p.mode = setupMode;
+  const fields = { build: ['b_product','b_user','b_stage','b_pain','b_comp','b_risk'], analyze: ['a_name','a_what','a_user','a_scale','a_why','a_question'] };
+  [...fields.build, ...fields.analyze].forEach(f => {
+    const el = document.getElementById(f);
+    if (el) p[f] = el.value.trim();
+  });
+  p.ctx_saved = true;
+  saveStore();
+  renderNav(p);
+  renderProjList();
+  toast('✓ 项目背景已保存');
+  if (activeFwId) showFwById(activeFwId);
+  else show('s-empty');
+}
+
+// ═══════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════
+function renderNav(p) {
+  const el = document.getElementById('fw-nav');
+  if (!p) { el.innerHTML = ''; return; }
+
+  if (p.mode === 'analyze') {
+    el.innerHTML = `<div class="nav-section">分析框架</div>` +
+      ANALYZE_FW_ORDER.map((fid, i) => {
+        const m = FW_META[fid];
+        const isDone = (p.fw_done || []).includes(fid);
+        const cls = [
+          'nav-item',
+          activeFwId === fid ? 'active' : '',
+          isDone && activeFwId !== fid ? 'done' : ''
+        ].filter(Boolean).join(' ');
+        return `<div class="${cls}" onclick="showFw('${fid}',this)">
+          <span class="nav-icon">${m.icon}</span>${m.label}<span class="nav-num">${m.num}</span>
+        </div>`;
+      }).join('');
+  } else {
+    // Build mode with stages
+    const done = p.fw_done || [];
+    // Find current recommended fw
+    let currentFw = null;
+    for (const fid of BUILD_FW_ORDER) {
+      if (!done.includes(fid)) { currentFw = fid; break; }
+    }
+    el.innerHTML = BUILD_STAGES.map(stage => {
+      const items = stage.fws.map(fid => {
+        const m = FW_META[fid];
+        const isDone = done.includes(fid);
+        const isCurrent = fid === currentFw;
+        const isActive = activeFwId === fid;
+        const cls = ['nav-item', isActive ? 'active' : '', isDone && !isActive ? 'done' : '', isCurrent && !isActive ? 'current' : ''].filter(Boolean).join(' ');
+        return `<div class="${cls}" onclick="showFw('${fid}',this)">
+          <span class="nav-icon">${m.icon}</span>${m.label}<span class="nav-num">${m.num}</span>
+        </div>`;
+      }).join('');
+      return `<div class="nav-section">${stage.label}</div>${items}`;
+    }).join('');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SHOW FRAMEWORK
+// ═══════════════════════════════════════════════════════════
+function showFw(fid, navEl) {
+  if (!activePid) { toast('请先创建项目'); return; }
+  const p = getProj(activePid);
+  if (!p?.ctx_saved) { toast('请先填写项目背景'); openSetup(false); return; }
+  activeFwId = fid;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (navEl) navEl.classList.add('active');
+  showFwById(fid);
+}
+
+function showFwById(fid) {
+  const p = getProj(activePid);
+  if (!p) return;
+  document.getElementById('fw-body').innerHTML = buildFwHtml(fid, p);
+  show('s-fw');
+  // Open first card
+  const first = document.querySelector('#fw-body .card-bd');
+  if (first) { first.classList.add('open'); first.previousElementSibling.querySelector('.card-arr')?.classList.add('open'); }
+  // Restore saved field values
+  restoreFields(fid, p);
+  // Restore saved prompt
+  const hist = (p.fw_history[fid] || []);
+  if (hist.length > 0) renderHistory(fid, p);
+}
+
+function restoreFields(fid, p) {
+  const saved = p.fw_data[fid] || {};
+  Object.entries(saved).forEach(([k, v]) => {
+    const el = document.getElementById(k);
+    if (el) el.value = v;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// CONTEXT BANNER
+// ═══════════════════════════════════════════════════════════
+function ctxBanner(p) {
+  let text = '';
+  if (p.mode === 'analyze') {
+    const parts = [p.a_name, p.a_what ? p.a_what.slice(0,60)+'…' : ''].filter(Boolean);
+    text = parts.join('　·　');
+  } else {
+    const parts = [p.b_product, p.b_user ? '用户：'+p.b_user : '', p.b_stage ? p.b_stage : ''].filter(Boolean);
+    text = parts.join('　·　');
+  }
+  const modeLabel = p.mode === 'analyze' ? '🔍 分析模式' : '🔨 创造模式';
+  return `<div class="ctx-bar">
+    <div class="ctx-icon">${p.mode === 'analyze' ? '🔍' : '◎'}</div>
+    <div class="ctx-body">
+      <div class="ctx-label">${modeLabel} · ${p.name}</div>
+      <div class="ctx-text">${text || '(背景未填写)'}</div>
+    </div>
+    <button class="ctx-edit" onclick="openSetup(true)">编辑背景</button>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// STAGE BAR (build only)
+// ═══════════════════════════════════════════════════════════
+function stageBar(fid, p) {
+  if (p.mode !== 'build') return '';
+  const done = p.fw_done || [];
+  const currentStage = FW_META[fid]?.stage;
+  return `<div class="stage-bar">` + BUILD_STAGES.map(s => {
+    const allDone = s.fws.every(f => done.includes(f));
+    const isActive = s.id === currentStage;
+    const cls = isActive ? 'stage-step active' : allDone ? 'stage-step done' : 'stage-step';
+    const label = allDone && !isActive ? '✓ '+s.label : s.label;
+    return `<div class="${cls}" onclick="goStage('${s.id}')"><span class="snum">${s.label === label ? s.fws.map(f=>FW_META[f].num).join('/') : ''}</span>${label}</div>`;
+  }).join('') + `</div>`;
+}
+
+function goStage(stageId) {
+  const stage = BUILD_STAGES.find(s => s.id === stageId);
+  if (stage) showFw(stage.fws[0], null);
+}
+
+// ═══════════════════════════════════════════════════════════
+// NEXT STEP BAR
+// ═══════════════════════════════════════════════════════════
+function nextBar(fid, p) {
+  if (p.mode !== 'build') return '';
+  const order = BUILD_FW_ORDER;
+  const idx = order.indexOf(fid);
+  if (idx < 0 || idx >= order.length - 1) return '';
+  const nextId = order[idx + 1];
+  const next = FW_META[nextId];
+  return `<div class="next-bar">
+    <div class="next-bar-text">完成这个框架后，建议下一步：<strong>${next.label}</strong></div>
+    <button class="next-bar-btn" onclick="markDoneAndNext('${fid}','${nextId}')">标记完成 → 去下一步</button>
+  </div>`;
+}
+
+function markDoneAndNext(curId, nextId) {
+  const p = getProj(activePid);
+  if (!p) return;
+  if (!p.fw_done) p.fw_done = [];
+  if (!p.fw_done.includes(curId)) p.fw_done.push(curId);
+  saveStore();
+  renderNav(p);
+  showFw(nextId, null);
+  // update nav active
+  document.querySelectorAll('.nav-item').forEach(n => {
+    if (n.getAttribute('onclick') && n.getAttribute('onclick').includes(`'${nextId}'`)) n.classList.add('active');
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// BUILD HTML
+// ═══════════════════════════════════════════════════════════
+function fg(id, label, hint, ph, tall, isInput) {
+  const dot = `<span class="saved-dot" id="dot-${id}"></span>`;
+  if (isInput) return `<div class="fg"><div class="fl">${label}${hint?`<span class="fh">${hint}</span>`:''} ${dot}</div><input type="text" id="${id}" placeholder="${ph}" oninput="autoSaveField('${id}')"></div>`;
+  return `<div class="fg"><div class="fl">${label}${hint?`<span class="fh">${hint}</span>`:''} ${dot}</div><textarea id="${id}" class="${tall?'tall':''}" placeholder="${ph}" oninput="autoSaveField('${id}')"></textarea></div>`;
+}
+function fga(id, label, hint, ph, tall, isInput) {
+  // analyze variant - blue label
+  const dot = `<span class="saved-dot" id="dot-${id}"></span>`;
+  if (isInput) return `<div class="fg"><div class="fl analyze-label">${label}${hint?`<span class="fh">${hint}</span>`:''} ${dot}</div><input type="text" id="${id}" placeholder="${ph}" oninput="autoSaveField('${id}')"></div>`;
+  return `<div class="fg"><div class="fl analyze-label">${label}${hint?`<span class="fh">${hint}</span>`:''} ${dot}</div><textarea id="${id}" class="${tall?'tall':''}" placeholder="${ph}" oninput="autoSaveField('${id}')"></textarea></div>`;
+}
+function card(title, tag, body) {
+  return `<div class="card"><div class="card-hd" onclick="toggleCard(this)"><span class="card-title">${title}</span><span class="card-tag">${tag}</span><span class="card-arr">▼</span></div><div class="card-bd">${body}</div></div>`;
+}
+function pbox(fid, isAnalyze) {
+  const btnCls = isAnalyze ? 'btn-p analyze' : 'btn-p';
+  return `<div class="pbox">
+    <div class="pbox-lbl">▶ 生成的提问内容 <span class="pbox-saved" id="pbox-saved"></span></div>
+    <button class="btn-copy" onclick="copyOut()">复制</button>
+    <div class="pout" id="pout"><span class="pout-ph">点击下方「生成提问」按钮</span></div>
+  </div>
+  <div class="actions">
+    <button class="${btnCls}" onclick="genPrompt('${fid}')">生成提问</button>
+    <button class="btn-s" onclick="clearFw()">清空</button>
+    <span class="auto-save-note">填写内容自动保存</span>
+  </div>`;
+}
+function histSection(fid) {
+  return `<div class="hist-toggle" onclick="toggleHist(this)">
+    <span>▸</span> <span>历史提问记录</span>
+  </div>
+  <div class="hist-list" id="hist-${fid}"></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// FRAMEWORK HTML BUILDER
+// ═══════════════════════════════════════════════════════════
+function buildFwHtml(fid, p) {
+  const cb = ctxBanner(p);
+  const sb = stageBar(fid, p);
+  const nb = nextBar(fid, p);
+  const pb = pbox(fid, p.mode === 'analyze');
+  const hs = histSection(fid);
+  const m = FW_META[fid];
+  const numCls = p.mode === 'analyze' ? 'fw-num analyze' : 'fw-num';
+
+  const bodies = {
+    // ── BUILD ──────────────────────────────────────────────
+    f1: `
+      ${card('🔍 第一性原理拆解','FIRST PRINCIPLES',
+        fg('f1_pain','你认为最底层的用户痛点','','例：用户需要及时到家的商品，但大平台把购物变得冷冰冰')+
+        fg('f1_sol','你的核心解法','','例：给小区超市做数字化，让老板线上接单、就近履约')+
+        fg('f1_ass','你最不确定的假设','列2-3个','例：\n1. 小区超市老板愿意接入\n2. 品控能达到用户可接受水平',true)
+      )}
+      ${card('⏱ 市场时机','TIMING',
+        `<div class="g2">${fg('f1_good','现在进场的优势','','例：竞争格局未定，头部玩家还在教育市场')}${fg('f1_risk','现在进场的风险','','例：小象正在快速扩张，资源碾压')}</div>`+
+        fg('f1_wait','等一年再进会怎样','','例：小象稳定布局后，门店端谈判空间大幅压缩')
+      )}`,
+    f2: `
+      ${card('💰 价值主张 & 收入','BUSINESS MODEL',
+        fg('f2_val','你帮用户创造了什么价值','','例：让小区超市订单量增加30%，用户不出门买到合适的商品')+
+        fg('f2_pay','用户凭什么付费给你','','例：接入美团流量有限且抽佣高，你提供私域流量+更低成本')+
+        fg('f2_rev','收入模式设计','','例：向超市老板收SaaS月费 / 按订单抽佣 / 增值服务')+
+        fg('f2_hole','这个模式最大的漏洞','','例：用户粘性低，切换成本接近零')
+      )}
+      ${card('🔄 飞轮 & 护城河','MOAT',
+        fg('f2_fly','你设想的增长飞轮','','例：门店多→覆盖广→用户选我→门店收益好→更多门店加入')+
+        fg('f2_moat','竞争对手最难复制的','','例：本地门店关系网络 / 私域用户数据')
+      )}`,
+    f3: `
+      ${card('📥 需求来源','RAW INPUT',
+        fg('f3_raw','需求的原始描述','尽量原文','用户/老板/运营原话，或你自己的想法')+
+        `<div class="g2">${fg('f3_src','谁提的 / 来自哪里','','例：3个用户都反馈过 / 老板拍板')}${fg('f3_wk','用户现在用什么凑合','','例：打电话给超市老板 / 自己骑车去买')}</div>`
+      )}
+      ${card('🔬 JTBD 深度拆解','JOBS TO BE DONE',
+        `<div class="g2">${fg('f3_func','功能性任务','他们想完成什么事','例：30分钟内拿到牛奶')}${fg('f3_emo','情感性任务','他们想有什么感受','例：不想在孩子面前显得没准备')}</div>`+
+        fg('f3_soc','社会性任务','他们想在别人眼中是什么','例：让家人觉得自己把生活打理得很好')+
+        fg('f3_ass','最危险的假设','列2-3个','例：\n1. 用户愿意从美团切换\n2. 品质能达到预期',true)
+      )}`,
+    f4: `
+      ${card('🎤 研究目标','RESEARCH DESIGN',
+        fg('f4_goal','你想搞清楚的核心问题','','例：用户为什么注册后7天内流失？')+
+        `<div class="g2">${fg('f4_who','目标访谈用户','','例：注册后未激活的用户')}${fg('f4_hyp','已有的假设方向','','例：我猜是上手难度高')}</div>`
+      )}
+      ${card('📊 原始用户反馈','RAW DATA',
+        fg('f4_data','粘贴用户原话 / 访谈记录 / 反馈摘要','','NPS评论、客服记录、访谈笔记等',true)+
+        fg('f4_int','你目前的初步判断','','例：感觉用户抱怨最多的是速度，但不确定是产品问题还是期望管理问题')
+      )}`,
+    f5: `
+      ${card('📋 待排期需求','BACKLOG',
+        fg('f5_items','列出所有待排期需求','每行一个','例：\n1. 门店端接单App\n2. 用户端下单小程序\n3. 配送实时追踪\n4. 评价与售后系统',true)
+      )}
+      ${card('⚖️ 决策上下文','CONTEXT',
+        fg('f5_goal','当前最核心的业务目标','','例：Q2拿到10个签约门店，跑通履约流程')+
+        `<div class="g2">${fg('f5_res','团队资源约束','','例：2个研发，4周交付')}${fg('f5_who','谁在推这些需求','','例：需求3是用户高频投诉，需求1是MVP必须')}</div>`+
+        fg('f5_hard','感觉最难决定的地方','','例：应该先做用户端还是门店端')
+      )}`,
+    f6: `
+      ${card('⚡ 决策描述','DECISION',
+        fg('f6_q','你面临的决策是什么','','例：先做用户端小程序，还是先做门店端接单App？')+
+        `<div class="g2">${fg('f6_a','选项A','','描述方案A')}${fg('f6_b','选项B','','描述方案B')}</div>`+
+        fg('f6_stuck','难在哪里','','例：两边都是MVP必须，但只有资源做一边，做错了浪费1个月')+
+        fg('f6_ddl','决策时间压力','','例：下周要给投资人看Demo')
+      )}`,
+    f7: `
+      ${card('🗺 竞争格局','LANDSCAPE',
+        fg('f7_comp','主要竞品','每行一个，简述定位','例：\n小象超市：美团背书，前置仓，30分钟达，主打品质\n美团闪购：平台模式，SKU多但品控不稳',true)+
+        fg('f7_diff','你认为自己的差异化','哪怕是直觉','例：有人情味的本地超市数字化，更便宜、更快部署')+
+        fg('f7_gap','你观察到的市场空白','','例：所有竞品都没做好售后反馈透明度')
+      )}`,
+    f8: `
+      ${card('📄 功能描述','FEATURE',
+        fg('f8_name','功能名称','','例：门店端接单与备货流程',false,true)+
+        fg('f8_bg','功能背景 & 目标','','例：门店老板靠电话接单，效率低且容易出错')+
+        fg('f8_roles','主要用户角色','','例：门店老板（主操作）/ 配送员 / 消费者')+
+        fg('f8_flow','主流程','你已想到的','例：\n1. 用户下单\n2. 门店收到通知\n3. 老板确认\n4. 备货完成通知配送\n5. 用户收货',true)+
+        fg('f8_edge','已知边界条件','','例：库存不足怎么办？老板超时不接单？')
+      )}`,
+    f9: `
+      ${card('🤝 沟通场景','COMMUNICATION',
+        fg('f9_who','沟通对象','','例：CTO / 研发负责人 / 投资人',false,true)+
+        fg('f9_goal','你想达成的目标','','例：让研发接受本期优先做门店端，把用户端延后一个月')+
+        fg('f9_worry','对方最可能的顾虑','','例：研发认为门店端技术复杂度更高，延期风险大')+
+        fg('f9_ev','你现有的理由/数据支撑','','例：没有门店端，用户端有了也无法形成完整履约')+
+        fg('f9_con','你愿意做什么让步','','例：可以接受门店端先做核心接单，其余下期补')
+      )}`,
+    f10: `
+      ${card('📉 异常情况','ANOMALY',
+        fg('f10_what','发现了什么异常','','例：本周门店接单率下降30%，从85%降到55%')+
+        `<div class="g2">${fg('f10_when','什么时候开始的','','例：周三上午10点')}${fg('f10_change','同期发生了什么变化','','例：周二上线了新版App')}</div>`+
+        fg('f10_checked','你已经查过的数据','','例：按门店类型分了，大店小店都有下降')+
+        fg('f10_sus','你目前最怀疑的原因','','例：新版App通知功能出了问题')
+      )}
+      ${card('📐 指标体系','METRICS',
+        fg('f10_nsm','你的北极星指标','','例：周活跃履约门店数 / 月GMV增长率')+
+        fg('f10_gap','现有指标哪里不够用或有误导','','例：只看接单率，不知道是老板主动拒单还是没收到通知')
+      )}`,
+    f11: `
+      ${card('🌊 增长现状','GROWTH',
+        fg('f11_bn','当前最大的增长瓶颈','','例：门店拓展靠人工地推，每周只能签2-3家')+
+        fg('f11_funnel','关键漏斗数据','能填多少填多少','例：\n接触门店→签约：15%\n签约→上线：60%\n上线→30日活跃：40%',true)+
+        fg('f11_focus','你认为最该优化的环节，为什么','','例：签约→上线损耗最大，老板不会用系统')+
+        fg('f11_tried','已尝试但效果不好的方法','','例：做了操作手册，老板不看')
+      )}`,
+    f12: `
+      ${card('💥 事件描述','INCIDENT',
+        fg('f12_what','发生了什么','客观描述','例：这期版本上线后，门店接单功能在iOS端崩溃，影响20家门店')+
+        `<div class="g2">${fg('f12_imp','影响范围','','例：20家门店2天无法接单，损失约300单')}${fg('f12_recur','是否发生过类似问题','','例：上期也有iOS兼容性问题')}</div>`+
+        fg('f12_init','你的初步归因','','例：测试没有覆盖iOS最新版本')+
+        fg('f12_deep','你感觉还有哪些深层原因','','例：为什么没覆盖？是流程缺失还是时间压力？')
+      )}`,
+    f13: `
+      ${card('🧠 当前思维状态','META THINKING',
+        fg('f13_q','你现在最困惑的大问题','','例：我感觉每个决定都在救火，从来没有真正想清楚过产品方向')+
+        fg('f13_pat','你最近反复出现的思维模式','','例：我总是先做再想，遇到问题才回来复盘')+
+        fg('f13_blind','你觉得自己最大的认知盲区','','例：我可能太关注竞品，而忽视了深入了解用户')+
+        fg('f13_10x','比你厉害10倍的PM看你，会觉得你在做什么蠢事','','大胆写，没有标准答案')
+      )}`,
+
+    // ── ANALYZE ────────────────────────────────────────────
+    a1: `
+      ${card('🔍 产品全貌','OVERVIEW',
+        fga('a1_biz','这个产品的核心商业逻辑','用一句话','例：通过前置仓模式实现30分钟配送，用便利性俘获高频复购用户')+
+        fga('a1_core','它解决了什么根本问题','','例：超市购物不便捷、等待时间长、品类有限')+
+        fga('a1_diff','它和同类产品最大的不同是什么','','例：前置仓自营 vs 平台撮合，品控和时效都更稳定')+
+        fga('a1_weak','你观察到它最明显的弱点是什么','','例：冷冰冰的体验，没有人情味；SKU有限制，无法满足长尾需求')
+      )}`,
+    a2: `
+      ${card('💰 商业模式拆解','BUSINESS MODEL',
+        fga('a2_rev','它的收入从哪里来','','例：商品销售差价 / 广告 / 会员费 / 即时配送费')+
+        fga('a2_cost','它最大的成本结构是什么','','例：前置仓租金+运营、配送员成本、商品损耗')+
+        fga('a2_fly','它的增长飞轮是什么','','例：用户多→数据好→选品准→复购率高→规模效应降成本')+
+        fga('a2_moat','它的护城河是什么','','例：前置仓网络密度 / 用户习惯养成 / 与美团外卖的协同效应')
+      )}`,
+    a3: `
+      ${card('👤 用户与需求','USER & NEEDS',
+        fga('a3_who','它的核心用户画像','','例：25-40岁城市职场女性，有孩子，注重品质，时间成本高')+
+        fga('a3_jtbd','用户真正在完成什么任务','JTBD视角','例：不是"买菜"，而是"用最少的时间和精力，让家人吃到合适的食物"')+
+        fga('a3_pain','用户最常见的抱怨是什么','','例：商品被替换了不通知 / 某些品类经常缺货 / 新用户优惠结束后感觉贵了')+
+        fga('a3_unmet','还有哪些需求是它没有很好满足的','','例：大件商品、特殊口味偏好、对老板熟悉的人情味')
+      )}`,
+    a4: `
+      ${card('🗺 竞争格局','COMPETITION',
+        fga('a4_comp','主要竞品是谁，各自定位','','例：\n美团闪购：平台模式，依托外卖网络，SKU广但品控弱\n京东到家：大件家庭购物，一小时达\n叮咚买菜：以菜为主，深耕供应链',true)+
+        fga('a4_win','它在哪些场景/用户中赢了竞品','','例：日用品即时补货、高频小额购物场景')+
+        fga('a4_lose','它在哪些场景/用户中输给竞品','','例：大宗采购、特殊商品、价格敏感用户')+
+        fga('a4_threat','未来最可能威胁它的是什么','','例：大型商超同城配送、社区团购再次崛起')
+      )}`,
+    a5: `
+      ${card('📈 增长与留存','GROWTH & RETENTION',
+        fga('a5_acq','它如何获取新用户','','例：美团App导流、外卖界面露出、新用户优惠券')+
+        fga('a5_retain','它如何留住用户','','例：会员体系、积分、周期性采购提醒')+
+        fga('a5_churn','你判断它流失用户的主要原因','','例：新用户补贴结束后价格感知贵、体验没有超出预期')+
+        fga('a5_growth','它现阶段增长最大的瓶颈是什么','','例：前置仓拓展速度受制于选址和运营成本')
+      )}`,
+    a6: `
+      ${card('📱 产品体验拆解','UX ANALYSIS',
+        fga('a6_flow','核心用户流程是什么','','例：发现商品→加购→下单→等待配送→收货确认→售后')+
+        fga('a6_good','体验做得最好的地方是什么','','例：配送时效展示非常清晰；商品图片和描述比竞品专业')+
+        fga('a6_bad','体验最差的地方是什么','','例：商品替换流程不透明；客服响应慢；退款流程繁琐')+
+        fga('a6_surprising','有没有让你意外或印象深刻的设计','','例：智能推荐几乎精准预测了我想要的东西')
+      )}`,
+    a7: `
+      ${card('🎯 机会与风险判断','OPPORTUNITIES & RISKS',
+        fga('a7_opp','你看到的最大市场机会','','例：它覆盖不到的长尾商品需求 / 它服务不好的价格敏感用户')+
+        fga('a7_risk','它面临的最大风险','','例：美团战略收缩 / 前置仓模式被证伪 / 监管风险')+
+        fga('a7_learn','你从这个产品学到的最有价值的东西','','例：用户愿意为确定性付溢价，"30分钟必达"比"最快30分钟"更有价值')+
+        fga('a7_if','如果你来做这个产品的PM，你最想改的是什么','','大胆写你的判断')
+      )}`,
+  };
+
+  const body = bodies[fid] || '<p style="padding:20px;color:var(--muted)">框架内容待补充</p>';
+
+  return `<div class="fw-wrap">
+    ${sb}
+    <div class="fw-head">
+      <div class="${numCls}">${m.num}</div>
+      <div>
+        <div class="fw-title">${m.label}</div>
+        <div class="fw-desc">${fwDesc(fid)}</div>
+      </div>
+    </div>
+    ${cb}
+    ${body}
+    ${pb}
+    ${nb}
+    ${hs}
+  </div>`;
+}
+
+function fwDesc(fid) {
+  const descs = {
+    f1:'用第一性原理 + 时机三角验证方向是否成立。',
+    f2:'好产品不等于好生意。拆解盈利逻辑和飞轮设计。',
+    f3:'用JTBD拆穿表象，找到用户说的和用户要的之间的鸿沟。',
+    f4:'访谈设计、洞察提炼，看穿用户真实诉求。',
+    f5:'当所有事情都"很重要"，用ICE + 战略对齐做出真正的取舍。',
+    f6:'面对两难选择，找到你没想到的第三条路。',
+    f7:'不做功能对比表。找到各竞品的用户心智占位和市场空白。',
+    f8:'写出研发不会追问的需求文档，覆盖主流程、异常路径、边界条件。',
+    f9:'每次沟通前把对方的关切和你的目标想清楚。',
+    f10:'建立完整的归因假设树，不要跳到第一个看起来合理的答案。',
+    f11:'留存才是真正的护城河。找到真正的增长杠杆点。',
+    f12:'好复盘不停在"执行不到位"。用5 Whys找到能真正预防下次的根因。',
+    f13:'发现你的认知盲区、决策偏差，以及你还没问过自己的好问题。',
+    a1:'先建立对产品的整体感知，避免陷入细节而忽视全局。',
+    a2:'拆解盈利逻辑、成本结构和飞轮模型。',
+    a3:'从用户视角理解产品在解决什么真实问题，以及还有哪些需求没被满足。',
+    a4:'判断市场格局，找到这个产品的竞争优势和脆弱点。',
+    a5:'理解它如何获客、如何留存，以及增长瓶颈在哪里。',
+    a6:'从用户体验角度系统拆解产品做得好和做得差的地方。',
+    a7:'综合以上分析，形成你的判断：机会在哪里，风险在哪里。',
+  };
+  return descs[fid] || '';
+}
+
+// ═══════════════════════════════════════════════════════════
+// AUTO SAVE FIELDS
+// ═══════════════════════════════════════════════════════════
+let saveTimer = null;
+function autoSaveField(fieldId) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const p = getProj(activePid);
+    if (!p || !activeFwId) return;
+    if (!p.fw_data[activeFwId]) p.fw_data[activeFwId] = {};
+    const el = document.getElementById(fieldId);
+    if (el) p.fw_data[activeFwId][fieldId] = el.value;
+    saveStore();
+    // Show saved dot
+    const dot = document.getElementById('dot-' + fieldId);
+    if (dot) { dot.classList.add('show'); setTimeout(() => dot.classList.remove('show'), 1500); }
+  }, 600);
+}
+
+// ═══════════════════════════════════════════════════════════
+// PROMPT GENERATION
+// ═══════════════════════════════════════════════════════════
+function getV() {
+  const v = {};
+  document.querySelectorAll('#fw-body textarea, #fw-body input[type="text"]').forEach(el => { if (el.id) v[el.id] = el.value.trim(); });
+  return v;
+}
+
+function genPrompt(fid) {
+  const p = getProj(activePid);
+  if (!p) return;
+  const v = getV();
+  const fn = PROMPTS[fid];
+  if (!fn) return;
+  const prompt = fn(v, p);
+  const out = document.getElementById('pout');
+  if (out) out.textContent = prompt;
+  // Save to history
+  if (!p.fw_history[fid]) p.fw_history[fid] = [];
+  p.fw_history[fid].unshift({ ts: Date.now(), text: prompt });
+  if (p.fw_history[fid].length > 10) p.fw_history[fid] = p.fw_history[fid].slice(0, 10);
+  saveStore();
+  const saved = document.getElementById('pbox-saved');
+  if (saved) { saved.textContent = '已保存'; setTimeout(() => { saved.textContent = ''; }, 2000); }
+  renderHistory(fid, p);
+}
+
+// ═══════════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════════
+function renderHistory(fid, p) {
+  const el = document.getElementById('hist-' + fid);
+  if (!el) return;
+  const hist = p.fw_history[fid] || [];
+  if (hist.length === 0) { el.innerHTML = '<div style="padding:12px 0;font-size:12px;color:var(--muted)">暂无历史记录</div>'; return; }
+  el.innerHTML = hist.map((h, i) => {
+    const d = new Date(h.ts);
+    const timeStr = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    const preview = h.text.slice(0, 80) + (h.text.length > 80 ? '…' : '');
+    return `<div class="hist-item">
+      <div class="hist-time">${timeStr}</div>
+      <div class="hist-text" onclick="restorePrompt(${i},'${fid}')" title="点击恢复">${preview}</div>
+      <div class="hist-del" onclick="delHistory(${i},'${fid}')">✕</div>
+    </div>`;
+  }).join('');
+}
+
+function restorePrompt(idx, fid) {
+  const p = getProj(activePid);
+  if (!p) return;
+  const h = (p.fw_history[fid] || [])[idx];
+  if (!h) return;
+  const out = document.getElementById('pout');
+  if (out) out.textContent = h.text;
+  toast('✓ 已恢复历史提问');
+}
+
+function delHistory(idx, fid) {
+  const p = getProj(activePid);
+  if (!p) return;
+  p.fw_history[fid].splice(idx, 1);
+  saveStore();
+  renderHistory(fid, p);
+}
+
+function toggleHist(el) {
+  const fid = activeFwId;
+  const list = document.getElementById('hist-' + fid);
+  if (!list) return;
+  const open = list.classList.toggle('open');
+  el.querySelector('span:first-child').textContent = open ? '▾' : '▸';
+  if (open) { const p = getProj(activePid); if (p) renderHistory(fid, p); }
+}
+
+// ═══════════════════════════════════════════════════════════
+// COPY / CLEAR
+// ═══════════════════════════════════════════════════════════
+function copyOut() {
+  const out = document.getElementById('pout');
+  if (!out || out.querySelector('.pout-ph')) { toast('请先点击「生成提问」'); return; }
+  navigator.clipboard.writeText(out.textContent).then(() => {
+    const btn = document.querySelector('.pbox .btn-copy');
+    if (btn) { btn.textContent = '✓ 已复制'; btn.classList.add('ok'); setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('ok'); }, 2000); }
+    toast('✓ 已复制到剪贴板');
+  });
+}
+
+function clearFw() {
+  document.querySelectorAll('#fw-body textarea, #fw-body input[type="text"]').forEach(el => el.value = '');
+  const out = document.getElementById('pout');
+  if (out) out.innerHTML = '<span class="pout-ph">点击下方「生成提问」按钮</span>';
+  // Clear saved data for this fw
+  const p = getProj(activePid);
+  if (p && activeFwId) { p.fw_data[activeFwId] = {}; saveStore(); }
+}
+
+// ═══════════════════════════════════════════════════════════
+// PROMPTS
+// ═══════════════════════════════════════════════════════════
+const PROMPTS = {
+  f1: (v,p) => `# 产品定位 & 市场时机分析
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+目标用户：${p.b_user||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+主要竞品：${p.b_comp||'[未填写]'}
+最大不确定性：${p.b_risk||'[未填写]'}
+
+## 我的初步思考
+底层痛点：${v.f1_pain||'[未填写]'}
+核心解法：${v.f1_sol||'[未填写]'}
+最不确定的假设：${v.f1_ass||'[未填写]'}
+
+## 时机判断
+现在进场优势：${v.f1_good||'[未填写]'}
+现在进场风险：${v.f1_risk||'[未填写]'}
+等一年再进：${v.f1_wait||'[未填写]'}
+
+---
+
+请扮演一个见过1000个创业项目的资深产品投资人：
+
+1. **第一性原理验证**：我说的底层痛点是否真实存在？还是我自己的投射？如何快速验证？
+2. **假设危险度排序**：把我列出的假设和你认为我没意识到的隐性假设，按风险排序。最危险的假设如果错了会发生什么？
+3. **时机判断**：现在进场是太早、刚好、还是太晚？判断依据是什么？
+4. **定位盲区**：我的定位有没有模糊或自相矛盾的地方？
+5. **逼问**：你会问我哪3个问题来判断这个方向值不值得继续？
+
+请不要帮我圆场，直接告诉我最危险的判断。`,
+
+  f2: (v,p) => `# 商业模式分析
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+目标用户：${p.b_user||'[未填写]'}
+主要竞品：${p.b_comp||'[未填写]'}
+底层痛点：${p.b_pain||'[未填写]'}
+
+## 商业模式设计
+创造的价值：${v.f2_val||'[未填写]'}
+用户付费原因：${v.f2_pay||'[未填写]'}
+收入模式：${v.f2_rev||'[未填写]'}
+最大漏洞：${v.f2_hole||'[未填写]'}
+增长飞轮：${v.f2_fly||'[未填写]'}
+难以复制的护城河：${v.f2_moat||'[未填写]'}
+
+---
+
+请从商业模式角度深度审视：
+
+1. **逻辑自洽性**：价值主张→收入模式→成本结构的逻辑链哪里最脆弱？
+2. **飞轮验证**：飞轮的哪个环节最难转起来？有没有类似飞轮失败的案例？
+3. **护城河真实性**：我说的差异化，竞争对手多久能复制？有没有更强的护城河方向？
+4. **收入模式替代方案**：还有哪2-3种收入模式值得考虑？各自优劣是什么？
+5. **死亡场景**：什么情况下这个商业模式会彻底跑不通？最该警惕什么信号？`,
+
+  f3: (v,p) => `# 需求分析 & 验证
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+底层痛点判断：${p.b_pain||'[未填写]'}
+主要竞品：${p.b_comp||'[未填写]'}
+
+## 具体需求
+原始描述：${v.f3_raw||'[未填写]'}
+来源：${v.f3_src||'[未填写]'}
+用户现有替代方案：${v.f3_wk||'[未填写]'}
+
+## JTBD 拆解
+功能性任务：${v.f3_func||'[未填写]'}
+情感性任务：${v.f3_emo||'[未填写]'}
+社会性任务：${v.f3_soc||'[未填写]'}
+
+## 我认为的危险假设
+${v.f3_ass||'[未填写]'}
+
+---
+
+请帮我深度拆解这个需求：
+
+1. **需求翻译**：用户说的和用户要的之间有没有鸿沟？这个需求背后真正的Job是什么？
+2. **假设审判**：哪个假设如果是错的会让需求失去意义？
+3. **替代方案威胁**：用户现在的凑合方案有没有可能"够用"？什么情况下用户不会切换？
+4. **反向思考**：有没有可能这个需求根本不该做，或者做了反而有害？
+5. **验证路径**：只用1周、0预算，如何验证最核心的假设？
+
+不要帮我证明需求合理，帮我找到它最可能出错的地方。`,
+
+  f4: (v,p) => `# 用户研究 & 洞察提炼
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+目标用户：${p.b_user||'[未填写]'}
+底层痛点：${p.b_pain||'[未填写]'}
+
+## 研究设计
+核心问题：${v.f4_goal||'[未填写]'}
+目标访谈用户：${v.f4_who||'[未填写]'}
+假设方向：${v.f4_hyp||'[未填写]'}
+
+## 原始数据
+${v.f4_data||'[未填写，请粘贴用户反馈、访谈记录等原始内容]'}
+
+## 我的初步判断
+${v.f4_int||'[未填写]'}
+
+---
+
+1. **洞察提炼**：用户没有明说但能感受到的深层诉求是什么？
+2. **偏差识别**：我的判断有没有确认偏误？有没有过度关注某类声音而忽略另一类？
+3. **访谈问题设计**：最关键的5个访谈问题是什么？哪些绝对不能问（会引导答案）？
+4. **用户分层**：有没有值得区分对待的不同用户群体？诉求有何本质差异？
+5. **反直觉发现**：有没有数据或反馈与我的直觉相反？这些信号意味着什么？`,
+
+  f5: (v,p) => `# 优先级排序 & Roadmap
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+最大不确定性：${p.b_risk||'[未填写]'}
+
+## 待排期需求
+${v.f5_items||'[未填写]'}
+
+## 决策上下文
+核心业务目标：${v.f5_goal||'[未填写]'}
+团队资源约束：${v.f5_res||'[未填写]'}
+利益相关方：${v.f5_who||'[未填写]'}
+最难决定的地方：${v.f5_hard||'[未填写]'}
+
+---
+
+1. **战略对齐过滤**：哪些需求和当前核心目标根本没有直接关联，应该排到下期或砍掉？
+2. **ICE评分**：对剩余需求做快速ICE评分（Impact/Confidence/Ease），给出判断和理由。
+3. **利益相关方博弈**：哪些是真实战略压力，哪些是噪音？如何处理？
+4. **不做的代价**：你认为应该优先的需求，这期不做会发生什么？
+5. **第三条路**：有没有通过某种取舍或组合，同时满足多个压力？
+6. **判断维度**：这道优先级题，我用了正确的标准来排序吗？`,
+
+  f6: (v,p) => `# 方案决策分析
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+主要竞品：${p.b_comp||'[未填写]'}
+
+## 决策描述
+决策：${v.f6_q||'[未填写]'}
+选项A：${v.f6_a||'[未填写]'}
+选项B：${v.f6_b||'[未填写]'}
+难点：${v.f6_stuck||'[未填写]'}
+时间压力：${v.f6_ddl||'[未填写]'}
+
+---
+
+1. **极度怀疑的投资人**：选A最大的风险？选B最大的风险？
+2. **架构师视角**：哪个选项埋下了更多技术债或实施风险？
+3. **用户视角**：两个选项对用户体验差异有多大？用户真的在乎这个差异吗？
+4. **不选任何一个**：什么都不做，3个月后会发生什么？不做是选项吗？
+5. **第三条路**：你看到我没想到的第三种方案吗？
+6. **判断标准**：这个决策最应该用什么标准来判断？我现在的标准准确吗？`,
+
+  f7: (v,p) => `# 竞品分析 & 差异化定位
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+目标用户：${p.b_user||'[未填写]'}
+底层痛点：${p.b_pain||'[未填写]'}
+
+## 竞争格局
+${v.f7_comp||'[未填写]'}
+
+## 我的差异化判断
+${v.f7_diff||'[未填写]'}
+
+## 我观察到的市场空白
+${v.f7_gap||'[未填写]'}
+
+---
+
+请不要做功能对比表，我需要的是：
+
+1. **心智占位分析**：每个竞品在用户心智中占据的核心词是什么？
+2. **我的差异化真实性**：是否足够独特？还是换了个包装做同样的事？
+3. **市场空白验证**：是真的没人做，还是别人做了但失败了？为什么？
+4. **难以跟进的方向**：主流竞品6个月内无法快速跟进的差异化在哪里？
+5. **反向思考**：如果我是主要竞品的PM，我最担心对手做哪个方向？`,
+
+  f8: (v,p) => `# PRD 需求文档辅助
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+
+## 功能信息
+功能名称：${v.f8_name||'[未填写]'}
+背景与目标：${v.f8_bg||'[未填写]'}
+用户角色：${v.f8_roles||'[未填写]'}
+
+## 主流程
+${v.f8_flow||'[未填写]'}
+
+## 已知边界条件
+${v.f8_edge||'[未填写]'}
+
+---
+
+1. **异常路径挖掘**：针对主流程，列出至少5个我可能遗漏的异常路径。
+2. **边界条件补全**：除了我已列出的，还有哪些我极可能没想到的边界条件？
+3. **研发追问预测**：研发最可能来问我哪5个问题？帮我提前准备答案。
+4. **用户故事**：针对主要用户角色，各写一个用户故事（含快乐路径 + 异常路径）。
+5. **验收标准**：给出3-5个可量化的验收标准。`,
+
+  f9: (v,p) => `# 跨职能沟通策略
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+
+## 沟通场景
+沟通对象：${v.f9_who||'[未填写]'}
+我的目标：${v.f9_goal||'[未填写]'}
+对方最可能的顾虑：${v.f9_worry||'[未填写]'}
+我的支撑证据：${v.f9_ev||'[未填写]'}
+我愿意做的让步：${v.f9_con||'[未填写]'}
+
+---
+
+1. **对方真实关切**：最深层的顾虑是什么？表面和真实顾虑有差距吗？
+2. **我的论点漏洞**：对方最容易从哪里反驳我？如何提前封堵？
+3. **沟通结构**：这次沟通应该按什么顺序展开？先说什么，什么时候抛出让步？
+4. **非理性因素**：有哪些情感/政治/面子因素需要考虑？
+5. **沟通失败预案**：对方不同意，下一步怎么做？`,
+
+  f10: (v,p) => `# 数据分析 & 指标体系
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+
+## 异常情况
+异常：${v.f10_what||'[未填写]'}
+开始时间：${v.f10_when||'[未填写]'}
+同期变化：${v.f10_change||'[未填写]'}
+已查数据：${v.f10_checked||'[未填写]'}
+最怀疑的原因：${v.f10_sus||'[未填写]'}
+
+## 指标体系
+北极星指标：${v.f10_nsm||'[未填写]'}
+指标体系不足：${v.f10_gap||'[未填写]'}
+
+---
+
+1. **归因假设树**：列出所有可能原因（用户行为类、产品变更类、外部环境类、数据采集类）。
+2. **验证优先级**：哪些假设可以最快验证？具体查哪个数据？
+3. **我的判断偏差**：最怀疑的原因是否存在确认偏误？有没有反证被忽略？
+4. **指标体系诊断**：哪些是虚荣指标？如何改进？
+5. **更好的北极星**：什么指标最能真实反映产品对用户的核心价值交付？`,
+
+  f11: (v,p) => `# 增长 & 用户留存分析
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+目标用户：${p.b_user||'[未填写]'}
+主要竞品：${p.b_comp||'[未填写]'}
+
+## 增长现状
+当前最大瓶颈：${v.f11_bn||'[未填写]'}
+
+漏斗数据：
+${v.f11_funnel||'[未填写]'}
+
+最该优化的环节：${v.f11_focus||'[未填写]'}
+已尝试但无效的方法：${v.f11_tried||'[未填写]'}
+
+---
+
+1. **漏斗瓶颈判断**：哪个环节损耗不正常？哪个是行业正常水平？
+2. **我判断的对不对**：真正的杠杆点在哪里？你同意我说的环节吗？
+3. **失败经验诊断**：已尝试的方法为什么没效果？方向错了还是执行不到位？
+4. **反直觉策略**：类似产品里被证明有效但不那么直觉的增长方法？
+5. **留存 vs 拉新**：基于我的数据，哪个ROI更高？判断依据是什么？`,
+
+  f12: (v,p) => `# 复盘 & 根因分析
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+当前阶段：${p.b_stage||'[未填写]'}
+
+## 事件描述
+发生了什么：${v.f12_what||'[未填写]'}
+影响范围：${v.f12_imp||'[未填写]'}
+是否曾经发生过：${v.f12_recur||'[未填写]'}
+初步归因：${v.f12_init||'[未填写]'}
+深层原因：${v.f12_deep||'[未填写]'}
+
+---
+
+1. **5 Whys追问**：从初步归因追问5层"为什么"，找到流程性或组织性根因，不要停在"执行不到位"。
+2. **系统归因**：这是个人失误、流程缺陷、还是组织结构问题？三个层面各有什么贡献？
+3. **模式识别**：如果问题曾经发生过，什么机制让它反复出现？
+4. **高价值根因**：解决哪一个可以同时预防最多类似问题？
+5. **改进措施评估**：哪些治标？哪些治本？执行难度各是什么？`,
+
+  f13: (v,p) => `# 认知升级 & 元思考
+
+## 项目背景
+产品方向：${p.b_product||'[未填写]'}
+最大不确定性：${p.b_risk||'[未填写]'}
+
+## 我的思维现状
+最困惑的大问题：${v.f13_q||'[未填写]'}
+反复出现的思维模式：${v.f13_pat||'[未填写]'}
+我认为的认知盲区：${v.f13_blind||'[未填写]'}
+比我厉害10倍的PM会觉得我在做什么蠢事：${v.f13_10x||'[未填写]'}
+
+---
+
+1. **思维模式诊断**：我描述的模式属于什么类型的认知偏差？它在产品工作中具体如何伤害我？
+2. **盲区补全**：除了我自己说的盲区，你从我的描述中还看到了哪些我没意识到的？
+3. **10倍PM的思维方式**：他们处理我的困惑时，会用什么框架？会问自己什么问题？
+4. **我没问过自己的好问题**：列出3-5个我应该问但从来没问过自己的问题。
+5. **最小改变最大影响**：如果只能改变一个思维习惯，改变哪个影响最大？怎么改？
+
+不要给我鼓励，告诉我真正值得思考的东西。`,
+
+  // ── ANALYZE PROMPTS ──────────────────────────────────────
+  a1: (v,p) => `# 产品全貌拆解：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+描述：${p.a_what||'[未填写]'}
+核心用户：${p.a_user||'[未填写]'}
+规模/阶段：${p.a_scale||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+
+## 我的初步判断
+核心商业逻辑：${v.a1_biz||'[未填写]'}
+解决的根本问题：${v.a1_core||'[未填写]'}
+和同类产品最大的不同：${v.a1_diff||'[未填写]'}
+最明显的弱点：${v.a1_weak||'[未填写]'}
+
+---
+
+请作为一个深度研究过这个产品的产品分析师，帮我做全貌拆解：
+
+1. **核心价值验证**：这个产品真正解决的问题是什么？用户用它的核心原因是什么？和我的判断有没有偏差？
+2. **商业逻辑评估**：它的商业模式在同类产品里有没有独特之处？它是靠什么真正赚钱的？
+3. **差异化真实性**：我说的差异化是否真正构成竞争壁垒？还是表象上的不同？
+4. **弱点深挖**：我观察到的弱点，是产品设计的必然代价，还是可以改进的问题？
+5. **你看到我没看到的**：基于你对这个产品的了解，有哪些我可能忽略的重要特征？`,
+
+  a2: (v,p) => `# 商业模式深度分析：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+描述：${p.a_what||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+最想搞清楚：${p.a_question||'[未填写]'}
+
+## 我的商业模式判断
+收入来源：${v.a2_rev||'[未填写]'}
+最大成本结构：${v.a2_cost||'[未填写]'}
+增长飞轮：${v.a2_fly||'[未填写]'}
+护城河：${v.a2_moat||'[未填写]'}
+
+---
+
+请深度分析这个产品的商业模式：
+
+1. **收入质量评估**：它的收入结构健康吗？最脆弱的收入来源是哪个？
+2. **成本结构分析**：它的成本结构能支撑规模扩张吗？有没有结构性成本优势？
+3. **飞轮验证**：飞轮的哪个环节最难维持？在什么情况下飞轮会停转？
+4. **护城河深度**：它的护城河有多深？竞争对手需要多少时间和资源才能突破？
+5. **盈利拐点判断**：这个商业模式需要什么条件才能真正盈利？现在距离那个条件还有多远？`,
+
+  a3: (v,p) => `# 用户与需求洞察：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+核心用户：${p.a_user||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+
+## 我的用户判断
+核心用户画像：${v.a3_who||'[未填写]'}
+用户真正在完成的任务（JTBD）：${v.a3_jtbd||'[未填写]'}
+用户最常见的抱怨：${v.a3_pain||'[未填写]'}
+没有很好满足的需求：${v.a3_unmet||'[未填写]'}
+
+---
+
+1. **JTBD深度验证**：用户真正在完成什么任务？我的判断准确吗？有没有我没发现的隐性任务？
+2. **用户分层**：这个产品的用户群体内部有没有重要的细分？不同细分用户的诉求有何本质差异？
+3. **抱怨背后的真相**：用户抱怨的表象背后，真正的问题是什么？产品方解决了吗？
+4. **未满足需求的价值**：我观察到的未满足需求，真的值得解决吗？解决它的商业价值有多大？
+5. **用户迁移摩擦**：用户从竞品迁移到这个产品的最大障碍是什么？从这个产品流失的最大原因是什么？`,
+
+  a4: (v,p) => `# 竞争格局判断：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+描述：${p.a_what||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+
+## 我的竞争格局判断
+主要竞品：${v.a4_comp||'[未填写]'}
+它赢了竞品的场景：${v.a4_win||'[未填写]'}
+它输给竞品的场景：${v.a4_lose||'[未填写]'}
+未来最可能的威胁：${v.a4_threat||'[未填写]'}
+
+---
+
+1. **竞争格局全景**：我描述的竞争格局准确吗？有没有我遗漏的重要竞争者（直接/间接/替代品）？
+2. **赢的原因验证**：它在某些场景赢竞品，真正的原因是什么？是护城河，还是先发优势，还是暂时性的？
+3. **输的场景分析**：它输给竞品的场景，是产品设计的必然取舍，还是可以改进的地方？
+4. **威胁评估**：我判断的未来威胁，有多高的可能性真正发生？时间窗口是多久？
+5. **竞争态势预测**：3年后这个市场的竞争格局会是什么样的？这个产品的处境会更好还是更差？`,
+
+  a5: (v,p) => `# 增长与留存机制分析：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+核心用户：${p.a_user||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+
+## 我的增长留存判断
+获取新用户方式：${v.a5_acq||'[未填写]'}
+留住用户的方式：${v.a5_retain||'[未填写]'}
+用户流失的主要原因：${v.a5_churn||'[未填写]'}
+当前增长最大瓶颈：${v.a5_growth||'[未填写]'}
+
+---
+
+1. **获客质量评估**：它的主要获客渠道，带来的用户质量怎么样？获客成本和LTV的关系健康吗？
+2. **留存机制深度**：它的留存手段，哪些是真正的价值锁定，哪些只是短期激励？
+3. **流失根因**：我判断的流失原因准确吗？真正导致用户离开的深层原因是什么？
+4. **增长瓶颈验证**：我判断的增长瓶颈，是真正的结构性问题，还是执行层面的问题？
+5. **增长下一步**：如果你是这个产品的增长负责人，你会优先做什么来突破当前瓶颈？`,
+
+  a6: (v,p) => `# 产品体验拆解：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+核心用户：${p.a_user||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+
+## 我的体验判断
+核心用户流程：${v.a6_flow||'[未填写]'}
+体验做得最好的地方：${v.a6_good||'[未填写]'}
+体验最差的地方：${v.a6_bad||'[未填写]'}
+让我意外的设计：${v.a6_surprising||'[未填写]'}
+
+---
+
+1. **核心流程评估**：这个流程的设计逻辑是什么？有没有反直觉但合理的设计决策？
+2. **好体验的背后**：我认为做得好的地方，背后的设计原则是什么？是偶然做对了，还是有意为之？
+3. **差体验的成因**：差体验的地方，是产品团队没发现，还是有意取舍，还是受制于资源？
+4. **让我意外的设计**：这个设计背后的用户洞察是什么？它解决了一个什么真实问题？
+5. **如果你来改**：体验上最值得改进的一个地方是什么？改了之后对核心指标会有什么影响？`,
+
+  a7: (v,p) => `# 机会与风险判断：${p.a_name||'[产品名]'}
+
+## 产品背景
+产品：${p.a_name||'[未填写]'}
+描述：${p.a_what||'[未填写]'}
+分析目的：${p.a_why||'[未填写]'}
+最想搞清楚：${p.a_question||'[未填写]'}
+
+## 我的综合判断
+最大市场机会：${v.a7_opp||'[未填写]'}
+面临的最大风险：${v.a7_risk||'[未填写]'}
+最有价值的学习：${v.a7_learn||'[未填写]'}
+如果我来做PM，最想改的是什么：${v.a7_if||'[未填写]'}
+
+---
+
+综合以上对这个产品的分析，请帮我做最终判断：
+
+1. **机会验证**：我看到的机会，真实存在吗？进入这个机会的门槛是什么？谁最有可能抓住它？
+2. **风险评估**：我识别的风险，严重程度和发生概率各是多少？有没有我没看到的隐性风险？
+3. **学习价值提炼**：从这个产品，产品经理最值得学习的3个核心洞察是什么？
+4. **改进优先级**：如果我来做PM，你同意我的改进方向吗？如果不同意，你会优先改哪里？
+5. **终极判断**：用一句话，你对这个产品的整体评价是什么？它的未来会怎样？`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════
+function toggleCard(hd) {
+  const bd = hd.nextElementSibling;
+  const arr = hd.querySelector('.card-arr');
+  bd.classList.toggle('open');
+  if (arr) arr.classList.toggle('open');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+</script>
+</body>
+</html>
