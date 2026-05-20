@@ -149,7 +149,8 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
       model: model ?? current.model,
     };
     await saveAiSettings(app.getPath("userData"), settings);
-    initAIClient("deepseek");
+    const activeSettings = await getActiveAiSettings(app.getPath("userData"));
+    initAIClient(activeSettings.provider as import("../../shared/ai/types").AIProvider);
   });
 
   // ── Streaming chat (for AiChatPage, KnowledgeVaultPage) ─────────────────

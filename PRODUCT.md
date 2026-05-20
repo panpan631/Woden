@@ -26,10 +26,8 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
     - Conversations from different workspaces are completely isolated from each other.
   - **Token and Cost Tracking**: Each assistant message stores token usage and estimated USD cost. Aggregate usage is computed at the conversation level and displayed compactly in the AI workspace UI.
   - **Conversation Export**: Export conversation history to **Markdown (.md)**, **Plain Text (.txt)**, or **JSON (.json)** via the export button in the conversation header.
-- **AI Provider Abstraction**: Pluggable provider system (DeepSeek, with extensibility for others).
-- **Multi-Provider AI Support (release-critical)**: Woden's release-readiness depends on supporting multiple AI providers — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, and more. Users must be able to choose their preferred provider, with automatic fallback and health checks.
-- **Model Switching**: Per-conversation model selection between **DeepSeek Chat** (通用对话) and **DeepSeek Reasoner** (推理增强). Selected model persists across sessions and is inherited by new conversations.
-- **DeepSeek Integration**: Full chat completion support with streaming, system prompts, and error handling.
+- **AI Provider Abstraction**: ✅ Multi-provider system supporting **6 AI providers**: DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, and Ollama (27 models). Provider settings page with create/edit/enable/disable/set-default/test connection. API keys encrypted at rest.
+- **Model Switching**: Per-conversation model selection across all supported providers (27 models grouped by provider). Selected model persists across sessions and is inherited by new conversations.
 - **Context Building**: Automatic workspace context assembly from project files, app search results, and tool definitions.
 
 ### Vault (Knowledge Base)
@@ -144,5 +142,4 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 Pre-Skill-2 Stabilization — 稳定性修复阶段
-> **Supported Models**: DeepSeek Chat, DeepSeek Reasoner（更多 Provider 已在路线图中）
+> **Current Phase**: v9 AI-Provider Enhancement — 多Provider支持已完成 ✅

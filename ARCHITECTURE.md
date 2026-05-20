@@ -1,6 +1,5 @@
 # Gizmo — Architecture Boundary Document
 
-> **Version**: 1.6 (2026-05-21)
 > **Status**: Living document — update when directory structure or boundary rules change.
 
 ---
@@ -597,46 +596,56 @@ interface SkillProjectRecord {
 The following architectural decisions and planned modules reflect the reprioritized roadmap,
 where Phase Skill-2 (.wdskill import/export) has been deferred in favor of v1.0-critical capabilities.
 
-### Multi-Provider AI Architecture (Phase AI-Provider Enhancement)
+### Multi-Provider AI Architecture (Phase AI-Provider Enhancement) ✅ IMPLEMENTED
 
-**Decision**: Extend the existing pluggable provider system to support OpenAI, Anthropic, Gemini,
-OpenRouter, Ollama, LM Studio, Azure OpenAI, and custom OpenAI-compatible APIs.
+**Decision**: Support 6 AI providers: DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, Ollama.
 
-**Architecture**:
+**Implemented Architecture**:
 ```
 shared/ai/
-  providerTypes.ts          — Provider interface, model catalog schema, fallback config
-  modelPricing.ts           — (existing) Extended with all provider pricing
+  modelCatalog.ts           — ProviderMeta + AIModelOption for all 6 providers (27 models)
+  errors.ts                 — AIError + user-facing error messages
+  types.ts                  — AIProviderType, AIRequest, AIResponse, AIStreamChunk
 
 main/services/ai/
+  aiClient.ts               — Unified AIClient: selects adapter by provider.type
   providers/
-    deepseekProvider.ts     — (existing)
-    openaiProvider.ts       — OpenAI / GPT series
-    anthropicProvider.ts    — Anthropic / Claude series
-    geminiProvider.ts       — Google Gemini
-    openRouterProvider.ts   — OpenRouter aggregation
-    ollamaProvider.ts       — Local models (Ollama)
-    lmStudioProvider.ts     — Local models (LM Studio)
-    azureProvider.ts        — Azure OpenAI
-    customProvider.ts       — Generic OpenAI-compatible API
-  providerRegistry.ts       — Provider registration and lookup
-  fallbackManager.ts        — Automatic fallback on provider failure
-  healthChecker.ts          — Periodic provider health checks
+    deepseekAdapter.ts      — (existing, retained) DeepSeek API adapter
+    anthropicAdapter.ts     — Anthropic Messages API adapter (claude-sonnet-4-20250514)
+    geminiAdapter.ts        — Gemini generateContent API adapter (gemini-2.0-flash)
 
-main/ipc/
-  providerHandlers.ts       — Provider management IPC (existing aiProviderHandlers.ts extended)
+database/
+  aiProviderRepository.ts   — SQLite CRUD for ai_providers table
+                              (type, name, apiKey, baseUrl, defaultModel, enabled, isBuiltIn, isDefault)
 
-renderer/components/ai/
-  ModelSelector.tsx         — (existing) Extended with provider grouping
-  ProviderConfigPanel.tsx   — Per-provider configuration UI
-  FallbackConfigDialog.tsx  — Fallback chain configuration
+main/
+  aiProviderSettings.ts     — Active provider resolver (reads default provider from DB)
+  main/ipc/aiProviderHandlers.ts — Thin IPC: provider:list/get/save/update/delete/setDefault/test
+  main/ipc/aiHandlers.ts    — IPC passes active provider type to AIClient
+  main/index.ts             — Starts AIClient with active provider type
+
+renderer/
+  AIProviderPage.tsx        — Provider settings UI (create/edit/delete/enable/disable/set default/test)
+  components/ai/
+    ModelSelector.tsx       — Model dropdown grouped by provider
 ```
 
+**Supported Providers & Adapters**:
+| Provider | Adapter | Default Model | API Style |
+|----------|---------|---------------|-----------|
+| DeepSeek | deepseekAdapter | deepseek-chat | OpenAI-compatible |
+| OpenAI | OpenAIAdapter (internal) | gpt-4o | OpenAI |
+| Anthropic | anthropicAdapter | claude-sonnet-4-20250514 | Anthropic Messages |
+| Gemini | geminiAdapter | gemini-2.0-flash | Gemini generateContent |
+| OpenRouter | OpenAIAdapter | openai/gpt-4o | OpenAI-compatible |
+| Ollama | OpenAIAdapter | llama3 | OpenAI-compatible v1 |
+
 **Key properties**:
-- Each provider implements a common `AIProvider` interface
-- ProviderRegistry manages available providers and their health status
-- FallbackManager intercepts failed requests and retries with next provider in chain
-- HealthChecker runs periodic pings to detect connectivity issues
+- Each provider implements: sendMessage(), streamMessage(), listModels()
+- AIClient selects the correct adapter based on provider.type
+- Provider metadata defined in static PROVIDER_META registry
+- API keys encrypted via main/services/security/apiKeyStorage.ts
+- User-facing errors: Invalid API Key, Network Error, Provider Unavailable, Model Not Found
 
 ### Knowledge Vault × Skill Integration Architecture
 

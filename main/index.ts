@@ -20,6 +20,8 @@ import { CrashLogger } from "./services/crashLogger";
 import { registerCrashLogHandlers } from "./ipc/crashLogHandlers";
 import { getAppSettings, registerSettingsHandlers } from "./ipc/settingsHandlers";
 import { getAiSettings } from "./aiSettings";
+import { getActiveAiSettings } from "./aiProviderSettings";
+import { initAIClient } from "./services/ai/aiClient";
 
 let mainWindow: BrowserWindow | null = null;
 let repository: WorkspaceRepository | null = null;
@@ -116,6 +118,8 @@ app.whenReady().then(async () => {
   registerAiProviderHandlers();
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
+  const activeSettings = await getActiveAiSettings(app.getPath("userData"));
+  initAIClient(activeSettings.provider as import("../shared/ai/types").AIProvider);
   setUserDataPath(app.getPath("userData"));
   registerOnboardingHandlers();
   CrashLogger.init(app.getPath("userData"), app.getVersion());

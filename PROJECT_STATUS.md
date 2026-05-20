@@ -1,12 +1,12 @@
 # Woden — Project Status
 
 ## Current Version
-v9 Pre-1.0 (Stabilization + v1.0 Preparation)
+v9 AI-Provider Enhancement (6 providers, 27 models)
 
 ## Validation
-- TypeScript: clean
-- Tests: 601+/601+ passing
-- Tag: v9-pre-skill2-stabilization (current), v9-workspace-ai (previous)
+- TypeScript: clean (tsconfig.node.json + tsconfig.json both pass)
+- Tests: 601/601 passing
+- Tag: v9-ai-provider-enhancement (current), v9-pre-skill2-stabilization (previous)
 
 ## Completed Phases
 - Phase 2-D-0.5 ~ 2-D-5: AI稳定化、会话历史、Token统计、模型切换、对话导出、首次引导
@@ -23,6 +23,7 @@ v9 Pre-1.0 (Stabilization + v1.0 Preparation)
 - Phase Cleanup: 设置页清理 — 删除主题切换（仅保留亮色）、删除 AI 模型配置区块、删除崩溃日志显示、备份区块仅保留导入按钮；AI 对话列表 hover 按钮颜色修复
 - Phase Workspace-AI: 工作空间级 AI 对话 — 每个工作空间独立 AI 窗口、对话历史隔离、Workspace Context 自动注入
 - Phase Pre-Skill-2 Stabilization: 备份遗漏修复、API Key 安全加密存储、文档状态更新、main/ipc.ts 第一轮拆分
+- Phase AI-Provider Enhancement: 6 providers (DeepSeek/OpenAI/Anthropic/Gemini/OpenRouter/Ollama), 27 models, Anthropic Messages API adapter, Gemini generateContent API adapter, OpenAI-compatible adapter for OpenAI/OpenRouter/Ollama, deepseekAdapter (retained), Provider settings UI (CRUD/enable/disable/set default/test), API key encryption, user-facing errors
 
 ## Current Focus
 **v1.0 Readiness** — 在 v1.0 发布前完成以下核心能力：
@@ -32,11 +33,8 @@ v9 Pre-1.0 (Stabilization + v1.0 Preparation)
 - 亮色/暗色完整变量定义
 - 所有组件迁移到 CSS 变量
 
-### 2. Phase AI-Provider Enhancement — 高优先级
-多 Provider 支持是 v1.0 发布关键能力：
-- OpenAI / Anthropic / Gemini / OpenRouter / Ollama
-- Provider fallback 和 health checks
-- 模型定价自动更新
+### 2. ~~Phase AI-Provider Enhancement~~ ✅ 已完成
+6 providers 支持、provider 配置持久化、AI 聊天可切换 provider、Workspace-AI 支持所有 providers、API key 安全加密、错误消息清晰。
 
 ### 3. Phase Skill-Hub-v1 — 高优先级
 增加多场景内置技能是采纳关键：

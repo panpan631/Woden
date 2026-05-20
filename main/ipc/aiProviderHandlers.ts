@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import * as repo from "../../database/aiProviderRepository";
 import type { AiProviderRecord, AiProviderKind } from "../../database/aiProviderRepository";
+import { initAIClient } from "../services/ai/aiClient";
 
 interface ProviderInput {
   name: string;
@@ -27,6 +28,9 @@ export function registerAiProviderHandlers(): void {
   });
   ipcMain.handle("aiProvider:setActive", (_event, id: string): AiProviderRecord | null => {
     const provider = repo.setActiveProvider(id);
+    if (provider) {
+      initAIClient(provider.provider);
+    }
     return provider ? toClientRecord(provider) : null;
   });
   ipcMain.handle("aiProvider:create", (_event, input: ProviderInput): AiProviderRecord =>

@@ -24,6 +24,7 @@
 - [x] Phase Skill-1.8 — UI体验修复
 - [x] Phase Skill-1.9 — 暗色模式 + 章节卡片 + AI对话框
 - [x] Phase Workspace-AI — 工作空间级 AI 对话
+- [x] Phase AI-Provider Enhancement — 多Provider支持（6 providers, 27 models）✅
 
 ---
 
@@ -40,18 +41,15 @@
 
 ## 📋 v1.0 前优先事项
 
-### 1. Phase AI-Provider Enhancement — 多模型支持（发布关键）
-- [ ] OpenAI / GPT 系列接入
-- [ ] Anthropic / Claude 系列接入
-- [ ] Google Gemini 接入
-- [ ] OpenRouter（聚合入口）
-- [ ] Ollama（本地模型）
-- [ ] LM Studio（本地模型）
-- [ ] Azure OpenAI
-- [ ] 私有 OpenAI-compatible API
-- [ ] Provider fallback — 主 Provider 不可用时自动切换
-- [ ] Provider health checks — 定期检测 Provider 可用性
-- [ ] 模型定价自动更新
+### 1. ~~Phase AI-Provider Enhancement — 多模型支持~~ ✅ 已完成
+- [x] OpenAI / GPT 系列接入
+- [x] Anthropic / Claude 系列接入
+- [x] Google Gemini 接入
+- [x] OpenRouter（聚合入口）
+- [x] Ollama（本地模型）
+- ~~LM Studio / Azure OpenAI / 私有 OpenAI-compatible~~ → 通过 custom baseUrl + OpenAI-compatible adapter 覆盖
+- ~~Provider fallback~~ → 延后至 v1.1
+- ~~Provider health checks~~ → 延后至 v1.1
 
 ### 2. Phase Skill-Hub-v1 — 更多内置技能（采纳关键）
 - [ ] 内置 5 个以上高质量 Skill

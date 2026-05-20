@@ -10,7 +10,7 @@
  * - No React imports
  */
 
-export type AIProviderId = "deepseek" | "openai" | "claude" | "local";
+export type AIProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "openrouter" | "ollama";
 
 export interface AIModelOption {
   provider: AIProviderId;
@@ -19,22 +19,97 @@ export interface AIModelOption {
   description?: string;
 }
 
-export const DEEPSEEK_MODELS: AIModelOption[] = [
-  {
-    provider: "deepseek",
-    model: "deepseek-chat",
-    label: "Flash",
-    description: "快速通用模型",
-  },
-  {
-    provider: "deepseek",
-    model: "deepseek-reasoner",
-    label: "Pro",
-    description: "深度推理模型",
-  },
-];
+/** Provider metadata registry */
+export interface ProviderMeta {
+  id: AIProviderId;
+  displayName: string;
+  defaultBaseUrl: string;
+  defaultModel: string;
+  defaultModels: string[];
+}
 
-export const AVAILABLE_AI_MODELS: AIModelOption[] = [...DEEPSEEK_MODELS];
+export const PROVIDER_META: Record<AIProviderId, ProviderMeta> = {
+  deepseek: {
+    id: "deepseek",
+    displayName: "DeepSeek",
+    defaultBaseUrl: "https://api.deepseek.com",
+    defaultModel: "deepseek-chat",
+    defaultModels: ["deepseek-chat", "deepseek-reasoner"],
+  },
+  openai: {
+    id: "openai",
+    displayName: "OpenAI",
+    defaultBaseUrl: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o",
+    defaultModels: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1", "o3-mini"],
+  },
+  anthropic: {
+    id: "anthropic",
+    displayName: "Anthropic",
+    defaultBaseUrl: "https://api.anthropic.com",
+    defaultModel: "claude-sonnet-4-20250514",
+    defaultModels: [
+      "claude-sonnet-4-20250514",
+      "claude-3-5-sonnet-20241022",
+      "claude-3-5-haiku-20241022",
+      "claude-opus-4-20250514",
+    ],
+  },
+  gemini: {
+    id: "gemini",
+    displayName: "Gemini",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com",
+    defaultModel: "gemini-2.0-flash",
+    defaultModels: ["gemini-2.0-flash", "gemini-2.0-pro", "gemini-1.5-pro", "gemini-1.5-flash"],
+  },
+  openrouter: {
+    id: "openrouter",
+    displayName: "OpenRouter",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
+    defaultModel: "openai/gpt-4o",
+    defaultModels: [
+      "openai/gpt-4o",
+      "openai/gpt-4o-mini",
+      "anthropic/claude-sonnet-4-20250514",
+      "google/gemini-2.0-flash",
+      "deepseek/deepseek-chat",
+      "meta-llama/llama-4-maverick",
+    ],
+  },
+  ollama: {
+    id: "ollama",
+    displayName: "Ollama",
+    defaultBaseUrl: "http://localhost:11434/v1",
+    defaultModel: "llama3",
+    defaultModels: ["llama3", "llama3.2", "mistral", "gemma2", "qwen2.5", "deepseek-r1"],
+  },
+};
+
+function buildModels(providerId: AIProviderId): AIModelOption[] {
+  const meta = PROVIDER_META[providerId];
+  return meta.defaultModels.map((model) => ({
+    provider: providerId,
+    model,
+    label: model,
+    description: undefined,
+  }));
+}
+
+export const DEEPSEEK_MODELS: AIModelOption[] = buildModels("deepseek");
+export const OPENAI_MODELS: AIModelOption[] = buildModels("openai");
+export const ANTHROPIC_MODELS: AIModelOption[] = buildModels("anthropic");
+export const GEMINI_MODELS: AIModelOption[] = buildModels("gemini");
+export const OPENROUTER_MODELS: AIModelOption[] = buildModels("openrouter");
+export const OLLAMA_MODELS: AIModelOption[] = buildModels("ollama");
+
+export const AVAILABLE_AI_MODELS: AIModelOption[] = [
+  ...DEEPSEEK_MODELS,
+  ...OPENAI_MODELS,
+  ...ANTHROPIC_MODELS,
+  ...GEMINI_MODELS,
+  ...OPENROUTER_MODELS,
+  ...OLLAMA_MODELS,
+];
 
 export const DEFAULT_AI_MODEL = "deepseek-chat";
 

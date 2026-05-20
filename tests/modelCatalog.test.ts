@@ -47,8 +47,8 @@ describe("DEFAULT_AI_MODEL", () => {
 });
 
 describe("AVAILABLE_AI_MODELS", () => {
-  it("contains exactly 2 models", () => {
-    expect(AVAILABLE_AI_MODELS).toHaveLength(2);
+  it("contains models from all 6 providers (27 total)", () => {
+    expect(AVAILABLE_AI_MODELS).toHaveLength(27);
   });
 
   it("contains deepseek-chat and deepseek-reasoner", () => {
@@ -56,11 +56,26 @@ describe("AVAILABLE_AI_MODELS", () => {
     expect(models).toContain("deepseek-chat");
     expect(models).toContain("deepseek-reasoner");
   });
+
+  it("includes models from all providers", () => {
+    const providers = [...new Set(AVAILABLE_AI_MODELS.map((m) => m.provider))];
+    expect(providers.sort()).toEqual([
+      "anthropic",
+      "deepseek",
+      "gemini",
+      "ollama",
+      "openai",
+      "openrouter",
+    ]);
+  });
 });
 
 describe("DEEPSEEK_MODELS", () => {
-  it("matches AVAILABLE_AI_MODELS", () => {
-    expect(DEEPSEEK_MODELS).toEqual(AVAILABLE_AI_MODELS);
+  it("is a subset of AVAILABLE_AI_MODELS (2 models)", () => {
+    expect(DEEPSEEK_MODELS).toHaveLength(2);
+    expect(AVAILABLE_AI_MODELS).toEqual(
+      expect.arrayContaining(DEEPSEEK_MODELS),
+    );
   });
 });
 
@@ -71,14 +86,14 @@ describe("getModelOption", () => {
     const option = getModelOption("deepseek-chat");
     expect(option.model).toBe("deepseek-chat");
     expect(option.provider).toBe("deepseek");
-    expect(option.label).toBe("Flash");
+    expect(option.label).toBe("deepseek-chat");
   });
 
   it("returns option for deepseek-reasoner", () => {
     const option = getModelOption("deepseek-reasoner");
     expect(option.model).toBe("deepseek-reasoner");
     expect(option.provider).toBe("deepseek");
-    expect(option.label).toBe("Pro");
+    expect(option.label).toBe("deepseek-reasoner");
   });
 
   it("falls back to first option for unknown model", () => {

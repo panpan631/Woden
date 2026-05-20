@@ -42,23 +42,32 @@ export function registerProvider(
 
 // ── Default provider registration (DeepSeek) ───────────────────────────────
 
-// Lazy import to avoid circular dependencies at module load time
-registerProvider("deepseek", () => {
-  // Dynamic require to keep the import within the factory
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { deepseekProvider } = require("./providers/deepseekProvider");
-  return deepseekProvider as AIProviderInterface;
-});
+// ── Provider factories — each maps a provider type to its adapter ─────────
 
-for (const provider of ["openai", "openrouter", "ollama", "azure", "custom", "anthropic", "gemini"] as AIProvider[]) {
+// OpenAI-compatible providers (chat/completions endpoint)
+const openaiCompatibleProviders: AIProvider[] = ["deepseek", "openai", "openrouter", "ollama", "azure", "custom"];
+
+for (const provider of openaiCompatibleProviders) {
   registerProvider(provider, () => {
-    // Most configured providers use an OpenAI-compatible chat endpoint here.
-    // Provider-specific auth flows remain reserved for later phases.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { deepseekProvider } = require("./providers/deepseekProvider");
     return deepseekProvider as AIProviderInterface;
   });
 }
+
+// Anthropic (Claude) — native Messages API
+registerProvider("anthropic", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { anthropicProvider } = require("./providers/anthropicProvider");
+  return anthropicProvider as AIProviderInterface;
+});
+
+// Gemini — native generateContent API
+registerProvider("gemini", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { geminiProvider } = require("./providers/geminiProvider");
+  return geminiProvider as AIProviderInterface;
+});
 
 // ── AIClient class ───────────────────────────────────────────────────────────
 
