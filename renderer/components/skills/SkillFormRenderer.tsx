@@ -362,7 +362,7 @@ export function SkillFormRenderer({
         onSave={saveCurrentProject}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden" style={{ maxWidth: "100%" }}>
         {/* Left sidebar navigation */}
         <aside className="hidden w-56 shrink-0 overflow-auto border-r border-[var(--content-border)] p-4 lg:block">
           <div className="grid gap-1">
@@ -382,14 +382,15 @@ export function SkillFormRenderer({
         </aside>
 
         {/* Scrollable content area */}
-        <main className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
-          <div className="mx-auto max-w-4xl">
+        <main className="min-w-0 flex-1 overflow-y-auto px-8 py-6" style={{ maxWidth: "100%", overflowX: "hidden", paddingBottom: "80px" }}>
+          <div className="mx-auto max-w-4xl" style={{ maxWidth: "100%", boxSizing: "border-box" }}>
             {/* Chapter cards — each is an independent card with visual boundary */}
             {steps.map((step, idx) => (
               <section
                 key={step.id}
                 id={`chapter-${step.id}`}
                 className="scroll-mt-6 mb-12 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[var(--card-shadow)]"
+                style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}
               >
                 {/* Chapter header: 01 标题 · fields提示 */}
                 <div className="mb-5 border-b border-[var(--card-border)] pb-4">
@@ -482,14 +483,12 @@ export function SkillFormRenderer({
               )}
             </section>
 
-            {/* Spacer for fixed bottom bar */}
-            <div className="h-24" />
           </div>
         </main>
       </div>
 
-      {/* Fixed bottom button bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-end gap-3 border-t border-[var(--content-border)] bg-[var(--content-bg)] px-8 py-4 shadow-md">
+      {/* Bottom button bar — fixed at bottom of flex column */}
+      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[var(--border-color)] bg-[var(--bg-primary)] px-8 py-4">
         <Button
           onClick={() => void runAiAnalysis()}
           disabled={!hasApiKey || checkingKey || analyzing}
