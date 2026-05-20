@@ -3,26 +3,19 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 
-function applyTheme(theme: "system" | "light" | "dark") {
-  const html = document.documentElement;
-  if (theme === "light") {
-    html.classList.remove("dark");
-    html.classList.add("light");
-  } else if (theme === "dark") {
-    html.classList.remove("light");
-    html.classList.add("dark");
+const applyTheme = (theme: string) => {
+  const root = document.documentElement;
+  root.classList.remove('light', 'dark');
+  if (theme === 'dark') {
+    root.classList.add('dark');
+  } else if (theme === 'light') {
+    root.classList.add('light');
   } else {
-    // system
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if (prefersDark) {
-      html.classList.remove("light");
-      html.classList.add("dark");
-    } else {
-      html.classList.remove("dark");
-      html.classList.add("light");
-    }
+    // 跟随系统
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.classList.add(isDark ? 'dark' : 'light');
   }
-}
+};
 
 function listenSystemTheme() {
   const mq = window.matchMedia("(prefers-color-scheme: dark)");

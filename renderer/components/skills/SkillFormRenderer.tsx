@@ -226,7 +226,14 @@ export function SkillFormRenderer({
 
   if (showBackgroundStep) {
     return (
-      <div className="flex h-full flex-col bg-[var(--content-bg)]">
+      <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        overflow: 'hidden'
+      }}
+    >
         <Header
           mode={mode}
           projectName={projectName}
@@ -241,7 +248,13 @@ export function SkillFormRenderer({
           onSavePrompt={() => void savePromptTxt()}
           onSave={saveCurrentProject}
         />
-        <main className="flex flex-1 justify-center overflow-auto px-8 py-8">
+        <main
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            padding: '32px'
+          }}
+        >
           <section className="w-full max-w-3xl rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm">
             <h3 className="text-lg font-semibold text-[var(--text-primary)]">项目背景</h3>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">先把上下文说清楚，后续章节 AI 分析会自动携带这些信息。</p>
@@ -362,7 +375,14 @@ export function SkillFormRenderer({
         onSave={saveCurrentProject}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden" style={{ maxWidth: "100%" }}>
+      <div
+        style={{
+          display: 'flex',
+          flex: 1,
+          overflow: 'hidden',
+          minHeight: 0
+        }}
+      >
         {/* Left sidebar navigation */}
         <aside className="hidden w-56 shrink-0 overflow-auto border-r border-[var(--content-border)] p-4 lg:block">
           <div className="grid gap-1">
@@ -382,7 +402,15 @@ export function SkillFormRenderer({
         </aside>
 
         {/* Scrollable content area */}
-        <main className="min-w-0 flex-1 overflow-y-auto px-8 py-6" style={{ maxWidth: "100%", overflowX: "hidden", paddingBottom: "80px" }}>
+        <main
+          className="px-8 py-6"
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            paddingBottom: '80px'
+          }}
+        >
           <div className="mx-auto max-w-4xl" style={{ maxWidth: "100%", boxSizing: "border-box" }}>
             {/* Chapter cards — each is an independent card with visual boundary */}
             {steps.map((step, idx) => (
@@ -390,12 +418,17 @@ export function SkillFormRenderer({
                 key={step.id}
                 id={`chapter-${step.id}`}
                 className="scroll-mt-6 mb-12 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[var(--card-shadow)]"
-                style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}
+                style={{
+                  width: '100%',
+                  maxWidth: '100%',
+                  boxSizing: 'border-box',
+                  overflow: 'hidden'
+                }}
               >
                 {/* Chapter header: 01 标题 · fields提示 */}
                 <div className="mb-5 border-b border-[var(--card-border)] pb-4">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--button-primary-text)]">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--sidebar-active)] text-sm font-bold text-[var(--text-primary)]">
                       {String(idx + 1).padStart(2, "0")}
                     </span>
                     <h3 className="text-xl font-semibold text-[var(--text-primary)]">{step.label}</h3>
@@ -488,7 +521,18 @@ export function SkillFormRenderer({
       </div>
 
       {/* Bottom button bar — fixed at bottom of flex column */}
-      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[var(--border-color)] bg-[var(--bg-primary)] px-8 py-4">
+      <div
+        style={{
+          flexShrink: 0,
+          borderTop: '1px solid var(--content-border)',
+          padding: '16px 24px',
+          backgroundColor: 'var(--content-bg)',
+          display: 'flex',
+          justifyContent: 'flex-end',
+          gap: '8px',
+          alignItems: 'center'
+        }}
+      >
         <Button
           onClick={() => void runAiAnalysis()}
           disabled={!hasApiKey || checkingKey || analyzing}
