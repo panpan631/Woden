@@ -3,6 +3,8 @@ import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
+import { Brain, Plus } from "lucide-react";
+import { Button } from "./components/ui/button";
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -12,6 +14,7 @@ export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
 
   // Load skills and projects on mount
@@ -21,6 +24,8 @@ export function SkillsPage() {
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
       ]);
+      console.log('[SkillsPage] skills loaded:', skillList);
+      console.log('[SkillsPage] projects loaded:', projectList);
       setSkills(skillList);
       setProjects(projectList);
     } catch (err) {
@@ -34,13 +39,14 @@ export function SkillsPage() {
     loadData();
   }, [loadData]);
 
-  // ── Tab / project operations ──────────────────────────────────────────────
-
+  // Derive active project from currently selected project ID
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
 
   const currentSkill = activeProject
     ? skills.find((s) => s.id === activeProject.skillId) || null
     : null;
+
+  // ── Tab / project operations ──────────────────────────────────────────────
 
   const getFormData = (project: SkillProjectRecord): Record<string, string> => {
     try {
@@ -78,12 +84,18 @@ export function SkillsPage() {
       });
       setProjects((prev) => [...prev, newProject]);
       setActiveProjectId(newProject.id);
+      setShowSkillList(false);
     } catch (err) {
       console.error("Failed to create project:", err);
     }
   };
 
   const handleCloseProject = async (id: string) => {
+    if (projects.length <= 1) {
+      // If closing the last project, go back to skill list
+      setActiveProjectId(null);
+      setShowSkillList(true);
+    }
     try {
       await window.workspace.skillProjects.delete(id);
       setProjects((prev) => prev.filter((p) => p.id !== id));
@@ -111,6 +123,7 @@ export function SkillsPage() {
     const existing = projects.find((p) => p.skillId === skill.id);
     if (existing) {
       setActiveProjectId(existing.id);
+      setShowSkillList(false);
       return;
     }
     // Create a new project for this skill
@@ -123,19 +136,32 @@ export function SkillsPage() {
       });
       setProjects((prev) => [...prev, newProject]);
       setActiveProjectId(newProject.id);
+      setShowSkillList(false);
     } catch (err) {
       console.error("Failed to open skill:", err);
     }
   };
 
-  // ── Skill list view (no active project) ───────────────────────────────────
+  // ── Skill list view ──────────────────────────────────────────────────────
 
-  if (!activeProject) {
+  if (showSkillList) {
     return (
       <div className="flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white flex-shrink-0">
-          <h1 className="text-lg font-semibold text-gray-900">技能中心</h1>
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100 text-[#6b7280]">
+              <Brain size={15} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">技能中心</h2>
+              <p className="text-[11px] text-zinc-400">可扩展的思考框架 · 共 {skills.length} 项</p>
+            </div>
+          </div>
+          <Button variant="primary" size="sm" onClick={() => { alert("即将推出"); }}>
+            <Plus size={13} />
+            新增技能
+          </Button>
         </div>
 
         {/* Skill list */}
@@ -176,7 +202,14 @@ export function SkillsPage() {
       <SkillTabBar
         projects={projects}
         activeProjectId={activeProjectId}
-        onSelectProject={setActiveProjectId}
+        onSelectProject={(id) => {
+          setActiveProjectId(id);
+          setShowSkillList(false);
+        }}
+        onShowSkillList={() => {
+          setShowSkillList(true);
+          setActiveProjectId(null);
+        }}
         onAddProject={handleAddProject}
         onCloseProject={handleCloseProject}
         onRenameProject={handleRenameProject}
@@ -184,7 +217,7 @@ export function SkillsPage() {
 
       {/* Content area */}
       <div className="flex-1 overflow-hidden">
-        {currentSkill ? (
+        {currentSkill && activeProject ? (
           <SkillTabContentViewer
             key={activeProject.id}
             skill={currentSkill}

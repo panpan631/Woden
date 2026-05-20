@@ -119,14 +119,14 @@ describe("SkillRepository", () => {
       if (sql.includes("SELECT * FROM skills")) {
         stmt.setRows([
           {
-            id: "product-thinking",
+            id: "pm_thinking",
             name: "产品思考框架",
             description: "产品经理全流程思考工具，覆盖构建与分析两种模式",
             category: "产品",
             version: "1.0.0",
             kind: "built-in",
             icon: "🧠",
-            entryFile: "pm_thinking.html",
+            entryFile: null,
             installedAt: "2025-01-01T00:00:00.000Z",
             enabled: 1,
           },
@@ -137,7 +137,7 @@ describe("SkillRepository", () => {
 
     const skills = await repo.list();
     expect(skills).toHaveLength(1);
-    expect(skills[0].id).toBe("product-thinking");
+    expect(skills[0].id).toBe("pm_thinking");
     expect(skills[0].name).toBe("产品思考框架");
     expect(skills[0].kind).toBe("built-in");
   });
@@ -151,14 +151,14 @@ describe("SkillRepository", () => {
       if (sql.includes("SELECT * FROM skills WHERE id = ?")) {
         stmt.setRows([
           {
-            id: "product-thinking",
+            id: "pm_thinking",
             name: "产品思考框架",
             description: "产品经理全流程思考工具",
             category: "产品",
             version: "1.0.0",
             kind: "built-in",
             icon: "🧠",
-            entryFile: "pm_thinking.html",
+            entryFile: null,
             installedAt: "2025-01-01T00:00:00.000Z",
             enabled: 1,
           },
@@ -167,9 +167,9 @@ describe("SkillRepository", () => {
       return stmt;
     });
 
-    const skill = await repo.get("product-thinking");
+    const skill = await repo.get("pm_thinking");
     expect(skill).not.toBeNull();
-    expect(skill!.id).toBe("product-thinking");
+    expect(skill!.id).toBe("pm_thinking");
     expect(skill!.name).toBe("产品思考框架");
   });
 
@@ -202,21 +202,21 @@ describe("SkillRepository", () => {
 
   // ── 5. getEntryPath returns valid path for built-in skill ──────────────────
 
-  it("getEntryPath returns valid path for built-in skill", async () => {
+  it("getEntryPath returns null for built-in PM Thinking skill (no entryFile)", async () => {
     const db = getMockDatabase();
     db.prepare.mockImplementation((sql: string) => {
       const stmt = createMockStatement();
       if (sql.includes("SELECT * FROM skills WHERE id = ?")) {
         stmt.setRows([
           {
-            id: "product-thinking",
+            id: "pm_thinking",
             name: "产品思考框架",
             description: "产品经理全流程思考工具",
             category: "产品",
             version: "1.0.0",
             kind: "built-in",
             icon: "🧠",
-            entryFile: "pm_thinking.html",
+            entryFile: null,
             installedAt: "2025-01-01T00:00:00.000Z",
             enabled: 1,
           },
@@ -225,11 +225,8 @@ describe("SkillRepository", () => {
       return stmt;
     });
 
-    const entryPath = await repo.getEntryPath("product-thinking");
-    expect(entryPath).not.toBeNull();
-    expect(entryPath).toContain("renderer");
-    expect(entryPath).toContain("assets");
-    expect(entryPath).toContain("pm_thinking.html");
+    const entryPath = await repo.getEntryPath("pm_thinking");
+    expect(entryPath).toBeNull();
   });
 
   it("getEntryPath returns null for skill without entryFile", async () => {

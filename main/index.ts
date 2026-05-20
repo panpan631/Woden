@@ -3,6 +3,7 @@ import { app, BrowserWindow, Menu } from "electron";
 import { WorkspaceRepository } from "../database/workspaceRepository";
 import { VaultRepository } from "../database/vaultRepository";
 import { SkillRepository } from "../database/skillRepository";
+import { open as openSkillProjectRepo, close as closeSkillProjectRepo } from "../database/skillProjectRepository";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
 import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
@@ -81,6 +82,7 @@ app.whenReady().then(async () => {
 
   registerWorkspaceIpc(repository, vaultRepository);
   registerSkillHandlers(skillRepository);
+  await openSkillProjectRepo();
   registerSkillProjectHandlers();
   registerAiWorkspaceHandlers();
   registerAiConversationHandlers();
@@ -123,5 +125,6 @@ app.on("before-quit", async (event) => {
   if (currentRepository) await currentRepository.close();
   if (currentVaultRepository) await currentVaultRepository.close();
   if (currentSkillRepository) await currentSkillRepository.close();
+  try { closeSkillProjectRepo(); } catch {}
   app.quit();
 });

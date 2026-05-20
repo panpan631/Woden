@@ -13,14 +13,13 @@ import type { SkillDefinition } from "../shared/skills/types";
 
 const BUILT_IN_SKILLS: SkillDefinition[] = [
   {
-    id: "product-thinking",
+    id: "pm_thinking",
     name: "产品思考框架",
     description: "产品经理全流程思考工具，覆盖构建与分析两种模式",
     category: "产品",
     version: "1.0.0",
     kind: "built-in",
     icon: "🧠",
-    entryFile: "pm_thinking.html",
   },
 ];
 

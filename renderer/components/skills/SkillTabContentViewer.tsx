@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { SkillDefinition, FormStep } from "../../../shared/skills/types";
+import type { SkillDefinition, FormStep, SkillField } from "../../../shared/skills/types";
 import { SkillFormRenderer } from "./SkillFormRenderer";
+import { pmThinkingSkill } from "../../../shared/skills/builtins/pmThinking";
 
 type ContentView = "iframe" | "form" | "error" | "loading";
 
@@ -97,30 +98,54 @@ interface BridgeProps {
   onFormChange: (data: Record<string, string>) => void;
 }
 
+interface BuiltinSkillConfig {
+  modes: Array<{
+    id: string;
+    formSteps: FormStep[];
+  }>;
+}
+
+const BUILTIN_CONFIGS: Record<string, BuiltinSkillConfig> = {
+  pm_thinking: pmThinkingSkill as unknown as BuiltinSkillConfig,
+};
+
 function SkillFormRendererBridge({ skill, modeId, formData, onFormChange }: BridgeProps) {
   const [steps, setSteps] = useState<FormStep[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        // Dynamically load the skill's builtin config
-        const mod = await import(
-          /* @vite-ignore */ `../../../shared/skills/builtins/${skill.id}`
-        );
-        const config: { modes?: Array<{ id: string; formSteps: FormStep[] }> } = mod.default || mod;
-        if (config?.modes) {
-          const mode = config.modes.find((m) => m.id === modeId);
-          if (mode?.formSteps) {
-            if (!cancelled) setSteps(mode.formSteps);
-          }
+    setLoadError(null);
+    
+    const config = BUILTIN_CONFIGS[skill.id];
+    console.log(`[SkillFormRendererBridge] Looking up skill.id="${skill.id}", found config:`, config ? 'yes' : 'no');
+    
+    if (config?.modes) {
+      const mode = config.modes.find((m) => m.id === modeId);
+      if (mode?.formSteps) {
+        if (!cancelled) {
+          setSteps(mode.formSteps);
+          console.log(`[SkillFormRendererBridge] Loaded ${mode.formSteps.length} steps for mode="${modeId}"`);
         }
-      } catch {
-        // If no config found, just show empty
+      } else {
+        console.warn(`[SkillFormRendererBridge] Mode "${modeId}" not found or has no formSteps. Available modes:`, config.modes.map(m => m.id));
+        if (!cancelled) setLoadError(`模式 "${modeId}" 配置不可用`);
       }
-    })();
+    } else {
+      console.warn(`[SkillFormRendererBridge] No config found for skill "${skill.id}"`);
+      if (!cancelled) setLoadError(`技能 "${skill.name}" 未找到表单配置`);
+    }
+    
     return () => { cancelled = true; };
   }, [skill.id, modeId]);
+
+  if (loadError) {
+    return (
+      <div className="flex items-center justify-center h-full text-sm text-red-400 p-4">
+        {loadError}
+      </div>
+    );
+  }
 
   if (steps.length === 0) {
     return (
