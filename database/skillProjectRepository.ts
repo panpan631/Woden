@@ -12,6 +12,9 @@ interface SkillProjectRow {
   tabLabel: string;
   modeId: string;
   formData: string;
+  aiAnalysis: string | null;
+  lastUsedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,6 +25,9 @@ export interface SkillProjectRecord {
   tabLabel: string;
   modeId: string;
   formData: string;
+  aiAnalysis: string | null;
+  lastUsedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +57,9 @@ export async function open(): Promise<void> {
       tabLabel TEXT NOT NULL DEFAULT '未命名',
       modeId TEXT NOT NULL DEFAULT 'build',
       formData TEXT NOT NULL DEFAULT '{}',
+      aiAnalysis TEXT DEFAULT NULL,
+      lastUsedAt TEXT DEFAULT NULL,
+      completedAt TEXT DEFAULT NULL,
       createdAt TEXT NOT NULL,
       updatedAt TEXT NOT NULL
     )
@@ -92,6 +101,9 @@ function rowToRecord(row: SkillProjectRow): SkillProjectRecord {
     tabLabel: row.tabLabel,
     modeId: row.modeId,
     formData: row.formData,
+    aiAnalysis: row.aiAnalysis ?? null,
+    lastUsedAt: row.lastUsedAt ?? null,
+    completedAt: row.completedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -130,8 +142,8 @@ export function createProject(
   const d = requireDb();
   const now = new Date().toISOString();
   d.run(
-    `INSERT INTO skill_projects (id, skillId, tabLabel, modeId, formData, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO skill_projects (id, skillId, tabLabel, modeId, formData, aiAnalysis, lastUsedAt, completedAt, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
     [id, skillId, tabLabel, modeId, formData, now, now],
   );
   return getProject(id)!;
@@ -174,4 +186,42 @@ export function deleteProject(id: string): boolean {
   if (!existing) return false;
   d.run("DELETE FROM skill_projects WHERE id = ?", [id]);
   return true;
+}
+
+// ── Phase Skill-1.5: New methods ─────────────────────────────────────────────
+
+export function saveAiAnalysis(id: string, analysis: string): SkillProjectRecord | null {
+  const d = requireDb();
+  const existing = getProject(id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  d.run(
+    `UPDATE skill_projects SET aiAnalysis = ?, updatedAt = ? WHERE id = ?`,
+    [analysis, now, id],
+  );
+  return getProject(id);
+}
+
+export function updateLastUsed(id: string): SkillProjectRecord | null {
+  const d = requireDb();
+  const existing = getProject(id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  d.run(
+    `UPDATE skill_projects SET lastUsedAt = ?, updatedAt = ? WHERE id = ?`,
+    [now, now, id],
+  );
+  return getProject(id);
+}
+
+export function markCompleted(id: string): SkillProjectRecord | null {
+  const d = requireDb();
+  const existing = getProject(id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  d.run(
+    `UPDATE skill_projects SET completedAt = ?, updatedAt = ? WHERE id = ?`,
+    [now, now, id],
+  );
+  return getProject(id);
 }

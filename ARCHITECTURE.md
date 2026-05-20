@@ -85,16 +85,18 @@ shared/skills/builtins/pmThinking.ts        — PM思考框架原生配置（13 
 database/skillRepository.ts                 — SQLite CRUD for skills (Phase Skill-0)
 database/skillProjectRepository.ts          — SQLite CRUD for skill projects (Phase Skill-1)
 main/ipc/skillHandlers.ts                   — skill:list, skill:get, skill:getEntryPath (Phase Skill-0)
-main/ipc/skillProjectHandlers.ts            — skillProject:list/get/create/save/delete/rename (Phase Skill-1)
-renderer/SkillsPage.tsx                     — Skill Hub page with tabbed multi-project workspace
-renderer/components/skills/SkillCard.tsx        — Skill card list item
+main/ipc/skillProjectHandlers.ts            — skillProject:list/get/create/save/delete/rename/saveAiAnalysis/updateLastUsed/markCompleted (Phase Skill-1 + 1.5)
+renderer/SkillsPage.tsx                     — Skill Hub page with tabbed multi-project workspace, card grid layout (Skill-1.5)
+renderer/components/skills/SkillCard.tsx        — Skill card with icon, badge, description truncation, "✦ 已有分析" indicator
 renderer/components/skills/SkillTabBar.tsx      — Multi-tab bar component
 renderer/components/skills/SkillTabContentViewer.tsx — Tab content viewer
-renderer/components/skills/SkillFormRenderer.tsx — Dynamic form renderer from SkillConfig
+renderer/components/skills/SkillFormRenderer.tsx — Full product thinking framework: 13-step build mode + 7-dimension analyze mode, step-by-step wizard with progress bar, AI analysis per step, "生成完整分析" button, result page with export (Phase Skill-1.5 redesign)
+renderer/utils/skillExport.ts               — Export utility: PDF, Word (.docx), TXT, Markdown, JSON (Phase Skill-1.5, ≤300行)
 renderer/assets/pm_thinking.html                — Built-in Product Thinking HTML (retained, no longer loaded via iframe)
 tests/skillRepository.test.ts              — 6 tests
 tests/skillProjectRepository.test.ts       — 13 tests
 tests/SkillsPage.test.tsx                  — 4 tests (multi-tab switching + loading state)
+tests/skillExport.test.ts                  — 3 tests (TXT, Markdown, JSON export formats) (Phase Skill-1.5)
 ```
 
 ---

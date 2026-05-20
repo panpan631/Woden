@@ -91,6 +91,12 @@ export interface SkillProjectRecord {
   tabLabel: string
   modeId: string
   formData: string  // JSON string
+  /** Phase Skill-1.5: Overall AI analysis result (JSON string). */
+  aiAnalysis: string | null
+  /** Phase Skill-1.5: Last used timestamp. */
+  lastUsedAt: string | null
+  /** Phase Skill-1.5: Completion timestamp. */
+  completedAt: string | null
   createdAt: string
   updatedAt: string
 }

@@ -1,6 +1,5 @@
 # Woden — Next Steps
 
-> **Current Version**: v9 Phase Skill-1 completed (2026-05-20)
 
 ---
 
@@ -23,6 +22,7 @@
 | Phase 3-C — Crash Logs | ✅ Done | v9 |
 | Phase Skill-0 — Skill Hub Skeleton | ✅ Done | v9 |
 | Phase Skill-1 — 技能引擎重构 + 多标签 | ✅ Done | v9 |
+| Phase Skill-1.5 — 产品思考框架完整重设计 | ✅ Done | v9 |
 | Phase Skill-2 — .wdskill 导入导出 | ⬜ Upcoming | v10 |
 | Phase Skill-3 — AI 生成技能 | ⬜ Upcoming | v10 |
 | Phase Skill-4 — 安全沙箱 | ⬜ Upcoming | v10 |
@@ -141,7 +141,6 @@ After Phase Skill-1 (技能引擎重构 + 多标签) is complete, the next phase
 
 ## Key Metrics
 
-- **Total tests**: 566 (35 files)
 - **TypeScript**: Clean (tsconfig.node.json + tsconfig.json)
 - **Architecture**: Strict layered (renderer → preload → main → database)
 - **IPC**: Thin (1-5 lines per handler)

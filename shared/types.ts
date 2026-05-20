@@ -312,6 +312,12 @@ export interface SkillProjectApi {
   updateFormData(id: string, formData: string): Promise<import("./skills/types").SkillProjectRecord | null>;
   /** Rename a skill project tab label (shortcut). */
   rename(id: string, tabLabel: string): Promise<import("./skills/types").SkillProjectRecord | null>;
+  /** Phase Skill-1.5: Save AI analysis result. */
+  saveAiAnalysis(id: string, analysis: string): Promise<import("./skills/types").SkillProjectRecord | null>;
+  /** Phase Skill-1.5: Update last used timestamp. */
+  updateLastUsed(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
+  /** Phase Skill-1.5: Mark project as completed. */
+  markCompleted(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
 }
 
 // ── IPC API surface ───────────────────────────────────────────────────────────

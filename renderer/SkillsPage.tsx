@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
@@ -10,12 +10,29 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const CATEGORIES = ["全部", "产品", "运营", "销售", "其他"] as const;
+type Category = (typeof CATEGORIES)[number];
+
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState<Category>("全部");
+
+  // Build a map from skillId -> latest project record for usage tracking
+  const latestProjectBySkill = useMemo(() => {
+    const map = new Map<string, SkillProjectRecord>();
+    for (const p of projects) {
+      const existing = map.get(p.skillId);
+      // Keep the one with the most recent lastUsedAt
+      if (!existing || (p.lastUsedAt && existing.lastUsedAt && p.lastUsedAt > existing.lastUsedAt)) {
+        map.set(p.skillId, p);
+      }
+    }
+    return map;
+  }, [projects]);
 
   // Load skills and projects on mount
   const loadData = useCallback(async () => {
@@ -24,8 +41,6 @@ export function SkillsPage() {
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
       ]);
-      console.log('[SkillsPage] skills loaded:', skillList);
-      console.log('[SkillsPage] projects loaded:', projectList);
       setSkills(skillList);
       setProjects(projectList);
     } catch (err) {
@@ -41,10 +56,15 @@ export function SkillsPage() {
 
   // Derive active project from currently selected project ID
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
-
   const currentSkill = activeProject
     ? skills.find((s) => s.id === activeProject.skillId) || null
     : null;
+
+  // Filter skills by category
+  const filteredSkills = useMemo(() => {
+    if (selectedCategory === "全部") return skills;
+    return skills.filter((s) => s.category === selectedCategory);
+  }, [skills, selectedCategory]);
 
   // ── Tab / project operations ──────────────────────────────────────────────
 
@@ -59,7 +79,6 @@ export function SkillsPage() {
   const updateFormData = async (projectId: string, data: Record<string, string>) => {
     try {
       await window.workspace.skillProjects.updateFormData(projectId, JSON.stringify(data));
-      // Refresh project list
       const projectList = await window.workspace.skillProjects.list();
       setProjects(projectList);
     } catch (err) {
@@ -68,18 +87,14 @@ export function SkillsPage() {
   };
 
   const handleAddProject = async () => {
-    // Default to first skill if none active
     const skill = skills[0];
     if (!skill) return;
-
-    // Find build mode in skill config (for form-based skills, use "build")
-    const modeId = "build";
 
     try {
       const newProject = await window.workspace.skillProjects.create({
         skillId: skill.id,
         tabLabel: skill.name,
-        modeId,
+        modeId: "build",
         formData: "{}",
       });
       setProjects((prev) => [...prev, newProject]);
@@ -92,7 +107,6 @@ export function SkillsPage() {
 
   const handleCloseProject = async (id: string) => {
     if (projects.length <= 1) {
-      // If closing the last project, go back to skill list
       setActiveProjectId(null);
       setShowSkillList(true);
     }
@@ -119,14 +133,12 @@ export function SkillsPage() {
   };
 
   const handleOpenSkill = async (skill: SkillDefinition) => {
-    // Check if we already have a project for this skill
     const existing = projects.find((p) => p.skillId === skill.id);
     if (existing) {
       setActiveProjectId(existing.id);
       setShowSkillList(false);
       return;
     }
-    // Create a new project for this skill
     try {
       const newProject = await window.workspace.skillProjects.create({
         skillId: skill.id,
@@ -150,12 +162,12 @@ export function SkillsPage() {
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100 text-[#6b7280]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
               <Brain size={15} />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-900">技能中心</h2>
-              <p className="text-[11px] text-zinc-400">可扩展的思考框架 · 共 {skills.length} 项</p>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
+              <p className="text-[11px] text-[var(--text-secondary)]">共 {skills.length} 项</p>
             </div>
           </div>
           <Button variant="primary" size="sm" onClick={() => { alert("即将推出"); }}>
@@ -164,26 +176,44 @@ export function SkillsPage() {
           </Button>
         </div>
 
-        {/* Skill list */}
+        {/* Category filter bar */}
+        <div className="flex items-center gap-2 px-6 py-3 border-b border-gray-100 bg-white flex-shrink-0 overflow-x-auto">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap ${
+                selectedCategory === cat
+                  ? "bg-[var(--text-primary)] text-white"
+                  : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {/* Skill cards grid */}
         <div className="flex-1 overflow-y-auto p-6">
           {loading && (
-            <div className="flex items-center justify-center h-32 text-sm text-gray-400">
+            <div className="flex items-center justify-center h-32 text-sm text-[var(--text-secondary)]">
               加载中...
             </div>
           )}
 
-          {!loading && skills.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-32 text-sm text-gray-400">
-              <p>暂无已安装的技能</p>
+          {!loading && filteredSkills.length === 0 && (
+            <div className="flex flex-col items-center justify-center h-32 text-sm text-[var(--text-secondary)]">
+              {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
             </div>
           )}
 
-          {!loading && skills.length > 0 && (
-            <div className="grid grid-cols-1 gap-3 max-w-2xl">
-              {skills.map((skill) => (
+          {!loading && filteredSkills.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredSkills.map((skill) => (
                 <SkillCard
                   key={skill.id}
                   skill={skill}
+                  project={latestProjectBySkill.get(skill.id) ?? null}
                   onOpen={handleOpenSkill}
                 />
               ))}
@@ -226,7 +256,7 @@ export function SkillsPage() {
             onFormChange={(data) => updateFormData(activeProject.id, data)}
           />
         ) : (
-          <div className="flex items-center justify-center h-full text-sm text-gray-400">
+          <div className="flex items-center justify-center h-full text-sm text-[var(--text-secondary)]">
             技能不可用
           </div>
         )}

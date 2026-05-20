@@ -32,10 +32,10 @@ function createWindow(): void {
     : path.join(__dirname, "../../build/icon.ico");
 
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 760,
-    minWidth: 920,
-    minHeight: 620,
+    width: 1200,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
     title: "Woden",
     icon: iconPath,
     backgroundColor: "#ffffff",

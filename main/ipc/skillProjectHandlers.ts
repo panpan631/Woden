@@ -12,6 +12,9 @@ const CHANNELS = {
   DELETE: "skillProject:delete",
   UPDATE_FORM_DATA: "skillProject:updateFormData",
   RENAME: "skillProject:rename",
+  SAVE_AI_ANALYSIS: "skillProject:saveAiAnalysis",
+  UPDATE_LAST_USED: "skillProject:updateLastUsed",
+  MARK_COMPLETED: "skillProject:markCompleted",
 } as const;
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
@@ -68,6 +71,28 @@ export function registerSkillProjectHandlers(): void {
     CHANNELS.RENAME,
     (_event, id: string, tabLabel: string): SkillProjectRecord | null => {
       return skillProjectRepository.renameProject(id, tabLabel);
+    }
+  );
+
+  // ── Phase Skill-1.5: AI Analysis & lifecycle ─────────────────────────
+  ipcMain.handle(
+    CHANNELS.SAVE_AI_ANALYSIS,
+    (_event, id: string, analysis: string): SkillProjectRecord | null => {
+      return skillProjectRepository.saveAiAnalysis(id, analysis);
+    }
+  );
+
+  ipcMain.handle(
+    CHANNELS.UPDATE_LAST_USED,
+    (_event, id: string): SkillProjectRecord | null => {
+      return skillProjectRepository.updateLastUsed(id);
+    }
+  );
+
+  ipcMain.handle(
+    CHANNELS.MARK_COMPLETED,
+    (_event, id: string): SkillProjectRecord | null => {
+      return skillProjectRepository.markCompleted(id);
     }
   );
 }

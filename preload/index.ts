@@ -31,6 +31,12 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("skillProject:updateFormData", id, formData),
     rename: (id: string, tabLabel: string) =>
       ipcRenderer.invoke("skillProject:rename", id, tabLabel),
+    saveAiAnalysis: (id: string, analysis: string) =>
+      ipcRenderer.invoke("skillProject:saveAiAnalysis", id, analysis),
+    updateLastUsed: (id: string) =>
+      ipcRenderer.invoke("skillProject:updateLastUsed", id),
+    markCompleted: (id: string) =>
+      ipcRenderer.invoke("skillProject:markCompleted", id),
   },
 
   // Workspace CRUD

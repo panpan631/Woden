@@ -1,15 +1,15 @@
 /**
- * Phase Skill-0: Tests for renderer/SkillsPage.tsx and related skill components.
+ * Phase Skill-1.5: Tests for renderer/SkillsPage.tsx and related skill components.
  *
  * Tests:
  * 1. Renders 技能中心 heading
- * 2. Shows Product Thinking skill card
- * 3. Clicking 打开 opens skill in tab (shows iframe)
+ * 2. Shows Product Thinking skill card with category badge and 打开 button
+ * 3. Clicking 打开 opens skill in tab (shows form steps via SkillFormRenderer)
  * 4. Closing tab returns to skill list
  */
 
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, act, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import { SkillsPage } from "../renderer/SkillsPage";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 
@@ -17,7 +17,7 @@ import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types
 
 const mockSkills: SkillDefinition[] = [
   {
-    id: "product-thinking",
+    id: "pm_thinking",
     name: "产品思考框架",
     description: "产品经理全流程思考工具，覆盖构建与分析两种模式",
     category: "产品",
@@ -30,12 +30,15 @@ const mockSkills: SkillDefinition[] = [
 
 const mockList = vi.fn<() => Promise<SkillDefinition[]>>();
 const mockGet = vi.fn();
-const mockGetEntryPath = vi.fn();
 
 // SkillProject API mocks
 const mockProjectList = vi.fn();
 const mockProjectCreate = vi.fn();
 const mockProjectDelete = vi.fn();
+const mockUpdateFormData = vi.fn();
+const mockUpdateLastUsed = vi.fn();
+const mockSaveAiAnalysis = vi.fn();
+const mockMarkCompleted = vi.fn();
 
 // Mock the preload API before any imports
 vi.stubGlobal("window", {
@@ -44,7 +47,7 @@ vi.stubGlobal("window", {
     skills: {
       list: mockList,
       get: mockGet,
-      getEntryPath: mockGetEntryPath,
+      getEntryPath: vi.fn().mockResolvedValue(null),
     },
     skillProjects: {
       list: mockProjectList,
@@ -52,7 +55,18 @@ vi.stubGlobal("window", {
       create: mockProjectCreate,
       delete: mockProjectDelete,
       rename: vi.fn(),
-      updateFormData: vi.fn(),
+      updateFormData: mockUpdateFormData,
+      updateLastUsed: mockUpdateLastUsed,
+      saveAiAnalysis: mockSaveAiAnalysis,
+      markCompleted: mockMarkCompleted,
+    },
+    settings: {
+      get: vi.fn().mockResolvedValue(""),
+    },
+    ai: {
+      chat: vi.fn(),
+      getSettings: vi.fn().mockResolvedValue({ apiKey: "test-key" }),
+      ask: vi.fn().mockResolvedValue("AI analysis result"),
     },
   },
 });
@@ -70,25 +84,28 @@ describe("SkillsPage", () => {
   beforeEach(() => {
     mockList.mockResolvedValue(mockSkills);
     mockGet.mockResolvedValue(mockSkills[0]);
-    mockGetEntryPath.mockResolvedValue("file:///path/to/renderer/assets/pm_thinking.html");
     mockProjectList.mockResolvedValue([]);
     mockProjectCreate.mockImplementation(
       (params: { skillId: string; tabLabel: string; modeId: string; formData?: string }) => {
+        const now = new Date().toISOString();
         const newProject: SkillProjectRecord = {
           id: `proj-1`,
           skillId: params.skillId,
           tabLabel: params.tabLabel,
           modeId: params.modeId,
           formData: params.formData ?? "{}",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          aiAnalysis: null,
+          lastUsedAt: now,
+          completedAt: null,
+          createdAt: now,
+          updatedAt: now,
         };
         // Update mockProjectList to include this new project on next call
         mockProjectList.mockResolvedValue([newProject]);
         return Promise.resolve(newProject);
       }
     );
-    mockProjectDelete.mockImplementation(async (id: string) => {
+    mockProjectDelete.mockImplementation(async () => {
       // Remove from project list
       mockProjectList.mockResolvedValue([]);
     });
@@ -117,16 +134,17 @@ describe("SkillsPage", () => {
     expect(
       screen.getByText("产品经理全流程思考工具，覆盖构建与分析两种模式")
     ).toBeDefined();
-    // Category badge should be visible
-    expect(screen.getByText("产品")).toBeDefined();
+    // Category badge should be visible (there are multiple "产品" elements, use getAllByText)
+    const categoryElements = screen.getAllByText("产品");
+    expect(categoryElements.length).toBeGreaterThanOrEqual(1);
     // At least one 打开 button should exist
     const openButtons = screen.getAllByText("打开");
     expect(openButtons.length).toBeGreaterThanOrEqual(1);
   });
 
-  // 3. Clicking 打开 shows skill content (iframe) ────────────────────────
+  // 3. Clicking 打开 opens skill in tab (SkillFormRenderer) ─────────────
 
-  it("clicking 打开 shows skill content in tab", async () => {
+  it("clicking 打开 shows skill content in tab with form steps", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -138,13 +156,13 @@ describe("SkillsPage", () => {
     });
 
     // The skill name should appear in the tab bar (editable span)
-    expect(screen.getByText("产品思考框架")).toBeDefined();
+    const tabLabels = screen.getAllByText("产品思考框架");
+    expect(tabLabels.length).toBeGreaterThanOrEqual(1);
 
-    // The iframe with the skill content should be rendered
-    const iframe = document.querySelector("iframe");
-    expect(iframe).not.toBeNull();
-    expect(iframe?.getAttribute("src")).toBe("file:///path/to/renderer/assets/pm_thinking.html");
-    expect(iframe?.getAttribute("title")).toBe("产品思考框架");
+    // We should see the form renderer — it shows a mode toggle with "构建模式" and "分析模式"
+    // The SkillFormRenderer has mode buttons
+    expect(screen.getByText("构建模式")).toBeDefined();
+    expect(screen.getByText("分析模式")).toBeDefined();
 
     // The skill list heading should no longer be visible
     expect(screen.queryByText("技能中心")).toBeNull();
@@ -163,13 +181,10 @@ describe("SkillsPage", () => {
       fireEvent.click(openButton);
     });
 
-    // Verify the iframe is visible (we're in tab view)
-    const iframe = document.querySelector("iframe");
-    expect(iframe).not.toBeNull();
+    // Verify we're in tab view — should see mode toggle buttons
+    expect(screen.getByText("构建模式")).toBeDefined();
 
     // Simulate closing the project: call delete on the project
-    // The component only shows close button when >1 tabs, so we simulate
-    // by calling the API directly to match behavior
     const projectList = await mockProjectList();
     if (projectList.length > 0) {
       await act(async () => {
@@ -177,10 +192,8 @@ describe("SkillsPage", () => {
       });
     }
 
-    // Re-render with empty project list by triggering a state update
-    // We need to re-create the effect: remount the component
+    // Re-render with empty project list
     cleanup();
-    // Update mock to now return empty
     mockProjectList.mockResolvedValue([]);
     await act(async () => {
       render(<SkillsPage />);
@@ -190,7 +203,7 @@ describe("SkillsPage", () => {
     expect(screen.getByText("技能中心")).toBeDefined();
     // Should show the skill card again
     expect(screen.getByText("产品思考框架")).toBeDefined();
-    // The iframe should no longer be present
-    expect(document.querySelector("iframe")).toBeNull();
+    // The mode toggle should no longer be present
+    expect(screen.queryByText("构建模式")).toBeNull();
   });
 });
