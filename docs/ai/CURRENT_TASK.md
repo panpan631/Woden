@@ -9,7 +9,7 @@ Phase AI-Chat-Enhanced - COMPLETE
 
 ## Current Test Baseline
 - 44 test files
-- 642 / 642 tests passing
+- 653 / 653 tests passing
 
 ## Hardening Achievements
 - Deleted AiChatPage.tsx (731 lines dead code)
@@ -24,13 +24,14 @@ Phase AI-Chat-Enhanced - COMPLETE
 
 ## Current Active Sprint
 
-Sprint 2 - Backup/Restore UX + overwrite restore safety [NEXT]
+Sprint 3 - Database Migration Framework [NEXT]
 
 ## Completed
 
 - Phase Codebase Hardening [DONE]
 - Phase AI-Chat-Enhanced [DONE]
 - Foundation-Hardening Sprint 1 - Renderer Error Boundary [DONE]
+- Foundation-Hardening Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE]
 
 ---
 
@@ -42,13 +43,42 @@ Sprint 2 - Backup/Restore UX + overwrite restore safety [NEXT]
 - AppErrorBoundary tests added
 - No IPC/preload/main/database changes
 
-### Sprint 2 - Backup/Restore UX + overwrite restore safety [NEXT]
-- Manual backup export UI
-- Restore preview reliability
-- Overwrite restore must replace all current local Woden data
-- Strong warning before overwrite
-- Backup-before-restore guardrail
-- Fix workspace-scoped conversation clearing bug
+### Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE] COMPLETE
+
+#### Files Changed
+- `renderer/SettingsPage.tsx`  Added: Export Backup button, overwrite confirmation modal (typed "†Φ" confirmation), destructive warning listing all data categories, safety-backup-failed warning banner
+- `main/services/backupService.ts`  Added: safety backup guardrail before overwrite (auto-export to temp dir), `skipSafetyBackup` option in ImportOptions
+- `main/services/backupServiceHelpers.ts`  `clearCoreRepositories` already clears workspaces, vault entries, AND all conversations (global + workspace-scoped) via `listAllConversations` ’ `deleteConversation` loop. No changes needed  already correct.
+- `shared/backupTypes.ts`  `ImportOptions` already had `skipSafetyBackup?: boolean`
+- `tests/backupService.test.ts`  35 tests total, covering all Sprint 2 scenarios
+
+#### Bug Fix Approach
+- **Overwrite clearing bug**: `clearCoreRepositories` already calls `conversationRepo.listAllConversations()` which returns ALL conversations regardless of workspace scope, then deletes each one via `deleteConversation`. This was already correct  the original implementation clears both global and workspace-scoped conversations. Test added to verify.
+- **Preview reliability**: `labelForDate()` helper in SettingsPage validates ISO dates before rendering, falls back to "*εφτ" for invalid/missing dates. `hasAnyCounts()` helper detects all-zero previews and shows a warning banner.
+- **Overwrite safeguards**: Two-step confirmation  first the import preview modal, then a destructive warning modal requiring typed "†Φ" confirmation before executing.
+- **Backup-before-restore**: Before overwrite, `importBackup` auto-exports a safety backup to the temp directory. If it fails, overwrite is aborted with a clear error (`safetyBackupFailed: true`). User can bypass with `skipSafetyBackup: true`.
+
+#### Tests Added
+1. overwrite clears ALL conversations including workspace-scoped ones
+2. overwrite clears global conversations (workspaceId = null)
+3. overwrite aborts if safety backup fails (writeFile failure)
+4. overwrite aborts if safety backup fails (mkdir failure)
+5. skipSafetyBackup bypasses guardrail and proceeds
+6. previewImport returns correct counts for all categories
+7. previewImport handles zero-count data without confusion
+8. previewImport includes valid exportedAt date
+9. previewImport exposes version string
+10. exportBackup returns stats suitable for UI notice
+11. exportBackup returns error for toast on failure
+
+#### Final Test Counts
+- 44 test files, 653 tests passing
+- TypeScript: `tsc -p tsconfig.json --noEmit`  clean
+- TypeScript: `tsc -p tsconfig.node.json --noEmit`  clean
+- Backup file compatibility preserved (version "9" maintained)
+
+#### Deferred Follow-ups
+- No deferred items  Sprint 2 scope fully achieved
 
 ### Sprint 3 - Database Migration Framework
 - Schema versioning

@@ -257,8 +257,8 @@ const workspaceApi: WorkspaceApi = {
     export: (options?: import("../shared/backupTypes").SelectiveExportOptions) =>
       ipcRenderer.invoke("backup:export", options),
     previewImport: () => ipcRenderer.invoke("backup:previewImport"),
-    import: (mode?: import("../shared/backupTypes").ImportMode) =>
-      ipcRenderer.invoke("backup:import", mode),
+    import: (modeOrOptions?: import("../shared/backupTypes").ImportMode | import("../shared/backupTypes").ImportOptions) =>
+      ipcRenderer.invoke("backup:import", modeOrOptions),
   },
 
   // ── Update Notification (Phase 3-B) ──────────────────────────────────

@@ -35,6 +35,8 @@ export interface BackupResult {
   success: boolean;
   filePath?: string;
   error?: string;
+  /** true when overwrite was blocked because the safety backup failed */
+  safetyBackupFailed?: boolean;
   stats?: {
     workspaces: number;
     vaultItems: number;
@@ -44,6 +46,12 @@ export interface BackupResult {
     skillProjects?: number;
     aiProviders?: number;
   };
+}
+
+export interface ImportOptions {
+  mode: ImportMode;
+  /** Set to true to skip the automatic safety backup before overwrite */
+  skipSafetyBackup?: boolean;
 }
 
 // ── New types for Fix 5: Enhanced export/import ────────────────────────────
@@ -109,5 +117,5 @@ export interface ImportResult {
 export interface BackupApi {
   export(options?: SelectiveExportOptions): Promise<BackupResult>;
   previewImport(): Promise<ImportPreview | null>;
-  import(mode?: ImportMode): Promise<BackupResult>;
+  import(modeOrOptions?: ImportMode | ImportOptions): Promise<BackupResult>;
 }

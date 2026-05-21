@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import type { SkillDefinition } from "../shared/skills/types";
+import { runMigrations } from "./migrationRunner";
 
 // ── Built-in skills ──────────────────────────────────────────────────────────
 
@@ -129,6 +130,7 @@ export class SkillRepository {
 
     const repository = new SkillRepository(db, options.dbPath);
     repository.initialize();
+    runMigrations(db);
     await repository.seedBuiltInSkills();
     await repository.persist();
     return repository;

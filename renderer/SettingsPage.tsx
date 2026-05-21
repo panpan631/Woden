@@ -1,8 +1,37 @@
 import { useState, useEffect } from "react";
-import { CheckCircle2, Download, RefreshCw, Upload, XCircle, Sun, Type, Keyboard } from "lucide-react";
-import type { BackupResult, ImportMode, ImportPreview } from "../shared/backupTypes";
+import { CheckCircle2, Download, RefreshCw, Upload, XCircle, Sun, Type, Keyboard, AlertTriangle } from "lucide-react";
+import type { BackupResult, ImportMode, ImportOptions, ImportPreview } from "../shared/backupTypes";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
+
+/**
+ * Return a readable label for an ISO exportedAt date string.
+ * Falls back to "未知时间" when the date is missing or cannot be parsed.
+ */
+function labelForDate(iso: string | undefined | null): string {
+  if (!iso) return "未知时间";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "未知时间";
+    return d.toLocaleString("zh-CN");
+  } catch {
+    return "未知时间";
+  }
+}
+
+/**
+ * Return true when at least one count field is > 0.
+ * Returns false for all-zero previews (empty backup or incomplete metadata).
+ */
+function hasAnyCounts(counts: ImportPreview["counts"] | undefined): boolean {
+  if (!counts) return false;
+  return (
+    counts.workspaces > 0 ||
+    counts.vaultEntries > 0 ||
+    counts.conversations > 0 ||
+    counts.skillProjects > 0
+  );
+}
 
 export function SettingsPage({
   onBack,
@@ -18,6 +47,10 @@ export function SettingsPage({
   const [minimizeToTray, setMinimizeToTray] = useState(false);
   const [fontSize, setFontSize] = useState<"small" | "medium" | "large">("medium");
   const [language, setLanguage] = useState("zh-CN");
+
+  // ── Overwrite confirmation state ─────────────────────────────────────────
+  const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
+  const [overwriteTypedConfirmation, setOverwriteTypedConfirmation] = useState("");
 
   useEffect(() => {
     window.workspace.settings?.getAll().then((s) => {
@@ -54,6 +87,24 @@ export function SettingsPage({
     await window.workspace.settings.setMinimizeToTray(enabled).catch(() => {});
   }
 
+  // ── Export Backup ────────────────────────────────────────────────────────
+  async function handleExportBackup() {
+    setBackupLoading(true);
+    setBackupResult(null);
+    try {
+      const result = await window.workspace.backup.export();
+      setBackupResult(result);
+    } catch (error) {
+      setBackupResult({
+        success: false,
+        error: error instanceof Error ? error.message : "导出失败",
+      });
+    } finally {
+      setBackupLoading(false);
+    }
+  }
+
+  // ── Import Preview ───────────────────────────────────────────────────────
   async function handleImportBackup() {
     setBackupLoading(true);
     setBackupResult(null);
@@ -73,11 +124,23 @@ export function SettingsPage({
     }
   }
 
+  // ── Merge Import (no confirmation) ───────────────────────────────────────
   async function confirmImportBackup(mode: ImportMode) {
+    if (mode === "overwrite") {
+      setShowOverwriteConfirm(true);
+      return;
+    }
+    await doImport({ mode });
+  }
+
+  // ── Execute the actual import ────────────────────────────────────────────
+  async function doImport(modeOrOptions: ImportMode | ImportOptions) {
     setBackupLoading(true);
     setBackupResult(null);
+    setShowOverwriteConfirm(false);
+    setOverwriteTypedConfirmation("");
     try {
-      setBackupResult(await window.workspace.backup.import(mode));
+      setBackupResult(await window.workspace.backup.import(modeOrOptions));
       setImportPreview(null);
     } catch (error) {
       setBackupResult({
@@ -87,6 +150,33 @@ export function SettingsPage({
     } finally {
       setBackupLoading(false);
     }
+  }
+
+  // ── Overwrite confirmation helpers ───────────────────────────────────────
+  function cancelOverwrite() {
+    setShowOverwriteConfirm(false);
+    setOverwriteTypedConfirmation("");
+  }
+
+  async function executeOverwrite() {
+    if (overwriteTypedConfirmation !== "覆盖") return;
+    await doImport({ mode: "overwrite" });
+  }
+
+  // ── Safety backup warning ────────────────────────────────────────────────
+  function renderSafetyBackupFailed(result: BackupResult) {
+    if (!result.safetyBackupFailed) return null;
+    return (
+      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+        <div>
+          <p className="font-medium">覆盖前安全备份失败</p>
+          <p className="mt-1 text-xs">
+            覆盖操作已被阻止。请先手动导出一次备份，确保当前数据不丢失后再重试覆盖。
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -223,47 +313,54 @@ export function SettingsPage({
             </CardContent>
           </Card>
 
-          {/* ── 备份与恢复（只保留导入备份） ────────────────────────────── */}
+          {/* ── 备份与恢复 ────────────────────────────────────────────── */}
           <Card className="border-[var(--content-border)]">
             <CardHeader>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">备份与恢复</h3>
             </CardHeader>
             <CardContent className="grid gap-4">
               <p className="text-sm leading-6 text-[var(--text-secondary)]">
-                从备份文件恢复数据。工作空间/知识库/AI对话各自页面已有独立导出。
+                导出或恢复完整备份。覆盖导入会替换当前所有本地数据，请谨慎操作。
               </p>
 
               {backupResult && (
-                <div className="flex items-start gap-3 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3 text-sm text-[var(--text-primary)]">
-                  {backupResult.success ? (
-                    <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-                  ) : (
-                    <XCircle size={16} className="mt-0.5 shrink-0" />
-                  )}
-                  <div>
-                    <p className="font-medium">{backupResult.success ? "操作成功" : "操作失败"}</p>
-                    {backupResult.success && backupResult.stats && (
-                      <ul className="mt-1 grid gap-1 text-xs text-[var(--text-secondary)]">
-                        <li>工作空间：{backupResult.stats.workspaces}</li>
-                        <li>知识库条目：{backupResult.stats.vaultEntries ?? backupResult.stats.vaultItems}</li>
-                        <li>AI 对话：{backupResult.stats.conversations}</li>
-                        <li>消息：{backupResult.stats.messages}</li>
-                        {backupResult.stats.skillProjects !== undefined && <li>技能项目：{backupResult.stats.skillProjects}</li>}
-                        {backupResult.stats.aiProviders !== undefined && <li>AI Provider：{backupResult.stats.aiProviders}</li>}
-                      </ul>
+                <>
+                  {renderSafetyBackupFailed(backupResult)}
+                  <div className="flex items-start gap-3 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3 text-sm text-[var(--text-primary)]">
+                    {backupResult.success ? (
+                      <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+                    ) : (
+                      <XCircle size={16} className="mt-0.5 shrink-0" />
                     )}
-                    {backupResult.error && (
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">{backupResult.error}</p>
-                    )}
-                    {backupResult.filePath && (
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">文件：{backupResult.filePath}</p>
-                    )}
+                    <div>
+                      <p className="font-medium">{backupResult.success ? "操作成功" : "操作失败"}</p>
+                      {backupResult.success && backupResult.stats && (
+                        <ul className="mt-1 grid gap-1 text-xs text-[var(--text-secondary)]">
+                          <li>工作空间：{backupResult.stats.workspaces}</li>
+                          <li>知识库条目：{backupResult.stats.vaultEntries ?? backupResult.stats.vaultItems}</li>
+                          <li>AI 对话：{backupResult.stats.conversations}</li>
+                          <li>消息：{backupResult.stats.messages}</li>
+                          {backupResult.stats.skillProjects !== undefined && <li>技能项目：{backupResult.stats.skillProjects}</li>}
+                          {backupResult.stats.aiProviders !== undefined && <li>AI Provider：{backupResult.stats.aiProviders}</li>}
+                        </ul>
+                      )}
+                      {backupResult.error && (
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">{backupResult.error}</p>
+                      )}
+                      {backupResult.filePath && (
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">文件：{backupResult.filePath}</p>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
 
-              <div className="flex gap-3">
-                <Button onClick={() => void handleImportBackup()} disabled={backupLoading}>
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => void handleExportBackup()} disabled={backupLoading}>
+                  {backupLoading ? <RefreshCw size={15} className="animate-spin" /> : <Download size={15} />}
+                  导出备份
+                </Button>
+                <Button variant="secondary" onClick={() => void handleImportBackup()} disabled={backupLoading}>
                   {backupLoading ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
                   导入备份
                 </Button>
@@ -272,13 +369,20 @@ export function SettingsPage({
           </Card>
         </div>
       </div>
-      {importPreview && (
+
+      {/* ── Import Preview Modal ──────────────────────────────────────────── */}
+      {importPreview && !showOverwriteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-5 shadow-md">
             <h3 className="text-base font-semibold text-[var(--text-primary)]">导入预览</h3>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              版本：{importPreview.version} · 导出时间：{new Date(importPreview.exportedAt).toLocaleString("zh-CN")}
+              版本：{importPreview.version} · 导出时间：{labelForDate(importPreview.exportedAt)}
             </p>
+            {!hasAnyCounts(importPreview.counts) && (
+              <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                备份文件为空或元数据不完整，请确认文件来源。
+              </p>
+            )}
             <ul className="mt-4 grid gap-1 text-sm text-[var(--text-secondary)]">
               <li>工作空间：{importPreview.counts.workspaces}</li>
               <li>知识库条目：{importPreview.counts.vaultEntries}</li>
@@ -289,6 +393,61 @@ export function SettingsPage({
               <Button variant="secondary" onClick={() => setImportPreview(null)}>取消</Button>
               <Button onClick={() => void confirmImportBackup("merge")} disabled={backupLoading}>合并导入</Button>
               <Button variant="primary" onClick={() => void confirmImportBackup("overwrite")} disabled={backupLoading}>覆盖导入</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Overwrite Confirmation Modal ───────────────────────────────────── */}
+      {showOverwriteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-[var(--content-bg)] p-5 shadow-lg dark:border-red-800">
+            <div className="flex items-start gap-3 mb-4">
+              <AlertTriangle size={20} className="text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-base font-semibold text-red-800 dark:text-red-300">
+                  覆盖导入 – 破坏性操作
+                </h3>
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                  此操作将<strong>替换所有</strong>当前本地 Woden 数据，包括：
+                </p>
+                <ul className="mt-1 list-disc list-inside text-xs text-[var(--text-secondary)]">
+                  <li>工作空间</li>
+                  <li>知识库条目</li>
+                  <li>AI 对话记录</li>
+                  <li>技能项目</li>
+                  <li>AI Provider 设置</li>
+                </ul>
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                  导入前会自动创建安全备份。备份文件内容将成为数据的唯一来源。
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <p className="text-sm text-[var(--text-primary)] mb-2">
+                请输入"覆盖"以确认：
+              </p>
+              <input
+                type="text"
+                value={overwriteTypedConfirmation}
+                onChange={(e) => setOverwriteTypedConfirmation(e.target.value)}
+                placeholder='输入"覆盖"'
+                className="w-full rounded-lg border border-[var(--content-border)] bg-[var(--input-bg)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={cancelOverwrite} disabled={backupLoading}>
+                取消
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void executeOverwrite()}
+                disabled={backupLoading || overwriteTypedConfirmation !== "覆盖"}
+              >
+                {backupLoading ? "导入中..." : "确认覆盖"}
+              </Button>
             </div>
           </div>
         </div>

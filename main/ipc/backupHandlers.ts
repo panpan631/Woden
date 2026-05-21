@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, dialog, type BrowserWindow } from "electron";
-import type { BackupResult, ImportMode, ImportPreview, SelectiveExportOptions } from "../../shared/backupTypes";
+import type { BackupResult, ImportMode, ImportOptions, ImportPreview, SelectiveExportOptions } from "../../shared/backupTypes";
 import { createBackupService } from "../services/backupService";
 
 // ── IPC Channel Names ─────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ export function registerBackupHandlers(getMainWindow: () => BrowserWindow | null
   });
 
   // ── Import Backup ───────────────────────────────────────────────────────────
-  ipcMain.handle(BACKUP_CHANNELS.IMPORT, async (_event, mode: ImportMode = "merge"): Promise<BackupResult> => {
+  ipcMain.handle(BACKUP_CHANNELS.IMPORT, async (_event, modeOrOptions: ImportMode | ImportOptions = "merge"): Promise<BackupResult> => {
     const mainWindow = getMainWindow();
     if (!mainWindow) {
       return { success: false, error: "主窗口不可用" };
@@ -116,7 +116,7 @@ export function registerBackupHandlers(getMainWindow: () => BrowserWindow | null
         pendingImportPath = result.filePaths[0];
       }
       const backupService = await createBackupService();
-      const importResult = await backupService.importBackup(pendingImportPath, mode);
+      const importResult = await backupService.importBackup(pendingImportPath, modeOrOptions);
       pendingImportPath = null;
       return importResult;
     } catch (err) {

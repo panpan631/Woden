@@ -4,6 +4,7 @@ import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import type { Workspace, WorkspaceInput } from "../shared/types";
 import { normalizeTools, validateWorkspaceInput } from "../shared/validation";
+import { runMigrations } from "./migrationRunner";
 
 interface WorkspaceRow {
   id: number;
@@ -95,6 +96,7 @@ export class WorkspaceRepository {
 
     const repository = new WorkspaceRepository(db, options.dbPath);
     repository.initialize();
+    runMigrations(db);
     await repository.persist();
     return repository;
   }

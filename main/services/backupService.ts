@@ -5,6 +5,7 @@ import type {
   BackupResult,
   ConversationBackup,
   ImportMode,
+  ImportOptions,
   ImportPreview,
   SelectiveExportOptions,
   WodenBackupData,
@@ -143,8 +144,14 @@ export class BackupService {
     };
   }
 
-  async importBackup(filePath: string, mode: ImportMode = "merge"): Promise<BackupResult> {
+  async importBackup(filePath: string, modeOrOptions: ImportMode | ImportOptions = "merge"): Promise<BackupResult> {
     try {
+      const opts: ImportOptions =
+        typeof modeOrOptions === "string"
+          ? { mode: modeOrOptions }
+          : modeOrOptions;
+      const mode = opts.mode;
+
       const backupData = await readBackupFile(filePath);
 
       // Track stats
@@ -156,6 +163,32 @@ export class BackupService {
       let aiProvidersImported = 0;
 
       if (mode === "overwrite") {
+        // ── Backup-before-restore safety guardrail ──────────────────────────
+        if (!opts.skipSafetyBackup) {
+          try {
+            const tempDir = app?.getPath?.("temp") ?? path.join(process.cwd(), ".temp");
+            const safetyPath = path.join(
+              tempDir,
+              `woden-safety-backup-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Date.now().toString(36)}.json`,
+            );
+            const safetyResult = await this.exportBackup(safetyPath);
+            if (!safetyResult.success) {
+              return {
+                success: false,
+                safetyBackupFailed: true,
+                error: `覆盖前安全备份失败: ${safetyResult.error ?? "未知错误"}`,
+              };
+            }
+          } catch (safetyErr) {
+            const msg = safetyErr instanceof Error ? safetyErr.message : "未知错误";
+            return {
+              success: false,
+              safetyBackupFailed: true,
+              error: `覆盖前安全备份失败: ${msg}`,
+            };
+          }
+        }
+
         await clearCoreRepositories(this.workspaceRepo, this.vaultRepo, this.conversationRepo);
         clearOptionalRepositories(this.skillProjectRepo, this.aiProviderRepo);
       }

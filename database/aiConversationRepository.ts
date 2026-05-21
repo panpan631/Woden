@@ -31,6 +31,7 @@ import {
   recalculateConversationUsage as recalcUsage,
   getConversationUsage as getUsage,
 } from "./aiConversationRepositoryUsage";
+import { runMigrations } from "./migrationRunner";
 import { getLastActiveConversation as getLastActive } from "./aiConversationRepositoryLastActive";
 import { upsertFromBackup as upsertBackup } from "./aiConversationRepositoryBackup";
 import {
@@ -83,6 +84,7 @@ export class AIConversationRepository {
     repo.dbPath = dbPath;
     repo.initialize();
     repo.runMigrations();
+    runMigrations(db);
     await repo.persist();
     repo.initialized = true;
     return repo;

@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
+import { runMigrations } from "./migrationRunner";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ export async function open(options: { dbPath?: string; wasmPath?: string } = {})
   db = options.dbPath && existsSync(options.dbPath)
     ? new SQL.Database(await readFile(options.dbPath))
     : new SQL.Database();
-  db.run(`
+    db.run(`
     CREATE TABLE IF NOT EXISTS skill_categories (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -72,6 +73,7 @@ export async function open(options: { dbPath?: string; wasmPath?: string } = {})
     )
   `);
   seedBuiltInCategories();
+  runMigrations(db);
   persist();
 }
 

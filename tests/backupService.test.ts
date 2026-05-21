@@ -11,12 +11,18 @@
  * - importBackup: error handling (missing file, invalid JSON, wrong version)
  * - importBackup: per-item errors do not abort entire import
  * - createBackupService factory function (structural / high-level)
+ *
+ * Sprint 2 additions:
+ * - overwrite clears workspace-scoped conversations
+ * - overwrite clears global conversations
+ * - overwrite aborts if auto-backup fails
+ * - preview reliability: version, exportedAt, counts
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { BackupService } from "../main/services/backupService";
 import type { Workspace, VaultItem, AIConversation, AIConversationMessage } from "../shared/types";
-import type { BackupData, ConversationBackup, WodenBackupData } from "../shared/backupTypes";
+import type { ConversationBackup, WodenBackupData } from "../shared/backupTypes";
 
 // ── Mock node:fs/promises ─────────────────────────────────────────────────────
 
@@ -42,6 +48,15 @@ const { mockExistsSync } = vi.hoisted(() => ({
 vi.mock("node:fs", () => ({
   default: { existsSync: mockExistsSync },
   existsSync: mockExistsSync,
+}));
+
+// ── Mock electron (app.getPath) ──────────────────────────────────────────────
+
+vi.mock("electron", () => ({
+  app: {
+    getPath: vi.fn().mockReturnValue("C:\\temp"),
+    isPackaged: false,
+  },
 }));
 
 // ── Helpers: sample data ─────────────────────────────────────────────────────
@@ -125,6 +140,32 @@ function sampleConversationBackup(
   };
 }
 
+/**
+ * Build a WodenBackupData payload matching the real version "9" format.
+ * This is what the service writes and what readBackupFile returns after normalization.
+ */
+function makeWodenBackup(overrides: Partial<WodenBackupData> = {}): WodenBackupData {
+  return {
+    version: "9",
+    exportedAt: "2025-01-03T00:00:00.000Z",
+    exportType: "full",
+    data: {
+      workspaces: [sampleWorkspace()],
+      vaultEntries: [sampleVaultItem()],
+      conversations: [sampleConversationBackup()],
+      skillProjects: [],
+      aiProviders: [],
+    },
+    counts: {
+      workspaces: 1,
+      vaultEntries: 1,
+      conversations: 1,
+      skillProjects: 0,
+    },
+    ...overrides,
+  };
+}
+
 // ── Mock repository factory ──────────────────────────────────────────────────
 
 function createMockRepos(customizations?: {
@@ -143,12 +184,14 @@ function createMockRepos(customizations?: {
       get: vi.fn().mockResolvedValue(c.getWorkspace ?? null),
       update: vi.fn().mockResolvedValue(undefined),
       upsertFromBackup: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
     },
     vaultRepo: {
       list: vi.fn().mockResolvedValue(c.vaultList ?? []),
       get: vi.fn().mockResolvedValue(c.getVaultItem ?? null),
       update: vi.fn().mockResolvedValue(undefined),
       upsertFromBackup: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
     },
     conversationRepo: {
       listAllConversations: vi.fn().mockResolvedValue(c.conversationList ?? []),
@@ -158,6 +201,7 @@ function createMockRepos(customizations?: {
       updateConversationTitle: vi.fn().mockResolvedValue(undefined),
       updateConversationModel: vi.fn().mockResolvedValue(undefined),
       deleteMessages: vi.fn().mockResolvedValue(undefined),
+      deleteConversation: vi.fn().mockResolvedValue(undefined),
       addMessage: vi.fn().mockResolvedValue(undefined),
       upsertFromBackup: vi.fn().mockResolvedValue(undefined),
     },
@@ -168,8 +212,11 @@ function createMockRepos(customizations?: {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Default: existsSync returns true, readFile returns valid JSON
+  // Default: existsSync returns true, readFile returns valid WodenBackupData JSON
   mockExistsSync.mockReturnValue(true);
+  mockReadFile.mockResolvedValue(JSON.stringify(makeWodenBackup()));
+  mockMkdir.mockResolvedValue(undefined);
+  mockWriteFile.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -226,7 +273,7 @@ describe("exportBackup", () => {
     expect(mockMkdir).toHaveBeenCalled();
     expect(mockWriteFile).toHaveBeenCalledOnce();
 
-    // Verify the written JSON content
+    // Verify the written JSON content (real system writes version "9")
     const writeArg = mockWriteFile.mock.calls[0][1];
     const parsed: WodenBackupData = JSON.parse(writeArg);
     expect(parsed.version).toBe("9");
@@ -329,7 +376,6 @@ describe("exportBackup", () => {
     // Should still succeed — c1's messages error out, so only c2 is included
     expect(result.success).toBe(true);
     const parsed: WodenBackupData = JSON.parse(mockWriteFile.mock.calls[0][1]);
-    // gatherConversations skips conversations whose messages fail to load
     expect(parsed.data.conversations).toHaveLength(1);
     expect(parsed.data.conversations[0].messages).toHaveLength(1);
   });
@@ -371,18 +417,6 @@ describe("exportBackup", () => {
 describe("importBackup", () => {
   const FILE_PATH = "C:\\backups\\test-backup.json";
 
-  function makeBackupData(overrides: Partial<BackupData> = {}): BackupData {
-    return {
-      version: "1.0.0",
-      exportedAt: "2025-01-03T00:00:00.000Z",
-      appVersion: "1.0.0",
-      workspaces: [sampleWorkspace()],
-      vaultItems: [sampleVaultItem()],
-      conversations: [sampleConversationBackup()],
-      ...overrides,
-    };
-  }
-
   beforeEach(() => {
     mockReadFile.mockReset();
     mockExistsSync.mockReset();
@@ -390,8 +424,8 @@ describe("importBackup", () => {
   });
 
   it("restores all data from a valid backup file", async () => {
-    const backupData = makeBackupData();
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    const wodenData = makeWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -441,8 +475,8 @@ describe("importBackup", () => {
   });
 
   it("updates existing items via update() instead of upsertFromBackup", async () => {
-    const backupData = makeBackupData();
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    const wodenData = makeWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos({
       getWorkspace: sampleWorkspace(),
@@ -466,7 +500,7 @@ describe("importBackup", () => {
     expect(repos.vaultRepo.update).toHaveBeenCalledWith("vault-1", expect.objectContaining({ title: "Test Note" }));
     expect(repos.vaultRepo.upsertFromBackup).not.toHaveBeenCalled();
 
-    // Existing conversation → updateTitle + updateModel + deleteMessages + addMessage (not upsertFromBackup)
+    // Existing conversation → updateTitle + updateModel + deleteMessages + addMessage
     expect(repos.conversationRepo.updateConversationTitle).toHaveBeenCalledWith("conv-1", "Test Chat");
     expect(repos.conversationRepo.updateConversationModel).toHaveBeenCalledWith("conv-1", "deepseek-chat");
     expect(repos.conversationRepo.deleteMessages).toHaveBeenCalledWith("conv-1");
@@ -486,12 +520,17 @@ describe("importBackup", () => {
   });
 
   it("restores empty data sets", async () => {
-    const backupData = makeBackupData({
-      workspaces: [],
-      vaultItems: [],
-      conversations: [],
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [],
+        vaultEntries: [],
+        conversations: [],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 0, vaultEntries: 0, conversations: 0, skillProjects: 0 },
     });
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -514,14 +553,13 @@ describe("importBackup", () => {
   });
 
   it("validates non-null arrays if fields are missing", async () => {
-    // Simulate backup without workspaces/vaultItems/conversations keys
-    const partial: BackupData = {
-      version: "1.0.0",
+    // Simulate a Woden backup with missing fields in data (normalizeWodenBackup fills them)
+    const partial = {
+      version: "9",
       exportedAt: "2025-01-03T00:00:00.000Z",
-      appVersion: "1.0.0",
-      workspaces: [],
-      vaultItems: [],
-      conversations: [],
+      exportType: "full",
+      data: {},
+      counts: { workspaces: 0, vaultEntries: 0, conversations: 0, skillProjects: 0 },
     };
     mockReadFile.mockResolvedValue(JSON.stringify(partial));
 
@@ -533,7 +571,7 @@ describe("importBackup", () => {
     );
 
     const result = await service.importBackup(FILE_PATH);
-    // Should succeed with zero counts (empty arrays coerced)
+    // normalizeWodenBackup fills missing arrays, so zero counts
     expect(result.success).toBe(true);
     expect(result.stats!.workspaces).toBe(0);
     expect(result.stats!.vaultItems).toBe(0);
@@ -541,16 +579,23 @@ describe("importBackup", () => {
   });
 
   it("restores multiple conversations with varied message counts", async () => {
-    const backupData = makeBackupData({
-      conversations: [
-        sampleConversationBackup({ id: "c1", title: "Chat 1" }, [
-          { content: "First msg" },
-          { content: "Second msg", role: "assistant" },
-        ]),
-        sampleConversationBackup({ id: "c2", title: "Chat 2" }, []),
-      ],
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [sampleWorkspace()],
+        vaultEntries: [sampleVaultItem()],
+        conversations: [
+          sampleConversationBackup({ id: "c1", title: "Chat 1" }, [
+            { content: "First msg" },
+            { content: "Second msg", role: "assistant" },
+          ]),
+          sampleConversationBackup({ id: "c2", title: "Chat 2" }, []),
+        ],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 1, vaultEntries: 1, conversations: 2, skillProjects: 0 },
     });
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -562,7 +607,7 @@ describe("importBackup", () => {
     const result = await service.importBackup(FILE_PATH);
 
     expect(repos.conversationRepo.upsertFromBackup).toHaveBeenCalledTimes(2);
-    // c1 has 2 messages, c2 has 1 (sampleConversationBackup defaults to 1 message)
+    // c1 has 2 messages + c2 has 1 (sampleConversationBackup defaults to 1 message)
     expect(result.stats!.conversations).toBe(2);
     expect(result.stats!.messages).toBe(3);
   });
@@ -601,15 +646,15 @@ describe("importBackup", () => {
   });
 
   it("returns error for unsupported version", async () => {
-    const backupData = {
+    const legacyData = {
       version: "2.0.0",
       exportedAt: "2025-01-03T00:00:00.000Z",
       appVersion: "1.0.0",
       workspaces: [],
       vaultItems: [],
       conversations: [],
-    } as any;
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    };
+    mockReadFile.mockResolvedValue(JSON.stringify(legacyData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -625,15 +670,15 @@ describe("importBackup", () => {
   });
 
   it("returns error for null/missing version", async () => {
-    const backupData = {
+    const badData = {
       version: "",
       exportedAt: "2025-01-03T00:00:00.000Z",
       appVersion: "1.0.0",
       workspaces: [],
       vaultItems: [],
       conversations: [],
-    } as any;
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    };
+    mockReadFile.mockResolvedValue(JSON.stringify(badData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -648,13 +693,20 @@ describe("importBackup", () => {
   });
 
   it("continues import when individual workspace upsert fails", async () => {
-    const backupData = makeBackupData({
-      workspaces: [
-        sampleWorkspace({ id: 1, name: "Good WS" }),
-        sampleWorkspace({ id: 2, name: "Failing WS" }),
-      ],
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [
+          sampleWorkspace({ id: 1, name: "Good WS" }),
+          sampleWorkspace({ id: 2, name: "Failing WS" }),
+        ],
+        vaultEntries: [sampleVaultItem()],
+        conversations: [sampleConversationBackup()],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 2, vaultEntries: 1, conversations: 1, skillProjects: 0 },
     });
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     // Second workspace upsert fails
@@ -677,13 +729,20 @@ describe("importBackup", () => {
   });
 
   it("continues import when individual vault item upsert fails", async () => {
-    const backupData = makeBackupData({
-      vaultItems: [
-        sampleVaultItem({ id: "v1", title: "Good" }),
-        sampleVaultItem({ id: "v2", title: "Failing" }),
-      ],
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [sampleWorkspace()],
+        vaultEntries: [
+          sampleVaultItem({ id: "v1", title: "Good" }),
+          sampleVaultItem({ id: "v2", title: "Failing" }),
+        ],
+        conversations: [sampleConversationBackup()],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 1, vaultEntries: 2, conversations: 1, skillProjects: 0 },
     });
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     repos.vaultRepo.upsertFromBackup
@@ -702,13 +761,20 @@ describe("importBackup", () => {
   });
 
   it("continues import when individual conversation upsert fails", async () => {
-    const backupData = makeBackupData({
-      conversations: [
-        sampleConversationBackup({ id: "c1", title: "Good" }),
-        sampleConversationBackup({ id: "c2", title: "Failing" }),
-      ],
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [sampleWorkspace()],
+        vaultEntries: [sampleVaultItem()],
+        conversations: [
+          sampleConversationBackup({ id: "c1", title: "Good" }),
+          sampleConversationBackup({ id: "c2", title: "Failing" }),
+        ],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 1, vaultEntries: 1, conversations: 2, skillProjects: 0 },
     });
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
 
     const repos = createMockRepos();
     repos.conversationRepo.upsertFromBackup
@@ -727,7 +793,6 @@ describe("importBackup", () => {
   });
 
   it("catches generic read errors and returns failure", async () => {
-    // Simulate catastrophic error during read (not JSON parse, not exists)
     mockReadFile.mockRejectedValueOnce(new Error("Permission denied"));
 
     const repos = createMockRepos();
@@ -746,8 +811,8 @@ describe("importBackup", () => {
 // ── Backup data version validation ────────────────────────────────────────────
 
 describe("backup version validation", () => {
-  it("accepts v1.0.0", async () => {
-    const backupData: BackupData = {
+  it("accepts legacy v1.0.0 (normalized to version 9)", async () => {
+    const legacyData = {
       version: "1.0.0",
       exportedAt: "",
       appVersion: "",
@@ -755,7 +820,7 @@ describe("backup version validation", () => {
       vaultItems: [],
       conversations: [],
     };
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    mockReadFile.mockResolvedValue(JSON.stringify(legacyData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -768,16 +833,16 @@ describe("backup version validation", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts v1.2.3 (minor/patch versions)", async () => {
-    const backupData = {
+  it("accepts legacy v1.2.3 (minor/patch normalized to version 9)", async () => {
+    const legacyData = {
       version: "1.2.3",
       exportedAt: "",
       appVersion: "",
       workspaces: [],
       vaultItems: [],
       conversations: [],
-    } as any;
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    };
+    mockReadFile.mockResolvedValue(JSON.stringify(legacyData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -791,15 +856,15 @@ describe("backup version validation", () => {
   });
 
   it("rejects v2.0.0 (major version change)", async () => {
-    const backupData = {
+    const badData = {
       version: "2.0.0",
       exportedAt: "",
       appVersion: "",
       workspaces: [],
       vaultItems: [],
       conversations: [],
-    } as any;
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    };
+    mockReadFile.mockResolvedValue(JSON.stringify(badData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -814,15 +879,15 @@ describe("backup version validation", () => {
   });
 
   it("rejects v0.9.0 (pre-release)", async () => {
-    const backupData = {
+    const badData = {
       version: "0.9.0",
       exportedAt: "",
       appVersion: "",
       workspaces: [],
       vaultItems: [],
       conversations: [],
-    } as any;
-    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+    };
+    mockReadFile.mockResolvedValue(JSON.stringify(badData));
 
     const repos = createMockRepos();
     const service = new BackupService(
@@ -834,5 +899,340 @@ describe("backup version validation", () => {
     const result = await service.importBackup("/path/to/backup.json");
     expect(result.success).toBe(false);
     expect(result.error).toContain("不支持的备份版本");
+  });
+});
+
+// ── Sprint 2: Overwrite clearing ─────────────────────────────────────────────
+
+describe("overwrite restore clears all conversations", () => {
+  const FILE_PATH = "C:\\backups\\test-backup.json";
+
+  function makeFullWodenBackup(): WodenBackupData {
+    return {
+      version: "9",
+      exportedAt: "2025-01-03T00:00:00.000Z",
+      exportType: "full",
+      data: {
+        workspaces: [
+          sampleWorkspace({ id: 1, name: "WS 1" }),
+          sampleWorkspace({ id: 2, name: "WS 2" }),
+        ],
+        vaultEntries: [sampleVaultItem()],
+        conversations: [
+          sampleConversationBackup({ id: "conv-global", workspaceId: null as any, title: "Global Chat" }),
+          sampleConversationBackup({ id: "conv-ws1", workspaceId: 1, title: "WS1 Chat" }),
+          sampleConversationBackup({ id: "conv-ws2", workspaceId: 2, title: "WS2 Chat" }),
+        ],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 2, vaultEntries: 1, conversations: 3, skillProjects: 0 },
+    };
+  }
+
+  beforeEach(() => {
+    mockReadFile.mockReset();
+    mockExistsSync.mockReset();
+    mockExistsSync.mockReturnValue(true);
+    mockWriteFile.mockReset();
+    mockMkdir.mockReset();
+  });
+
+  it("clears all conversations including workspace-scoped ones on overwrite", async () => {
+    const backupData = makeFullWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+
+    // Simulate: 2 global + 2 workspace-scoped conversations exist before overwrite
+    const existingConversations = [
+      sampleConversation({ id: "conv-global", workspaceId: null as any, title: "Global Chat" }),
+      sampleConversation({ id: "conv-ws1", workspaceId: 1, title: "WS1 Chat" }),
+      sampleConversation({ id: "conv-ws2", workspaceId: 2, title: "WS2 Chat" }),
+      sampleConversation({ id: "conv-legacy", workspaceId: 3, title: "Orphaned Chat" }),
+    ];
+    const existingWorkspaces = [
+      sampleWorkspace({ id: 1, name: "WS 1" }),
+      sampleWorkspace({ id: 2, name: "WS 2" }),
+    ];
+    const existingVaultItems = [sampleVaultItem()];
+
+    const repos = createMockRepos({
+      conversationList: existingConversations,
+      workspaceList: existingWorkspaces,
+      vaultList: existingVaultItems,
+    });
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.importBackup(FILE_PATH, "overwrite");
+
+    expect(result.success).toBe(true);
+
+    // Verify every existing conversation was deleted via deleteConversation
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledTimes(4);
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("conv-global");
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("conv-ws1");
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("conv-ws2");
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("conv-legacy");
+
+    // Workspaces and vault items were also cleared
+    expect(repos.workspaceRepo.delete).toHaveBeenCalledTimes(2);
+    expect(repos.vaultRepo.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears global conversations (workspaceId = null) on overwrite", async () => {
+    const backupData = makeFullWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+
+    const existingConversations = [
+      sampleConversation({ id: "global-1", workspaceId: null as any, title: "Global One" }),
+      sampleConversation({ id: "global-2", workspaceId: null as any, title: "Global Two" }),
+    ];
+
+    const repos = createMockRepos({
+      conversationList: existingConversations,
+    });
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.importBackup(FILE_PATH, "overwrite");
+    expect(result.success).toBe(true);
+
+    // Global conversations should be deleted via deleteConversation
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("global-1");
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("global-2");
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it("overwrite aborts if safety backup fails", async () => {
+    const backupData = makeFullWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+
+    // Make the safety backup's writeFile fail
+    mockWriteFile.mockRejectedValueOnce(new Error("Disk full"));
+
+    const repos = createMockRepos();
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.importBackup(FILE_PATH, "overwrite");
+
+    expect(result.success).toBe(false);
+    expect(result.safetyBackupFailed).toBe(true);
+    expect(result.error).toContain("覆盖前安全备份失败");
+    expect(result.error).toContain("Disk full");
+
+    // The safety backup export calls listAllConversations during data gathering,
+    // so it will have been called. But the clearCoreRepositories deleteConversation
+    // loop should NOT have been reached.
+    expect(repos.conversationRepo.deleteConversation).not.toHaveBeenCalled();
+  });
+
+  it("safety backup failure in export path also aborts overwrite", async () => {
+    const backupData = makeFullWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+
+    // Make mkdir fail (export path failure)
+    mockMkdir.mockRejectedValueOnce(new Error("Permission denied"));
+
+    const repos = createMockRepos();
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.importBackup(FILE_PATH, "overwrite");
+
+    expect(result.success).toBe(false);
+    expect(result.safetyBackupFailed).toBe(true);
+    expect(result.error).toContain("覆盖前安全备份失败");
+
+    // clearCoreRepositories was never reached
+    expect(repos.conversationRepo.deleteConversation).not.toHaveBeenCalled();
+  });
+
+  it("skipSafetyBackup bypasses the guardrail and proceeds with overwrite", async () => {
+    const backupData = makeFullWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(backupData));
+
+    // Even if writeFile would fail, skipSafetyBackup means safety backup is skipped entirely
+    const existingConversations = [
+      sampleConversation({ id: "conv-1", workspaceId: 1, title: "WS Chat" }),
+    ];
+
+    const repos = createMockRepos({
+      conversationList: existingConversations,
+    });
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.importBackup(FILE_PATH, { mode: "overwrite", skipSafetyBackup: true });
+
+    expect(result.success).toBe(true);
+
+    // Clearing happened — conversation was deleted
+    expect(repos.conversationRepo.deleteConversation).toHaveBeenCalledWith("conv-1");
+  });
+});
+
+// ── Sprint 2: Preview reliability ────────────────────────────────────────────
+
+describe("previewImport reliability", () => {
+  const FILE_PATH = "C:\\backups\\test-backup.json";
+
+  beforeEach(() => {
+    mockReadFile.mockReset();
+    mockExistsSync.mockReset();
+    mockExistsSync.mockReturnValue(true);
+  });
+
+  it("returns counts for all data categories", async () => {
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [sampleWorkspace()],
+        vaultEntries: [sampleVaultItem(), sampleVaultItem()],
+        conversations: [sampleConversationBackup({ id: "c1" })],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 1, vaultEntries: 2, conversations: 1, skillProjects: 0 },
+    });
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
+
+    const repos = createMockRepos();
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const preview = await service.previewImport(FILE_PATH);
+    expect(preview.counts.workspaces).toBe(1);
+    expect(preview.counts.vaultEntries).toBe(2);
+    expect(preview.counts.conversations).toBe(1);
+    // Version is always "9" (the real BACKUP_VERSION) after normalization
+    expect(preview.version).toBe("9");
+  });
+
+  it("handles zero-count preview without confusion", async () => {
+    const wodenData = makeWodenBackup({
+      data: {
+        workspaces: [],
+        vaultEntries: [],
+        conversations: [],
+        skillProjects: [],
+        aiProviders: [],
+      },
+      counts: { workspaces: 0, vaultEntries: 0, conversations: 0, skillProjects: 0 },
+    });
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
+
+    const repos = createMockRepos();
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const preview = await service.previewImport(FILE_PATH);
+    expect(preview.counts.workspaces).toBe(0);
+    expect(preview.counts.vaultEntries).toBe(0);
+    expect(preview.counts.conversations).toBe(0);
+    // Zero counts should not cause confusion — they are valid
+    expect(preview.version).toBeDefined();
+    expect(preview.exportedAt).toBeDefined();
+  });
+
+  it("includes exportedAt for valid date rendering", async () => {
+    const wodenData = makeWodenBackup({
+      exportedAt: "2025-06-15T08:30:00.000Z",
+    });
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
+
+    const repos = createMockRepos();
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const preview = await service.previewImport(FILE_PATH);
+    expect(preview.exportedAt).toBe("2025-06-15T08:30:00.000Z");
+    // Valid ISO string should parse without Invalid Date
+    expect(new Date(preview.exportedAt).getTime()).not.toBeNaN();
+  });
+
+  it("exposes version string for compatibility checks", async () => {
+    // All valid backups get normalized to version "9"
+    const wodenData = makeWodenBackup();
+    mockReadFile.mockResolvedValue(JSON.stringify(wodenData));
+
+    const repos = createMockRepos();
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const preview = await service.previewImport(FILE_PATH);
+    expect(preview.version).toBe("9");
+  });
+});
+
+// ── Sprint 2: Export UI — confirm exportBackup is callable (service layer) ──
+
+describe("exportBackup wiring for UI", () => {
+  it("returns stats suitable for success/failure notice", async () => {
+    const repos = createMockRepos({
+      workspaceList: [sampleWorkspace()],
+      vaultList: [sampleVaultItem()],
+      conversationList: [sampleConversation()],
+      conversationMessages: [sampleMessage()],
+    });
+
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.exportBackup("C:\\backups\\export.json");
+    expect(result.success).toBe(true);
+    // UI can use these for toast: "Exported X workspaces, Y vault items, Z conversations"
+    expect(typeof result.stats!.workspaces).toBe("number");
+    expect(typeof result.stats!.vaultItems).toBe("number");
+    expect(typeof result.stats!.conversations).toBe("number");
+  });
+
+  it("returns error for toast on failure", async () => {
+    mockWriteFile.mockRejectedValueOnce(new Error("No space left"));
+
+    const repos = createMockRepos();
+    const service = new BackupService(
+      repos.workspaceRepo as any,
+      repos.vaultRepo as any,
+      repos.conversationRepo as any,
+    );
+
+    const result = await service.exportBackup("C:\\backups\\fail.json");
+    expect(result.success).toBe(false);
+    expect(result.error).toBeDefined();
   });
 });

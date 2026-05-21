@@ -166,7 +166,7 @@ export async function clearCoreRepositories(
   const [workspaces, vaultEntries, conversations] = await Promise.all([
     workspaceRepo.list(),
     vaultRepo.list(),
-    conversationRepo.listConversations(null),
+    conversationRepo.listAllConversations(),
   ]);
   for (const conversation of conversations) await conversationRepo.deleteConversation(conversation.id);
   for (const item of vaultEntries) await vaultRepo.delete(item.id);

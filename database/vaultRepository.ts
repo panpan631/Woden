@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 import type { VaultItem, VaultItemType, VaultSearchOptions, VaultSearchResult } from "../shared/types";
+import { runMigrations } from "./migrationRunner";
 
 interface VaultRow {
   id: string;
@@ -82,6 +83,7 @@ export class VaultRepository {
 
     const repository = new VaultRepository(db, options.dbPath);
     repository.initialize();
+    runMigrations(db);
     await repository.persist();
     return repository;
   }
