@@ -7,6 +7,7 @@
 
 import { Send, Square, Paperclip, X } from "lucide-react";
 import { Button } from "../../ui/button";
+import { cn } from "../../../lib/utils";
 import type { Attachment } from "./types";
 
 interface AIWorkspaceComposerProps {
@@ -14,6 +15,8 @@ interface AIWorkspaceComposerProps {
   sending: boolean;
   composerValue: string;
   attachments: Attachment[];
+  dragOver: boolean;
+  canAcceptImages: boolean;
   onComposerChange: (value: string) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
   onStopGeneration: () => void;
@@ -28,6 +31,8 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
     sending,
     composerValue,
     attachments,
+    dragOver,
+    canAcceptImages,
     onComposerChange,
     onKeyDown,
     onStopGeneration,
@@ -40,7 +45,19 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
   const canSend = composerValue.trim().length > 0 || attachments.length > 0;
 
   return (
-    <div className="border-t border-[var(--content-border)] bg-white px-4 py-3 shrink-0">
+    <div
+      className={cn(
+        "border-t border-[var(--content-border)] bg-white px-4 py-3 shrink-0 transition-all",
+        dragOver && "ring-2 ring-[var(--accent)] ring-inset bg-[var(--accent)]/5"
+      )}
+    >
+      {/* Drag-over hint */}
+      {dragOver && (
+        <div className="mb-2 text-center text-xs text-[var(--accent)] font-medium">
+          松开以上传文件
+        </div>
+      )}
+
       {/* Attachment bar */}
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-2">
@@ -66,14 +83,21 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
 
       {/* Input row */}
       <div className="flex items-end gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)]/20 transition-colors">
-        <button
-          type="button"
-          onClick={onPickFiles}
-          className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
-          title="添加附件"
-        >
-          <Paperclip size={16} />
-        </button>
+        <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={onPickFiles}
+            className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
+            title="添加附件"
+          >
+            <Paperclip size={16} />
+          </button>
+          {!canAcceptImages && (
+            <span className="text-[9px] text-[var(--text-secondary)] mt-0.5 leading-tight text-center">
+              当前模型不支持图片
+            </span>
+          )}
+        </div>
         <textarea
           value={composerValue}
           onChange={(e) => onComposerChange(e.target.value)}

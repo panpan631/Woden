@@ -45,6 +45,10 @@ import { AIWorkspaceSidebar } from "./components/ai/workspace/AIWorkspaceSidebar
 import { AIWorkspaceHeader } from "./components/ai/workspace/AIWorkspaceHeader";
 import { AIWorkspaceMessageList } from "./components/ai/workspace/AIWorkspaceMessageList";
 import { AIWorkspaceComposer } from "./components/ai/workspace/AIWorkspaceComposer";
+import {
+  calculateContextBudget,
+  truncateAttachmentContent,
+} from "../shared/ai/contextBudget";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -98,6 +102,11 @@ export function AIWorkspaceWindow() {
     () => getAvailableModels(customModel),
     [customModel]
   );
+  const currentModelOption = useMemo(
+    () => configuredModels.find((m) => m.model === selectedModel),
+    [configuredModels, selectedModel]
+  );
+  const supportsVision = currentModelOption?.supportsVision ?? false;
   const pinnedConversations = useMemo(
     () => conversations.filter((item) => item.conversation.isPinned),
     [conversations]
@@ -598,11 +607,30 @@ export function AIWorkspaceWindow() {
       }
     }
 
+    // Calculate context budget for attachment content
+    const existingMessagesChars = messages.reduce(
+      (sum, m) => sum + m.content.length,
+      0
+    );
+    const systemPromptChars = context.length;
+    const budget = calculateContextBudget(
+      currentModelOption?.contextWindow ?? null,
+      existingMessagesChars,
+      systemPromptChars
+    );
+
     let userContent = text;
     if (attachments.length > 0) {
+      const effectiveBudget = budget.attachmentBudget > 0
+        ? Math.floor(budget.attachmentBudget / attachments.length)
+        : 0;
+
       const attachmentTexts = attachments.map((a) => {
-        const body = a.parsedText ?? a.previewText ?? "";
-        return `[附件: ${a.name}]\n${body.slice(0, 2000)}`;
+        const raw = a.parsedText ?? a.previewText ?? "";
+        const body = effectiveBudget > 0
+          ? truncateAttachmentContent(raw, effectiveBudget)
+          : raw.slice(0, 2000);
+        return `[附件: ${a.name}]\n${body}`;
       });
       userContent = `${text ? text + "\n\n" : ""}${attachmentTexts.join("\n\n---\n\n")}`;
     }
@@ -734,24 +762,55 @@ export function AIWorkspaceWindow() {
       const filePaths = await window.workspace.aiWorkspace.pickFiles();
       for (const fp of filePaths) {
         const result = await window.workspace.aiWorkspace.parseAttachment(fp);
-        if (result.type !== "unsupported" || result.content) {
+        // Vision hard-block: reject images when model doesn't support vision
+        if (result.category === "image" && !supportsVision) {
+          setError(
+            "当前模型不支持图片识别，请切换到支持视觉的模型（如 GPT-4o、Claude）后重试"
+          );
+          continue;
+        }
+        if (result.status === "ready") {
           setAttachments((prev) => [
             ...prev,
             {
               id: crypto.randomUUID(),
               name: result.name,
               path: result.path,
-              parsedText: result.content,
-              status: "ready",
-              category: result.type === "unsupported" ? "unsupported" : result.type,
-            } as Attachment,
+              mimeType: result.mimeType,
+              extension: result.name.split(".").pop()?.toLowerCase(),
+              category: result.category,
+              sizeBytes: result.sizeBytes,
+              status: result.status,
+              parsedText: result.parsedText,
+              previewText: result.previewText,
+              base64Data: result.base64Data,
+              error: result.error,
+            },
+          ]);
+        } else {
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              name: result.name,
+              path: result.path,
+              mimeType: result.mimeType,
+              extension: result.name.split(".").pop()?.toLowerCase(),
+              category: result.category,
+              sizeBytes: result.sizeBytes,
+              status: result.status,
+              parsedText: result.parsedText,
+              previewText: result.previewText,
+              base64Data: result.base64Data,
+              error: result.error,
+            },
           ]);
         }
       }
     } catch (err) {
       console.warn("File pick failed:", err);
     }
-  }, []);
+  }, [supportsVision]);
 
   // ── Drag and drop ───────────────────────────────────────────────────────
 
@@ -777,17 +836,48 @@ export function AIWorkspaceWindow() {
       const path = window.workspace.getPathForFile(file);
       if (path) {
         const result = await window.workspace.aiWorkspace.parseAttachment(path);
-        if (result.type !== "unsupported" || result.content) {
+        // Vision hard-block
+        if (result.category === "image" && !supportsVision) {
+          setError(
+            "当前模型不支持图片识别，请切换到支持视觉的模型（如 GPT-4o、Claude）后重试"
+          );
+          continue;
+        }
+        if (result.status === "ready") {
           setAttachments((prev) => [
             ...prev,
             {
               id: crypto.randomUUID(),
               name: result.name,
               path: result.path,
-              parsedText: result.content,
-              status: "ready",
-              category: result.type === "unsupported" ? "unsupported" : result.type,
-            } as Attachment,
+              mimeType: result.mimeType,
+              extension: result.name.split(".").pop()?.toLowerCase(),
+              category: result.category,
+              sizeBytes: result.sizeBytes,
+              status: result.status,
+              parsedText: result.parsedText,
+              previewText: result.previewText,
+              base64Data: result.base64Data,
+              error: result.error,
+            },
+          ]);
+        } else {
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              name: result.name,
+              path: result.path,
+              mimeType: result.mimeType,
+              extension: result.name.split(".").pop()?.toLowerCase(),
+              category: result.category,
+              sizeBytes: result.sizeBytes,
+              status: result.status,
+              parsedText: result.parsedText,
+              previewText: result.previewText,
+              base64Data: result.base64Data,
+              error: result.error,
+            },
           ]);
         }
       } else {
@@ -797,14 +887,17 @@ export function AIWorkspaceWindow() {
             id: crypto.randomUUID(),
             name: file.name,
             path: "",
+            mimeType: file.type || undefined,
+            extension: file.name.split(".").pop()?.toLowerCase(),
             category: "unsupported" as const,
-            status: "ready" as const,
+            sizeBytes: file.size,
+            status: "unsupported" as const,
             previewText: `[拖放文件: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
           },
         ]);
       }
     }
-  }, []);
+  }, [supportsVision]);
 
   // ── Remove attachment ───────────────────────────────────────────────────
 
@@ -919,6 +1012,8 @@ export function AIWorkspaceWindow() {
           sending={false}
           composerValue={input}
           attachments={attachments}
+          dragOver={dragOver}
+          canAcceptImages={supportsVision}
           onComposerChange={setInput}
           onKeyDown={handleKeyDown}
           onStopGeneration={handleStop}

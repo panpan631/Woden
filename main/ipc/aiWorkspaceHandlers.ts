@@ -7,10 +7,11 @@
 
 import { app, ipcMain } from "electron";
 import type { AIMessage } from "../../shared/ai/types";
-import type { FileReadResult, AIConversationMessage } from "../../shared/types";
+import type { ParsedAttachmentResult } from "../../shared/ai/windowTypes";
 import { getActiveAiSettings } from "../aiProviderSettings";
 import { getAIClient } from "../services/ai/aiClient";
 import { parseFile } from "../services/fileParser";
+import type { ParsedFileInfo } from "../services/fileParser";
 import {
   openAiWorkspaceWindow,
   closeAiWorkspaceWindow,
@@ -26,6 +27,27 @@ const streamControllers = new Map<string, AbortController>();
 
 function generateStreamId(): string {
   return `stream_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function mapParsedTypeToCategory(
+  type: string
+): "text" | "data" | "pdf" | "docx" | "pptx" | "image" | "unsupported" {
+  switch (type) {
+    case "text":
+      return "text";
+    case "data":
+      return "data";
+    case "binary":
+      return "image";
+    case "pdf":
+      return "pdf";
+    case "docx":
+      return "docx";
+    case "pptx":
+      return "pptx";
+    default:
+      return "unsupported";
+  }
 }
 
 // ── Handler registration ──────────────────────────────────────────────────────
@@ -198,25 +220,40 @@ export function registerAiWorkspaceHandlers(): void {
   // ── File attachment parsing ────────────────────────────────────────────
   ipcMain.handle(
     "ai-workspace:parseAttachment",
-    async (_event, filePath: string): Promise<FileReadResult> => {
+    async (_event, filePath: string): Promise<ParsedAttachmentResult> => {
       try {
-        const result = await parseFile(filePath);
-        const name = filePath.replace(/\\/g, "/").split("/").pop() ?? "未知文件";
+        const result: ParsedFileInfo = await parseFile(filePath);
 
-        if (result.success && result.content) {
+        if (result.success) {
+          const category = mapParsedTypeToCategory(result.type);
           return {
-            name,
-            path: filePath,
-            type: "text",
-            content: result.content,
+            name: result.name,
+            path: result.filePath,
+            type: result.type,
+            category,
+            mimeType: result.mimeType,
+            sizeBytes: result.sizeBytes,
+            parsedText: result.content,
+            previewText: result.previewText ?? result.content?.slice(0, 200),
+            base64Data: result.base64Data,
+            status: "ready",
           };
         }
 
+        // Failed or unsupported
+        const category = mapParsedTypeToCategory(result.type);
         return {
-          name,
-          path: filePath,
-          type: "unsupported",
-          content: result.error ?? "无法读取此文件内容",
+          name: result.name,
+          path: result.filePath,
+          type: result.type,
+          category,
+          mimeType: result.mimeType,
+          sizeBytes: result.sizeBytes,
+          parsedText: undefined,
+          previewText: undefined,
+          base64Data: undefined,
+          status: category === "unsupported" ? "unsupported" : "failed",
+          error: result.error ?? "无法读取此文件内容",
         };
       } catch (err) {
         const name = filePath.replace(/\\/g, "/").split("/").pop() ?? "未知文件";
@@ -224,7 +261,14 @@ export function registerAiWorkspaceHandlers(): void {
           name,
           path: filePath,
           type: "unsupported",
-          content: err instanceof Error ? err.message : "读取文件失败",
+          category: "unsupported",
+          mimeType: undefined,
+          sizeBytes: undefined,
+          parsedText: undefined,
+          previewText: undefined,
+          base64Data: undefined,
+          status: "failed",
+          error: err instanceof Error ? err.message : "读取文件失败",
         };
       }
     }
