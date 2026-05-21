@@ -56,7 +56,7 @@ export function App() {
     try {
       await window.workspace.onboarding?.complete();
     } catch {
-      // Silently ignore – onboarding will show again only if file write fails
+      showNotice("error", "无法完成新手引导设置");
     }
     setShowOnboarding(false);
   }
