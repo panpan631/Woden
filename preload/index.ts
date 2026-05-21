@@ -15,7 +15,6 @@ const workspaceApi: WorkspaceApi = {
   skills: {
     list: () => ipcRenderer.invoke("skill:list"),
     get: (id: string) => ipcRenderer.invoke("skill:get", id),
-    getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
     export: (skillId: string) => ipcRenderer.invoke("skill:export", skillId),
     rename: (id: string, name: string) => ipcRenderer.invoke("skill:rename", id, name),
     execute: (skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]) =>

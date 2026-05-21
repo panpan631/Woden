@@ -18,7 +18,6 @@ import type { SkillCategory } from "../../database/skillCategoryRepository";
 export const SKILL_CHANNELS = {
   LIST: "skill:list",
   GET: "skill:get",
-  GET_ENTRY_PATH: "skill:getEntryPath",
   EXPORT: "skill:export",
   RENAME: "skill:rename",
 } as const;
@@ -45,15 +44,6 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
   // ── Get single skill by id ─────────────────────────────────────────────────
   ipcMain.handle(SKILL_CHANNELS.GET, async (_event, id: string): Promise<SkillDefinition | null> => {
     return skillRepo.get(id);
-  });
-
-  // ── Get entry path for a skill (returns file:// URL for iframe) ──────────────
-  ipcMain.handle(SKILL_CHANNELS.GET_ENTRY_PATH, async (_event, id: string): Promise<string | null> => {
-    const absPath = await skillRepo.getEntryPath(id);
-    if (!absPath) return null;
-    // Convert Windows absolute path to file:// URL
-    // e.g. C:\Users\...\pm_thinking.html → file:///C:/Users/.../pm_thinking.html
-    return "file:///" + absPath.replace(/\\/g, "/");
   });
 
   // ── Export skill as .wdskill file ──────────────────────────────────────────

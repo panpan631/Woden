@@ -151,19 +151,6 @@ export class SkillRepository {
     return rows.length > 0 ? rowToSkillDefinition(rows[0]) : null;
   }
 
-  async getEntryPath(id: string): Promise<string | null> {
-    const skill = await this.get(id);
-    if (!skill?.entryFile) return null;
-
-    // Built-in skills are served from renderer/assets/
-    if (skill.kind === "built-in") {
-      return path.join(process.cwd(), "renderer", "assets", skill.entryFile);
-    }
-
-    // Future: imported skills store the path in the entryFile field directly
-    return skill.entryFile;
-  }
-
   async rename(id: string, name: string): Promise<SkillDefinition | null> {
     this.db.run("UPDATE skills SET name = ? WHERE id = ?", [name, id]);
     await this.persist();

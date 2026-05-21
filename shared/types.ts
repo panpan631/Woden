@@ -325,7 +325,6 @@ export interface CrashLogApi {
 export interface SkillApi {
   list(): Promise<import("./skills/types").SkillDefinition[]>;
   get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
-  getEntryPath(id: string): Promise<string | null>;
   export(skillId: string): Promise<string | null>;
   rename(id: string, name: string): Promise<import("./skills/types").SkillDefinition | null>;
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
