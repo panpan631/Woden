@@ -64,7 +64,7 @@ Returns:         SkillExecuteResult → preload → renderer
 ## 📊 Current Baseline
 
 - **Test files**: 41
-- **Tests passing**: 602 / 602
+- **Tests passing**: 600 / 600
 - **TypeScript**: Clean compile (both `tsconfig.json` and `tsconfig.node.json`)
 
 ## 🔖 Completed Phases
@@ -73,6 +73,7 @@ Returns:         SkillExecuteResult → preload → renderer
 |---|---|---|
 | Skill Hub v1 | v9-skill-hub-v1 | ✅ |
 | Vault × Skill Integration | v9-vault-skill-integration | ✅ |
+| Codebase Hardening | hardening-v1 | ✅ |
 
 ## 📝 Phase Conventions
 
