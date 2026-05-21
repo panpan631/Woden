@@ -48,7 +48,7 @@ Modified:
 - `database/skillProjectRepository.ts` — clear-all helper for overwrite import.
 - `database/aiProviderRepository.ts` — clear-custom helper for overwrite import.
 - `database/aiConversationRepository.ts`, `main/ipc/aiConversationHandlers.ts`, `preload/index.ts`, `shared/types.ts` — single-message delete API for AI retry.
-- `renderer/AIWorkspaceWindow.tsx` and `renderer/AiChatPage.tsx` — AI message Markdown/copy/retry/export improvements.
+- `renderer/AIWorkspaceWindow.tsx` — AI message Markdown/copy/retry/export improvements.
 - `renderer/SettingsPage.tsx` — application/display/shortcut settings and backup dialogs.
 - `renderer/components/skills/SkillFormRenderer.tsx` — background-first flow, loading state, chapter AI, full Prompt export.
 

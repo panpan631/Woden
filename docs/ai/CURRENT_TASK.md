@@ -23,7 +23,6 @@ Reduce AI-generated technical debt and improve long-term maintainability.
 
 - AIWorkspaceWindow.tsx oversized
 - App.tsx oversized
-- AiChatPage.tsx oversized
 - aiConversationRepository.ts oversized
 - Some legacy AI chat paths still exist
 - firstRun.test.ts flaky under full-suite parallelism

@@ -153,7 +153,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
     initAIClient(activeSettings.provider as import("../../shared/ai/types").AIProvider);
   });
 
-  // ── Streaming chat (for AiChatPage, KnowledgeVaultPage) ─────────────────
+  // ── Streaming chat (for KnowledgeVaultPage) ─────────────────────────────
   const streamControllers = new Map<string, AbortController>();
 
   function generateStreamId(): string {
