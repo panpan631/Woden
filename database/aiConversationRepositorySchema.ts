@@ -133,7 +133,7 @@ export function runSafeMigrations(
  * Add a column only if it does not already exist.
  * Uses PRAGMA table_info to check.
  */
-export function addColumnIfNotExists(
+function addColumnIfNotExists(
   db: Database,
   queryFn: (sql: string, params?: SqlValue[]) => Array<{ name: string }>,
   table: string,

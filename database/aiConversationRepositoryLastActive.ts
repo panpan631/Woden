@@ -38,7 +38,7 @@ export function getLastActiveConversation(
   return rows.length > 0 ? rowToConversation(rows[0]) : null;
 }
 
-export async function touchConversation(
+async function touchConversation(
   db: Database,
   persistFn: typeof persistDb,
   dbPath: string | undefined,

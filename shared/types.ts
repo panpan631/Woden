@@ -518,10 +518,6 @@ export interface WorkspaceApi {
   saveAiSettings(settings: AiSettings): Promise<void>;
   sendAiMessage(messages: ChatMessage[], settings: AiSettings): Promise<string>;
 
-  // Chat history
-  getChatHistory(workspaceId: number): Promise<ChatMessage[]>;
-  saveChatHistory(workspaceId: number, messages: ChatMessage[]): Promise<void>;
-
   // Chat export
   exportChatMarkdown(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;
   exportChatWord(workspaceName: string, messages: ChatMessage[]): Promise<ExportResult>;

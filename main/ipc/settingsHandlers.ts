@@ -59,7 +59,7 @@ async function saveSettings(settings: AppSettings): Promise<void> {
 
 // ── IPC Channel Names ─────────────────────────────────────────────────────────
 
-export const SETTINGS_CHANNELS = {
+const SETTINGS_CHANNELS = {
   SET_LOGIN_ITEM: "settings:setLoginItem",
   SET_MINIMIZE_TO_TRAY: "settings:setMinimizeToTray",
   SET_FONT_SIZE: "settings:setFontSize",

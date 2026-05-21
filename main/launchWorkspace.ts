@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import type { LaunchResult, ToolRunResult, Workspace, WorkspaceTool } from "../shared/types";
 
-export interface SpawnCommandResult {
+interface SpawnCommandResult {
   command: string;
   exitCode: number | null;
   stderr?: string;
@@ -31,7 +31,7 @@ function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function spawnCommand(command: string): Promise<SpawnCommandResult> {
+function spawnCommand(command: string): Promise<SpawnCommandResult> {
   return new Promise((resolve) => {
     const child = spawn(command, {
       shell: true,
@@ -54,7 +54,7 @@ export function spawnCommand(command: string): Promise<SpawnCommandResult> {
   });
 }
 
-export function createElectronLaunchDependencies(): LaunchDependencies {
+function createElectronLaunchDependencies(): LaunchDependencies {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { shell } = require("electron") as typeof import("electron");
   // eslint-disable-next-line @typescript-eslint/no-require-imports

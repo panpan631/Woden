@@ -18,7 +18,7 @@ import type { ShortcutResolveResult, WorkspaceToolType } from "../../shared/type
 // ── Script support ────────────────────────────────────────────────────────────
 
 /** Script extensions supported by the script picker. */
-export const SUPPORTED_SCRIPT_EXTENSIONS = new Set([
+const SUPPORTED_SCRIPT_EXTENSIONS = new Set([
   ".bat", ".cmd", ".ps1", ".py", ".js", ".ts", ".sh", ".vbs"
 ]);
 

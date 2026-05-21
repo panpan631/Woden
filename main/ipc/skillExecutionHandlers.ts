@@ -13,7 +13,7 @@ import type { VaultItem } from "../../shared/types";
 import type { VaultRepository } from "../../database/vaultRepository";
 import type { HubSkillDefinition, SkillExecuteRequest, SkillExecuteResult } from "../../shared/skills/types";
 
-export const SKILL_EXECUTION_CHANNELS = {
+const SKILL_EXECUTION_CHANNELS = {
   EXECUTE: "skill:execute",
   GET_HUB_DEFINITION: "skill:getHubDefinition",
   LIST_HUB_SKILLS: "skill:listHubSkills",

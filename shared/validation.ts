@@ -44,7 +44,7 @@ function legacyId(index: number, name: string): string {
  * Accepts both the legacy `{name, command}` shape and the new full shape.
  * Returns null for anything that cannot be salvaged.
  */
-export function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
+function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const item = raw as Record<string, unknown>;
 

@@ -11,7 +11,7 @@ import { createBackupService } from "../services/backupService";
 
 // ── IPC Channel Names ─────────────────────────────────────────────────────────
 
-export const BACKUP_CHANNELS = {
+const BACKUP_CHANNELS = {
   EXPORT: "backup:export",
   PREVIEW_IMPORT: "backup:previewImport",
   IMPORT: "backup:import",

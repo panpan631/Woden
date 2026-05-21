@@ -108,12 +108,6 @@ const workspaceApi: WorkspaceApi = {
     delete: (id: string) => ipcRenderer.invoke("aiProvider:delete", id),
   },
 
-  // Chat history
-  getChatHistory: (workspaceId: number) =>
-    ipcRenderer.invoke("chat:getHistory", workspaceId),
-  saveChatHistory: (workspaceId: number, messages: ChatMessage[]) =>
-    ipcRenderer.invoke("chat:saveHistory", workspaceId, messages),
-
   // Chat export
   exportChatMarkdown: (workspaceName: string, messages: ChatMessage[]) =>
     ipcRenderer.invoke("chat:exportMarkdown", workspaceName, messages),

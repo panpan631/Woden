@@ -274,7 +274,7 @@ export function exportSkillAsWord(
 
 // ── All-in-one trigger ─────────────────────────────────────────────────────
 
-export interface ExportFormat {
+interface ExportFormat {
   format: "pdf" | "word" | "txt" | "markdown" | "json";
   fileName: string;
 }

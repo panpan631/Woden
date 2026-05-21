@@ -11,7 +11,7 @@ import path from "node:path";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_TEXT_CHARS = 50_000;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ export function isFileSupported(filePath: string): boolean {
 /**
  * Check if a file is within the allowed size limit.
  */
-export function isFileWithinSizeLimit(filePath: string): boolean {
+function isFileWithinSizeLimit(filePath: string): boolean {
   try {
     return _adapter.statSync(filePath).size <= MAX_FILE_SIZE_BYTES;
   } catch {

@@ -15,14 +15,14 @@ import type { SkillCategory } from "../../database/skillCategoryRepository";
 
 // ── IPC Channel Names ─────────────────────────────────────────────────────────
 
-export const SKILL_CHANNELS = {
+const SKILL_CHANNELS = {
   LIST: "skill:list",
   GET: "skill:get",
   EXPORT: "skill:export",
   RENAME: "skill:rename",
 } as const;
 
-export const SKILL_CATEGORY_CHANNELS = {
+const SKILL_CATEGORY_CHANNELS = {
   LIST: "skillCategory:list",
   CREATE: "skillCategory:create",
   RENAME: "skillCategory:rename",
