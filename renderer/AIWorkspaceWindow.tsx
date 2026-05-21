@@ -100,6 +100,11 @@ export function AIWorkspaceWindow() {
   // Phase AI-Chat-Enhanced Sprint 3: Bookmark & Pin
   const [bookmarkPanelOpen, setBookmarkPanelOpen] = useState(false);
 
+  // Phase AI-Chat-Enhanced Sprint 6: Context toggles
+  const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(true)
+  const [includeVaultContext, setIncludeVaultContext] = useState(false)
+  const [includeHistoryContext, setIncludeHistoryContext] = useState(true)
+
   // Phase 2-D-3: Model switching
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
   const [customModel, setCustomModel] = useState<string | undefined>(undefined);
@@ -132,6 +137,10 @@ export function AIWorkspaceWindow() {
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  // Phase AI-Chat-Enhanced Sprint 6: Context menu state
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
 
   // ── Phase AI-Chat-Enhanced Sprint 2: Search state ──────────────────────
   const [searchQuery, setSearchQuery] = useState("");
@@ -303,15 +312,22 @@ export function AIWorkspaceWindow() {
         console.warn("Failed to load AI settings:", err);
       }
 
-      if (effectiveWorkspaceId !== null) {
+      if (effectiveWorkspaceId !== null && includeWorkspaceContext) {
         try {
-          const ctx = await window.workspace.buildWorkspaceContext(effectiveWorkspaceId);
+          const ctx = await window.workspace.buildWorkspaceContext(
+            effectiveWorkspaceId,
+            includeVaultContext
+              ? { includeVaultDocuments: true }
+              : undefined
+          );
           if (ctx && ctx.prompt) {
             setContext(ctx.prompt);
           }
         } catch (err) {
           console.warn("Failed to build workspace context:", err);
         }
+      } else if (effectiveWorkspaceId !== null && !includeWorkspaceContext) {
+        setContext("");
       }
       setLoading(false);
     }
@@ -738,6 +754,23 @@ export function AIWorkspaceWindow() {
     }
   }, [exportMenuOpen]);
 
+  // ── Close context menu on outside click ───────────────────────────────
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        contextMenuRef.current &&
+        !contextMenuRef.current.contains(event.target as Node)
+      ) {
+        setContextMenuOpen(false);
+      }
+    }
+    if (contextMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [contextMenuOpen]);
+
   // ── Send message / start streaming ─────────────────────────────────────
 
   const handleSend = useCallback(async (overrideText?: string) => {
@@ -834,10 +867,17 @@ export function AIWorkspaceWindow() {
     setInput("");
     setAttachments([]);
 
-    const updatedMessages = messages.map(
+    // Phase AI-Chat-Enhanced Sprint 6C: Cap conversation history to last 20 messages
+    const historyMessages = messages.map(
       (m): AIMessage => ({ role: m.role, content: m.content })
     );
-    updatedMessages.push({ role: "user", content: userContent });
+    const cappedHistory = includeHistoryContext
+      ? historyMessages.slice(-20)
+      : [];
+    const updatedMessages: AIMessage[] = [
+      ...cappedHistory,
+      { role: "user" as const, content: userContent },
+    ];
 
     setStreaming(true);
     setStreamingContent("");
@@ -1194,6 +1234,15 @@ export function AIWorkspaceWindow() {
           onOpenBookmarkPanel={() => setBookmarkPanelOpen(true)}
           onCloseBookmarkPanel={() => setBookmarkPanelOpen(false)}
           onBookmarkItemClick={handleScrollToMessage}
+          includeWorkspaceContext={includeWorkspaceContext}
+          includeVaultContext={includeVaultContext}
+          includeHistoryContext={includeHistoryContext}
+          onToggleWorkspaceContext={() => setIncludeWorkspaceContext((v) => !v)}
+          onToggleVaultContext={() => setIncludeVaultContext((v) => !v)}
+          onToggleHistoryContext={() => setIncludeHistoryContext((v) => !v)}
+          contextMenuOpen={contextMenuOpen}
+          onContextMenuToggle={() => setContextMenuOpen((prev) => !prev)}
+          contextMenuRef={contextMenuRef}
         />
 
         {/* Export Success Banner */}

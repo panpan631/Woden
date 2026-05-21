@@ -7,8 +7,10 @@
 import {
   Bookmark,
   Bot,
+  Check,
   ChevronRight,
   Download,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import type {
@@ -43,6 +45,16 @@ interface AIWorkspaceHeaderProps {
   onOpenBookmarkPanel: () => void;
   onCloseBookmarkPanel: () => void;
   onBookmarkItemClick: (messageId: string) => void;
+  // Phase AI-Chat-Enhanced Sprint 6: Context toggles
+  includeWorkspaceContext: boolean;
+  includeVaultContext: boolean;
+  includeHistoryContext: boolean;
+  onToggleWorkspaceContext: () => void;
+  onToggleVaultContext: () => void;
+  onToggleHistoryContext: () => void;
+  contextMenuOpen: boolean;
+  onContextMenuToggle: () => void;
+  contextMenuRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
@@ -67,6 +79,15 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
     onOpenBookmarkPanel,
     onCloseBookmarkPanel,
     onBookmarkItemClick,
+    includeWorkspaceContext,
+    includeVaultContext,
+    includeHistoryContext,
+    onToggleWorkspaceContext,
+    onToggleVaultContext,
+    onToggleHistoryContext,
+    contextMenuOpen,
+    onContextMenuToggle,
+    contextMenuRef,
   } = props;
 
   const activeTitle = activeConversationId
@@ -128,6 +149,62 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
         {/* Phase 2-D-3: Model Selector */}
         {activeConversationId && (
           <ModelSelector value={selectedModel} onChange={onModelChange} models={configuredModels} />
+        )}
+
+        {/* Sprint 6: Context Toggle Menu */}
+        {activeConversationId && (
+          <div className="relative" ref={contextMenuRef}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onContextMenuToggle}
+              className="h-7 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              title="上下文设置"
+            >
+              <SlidersHorizontal size={13} />
+              <span className="hidden sm:inline">上下文</span>
+            </Button>
+            {contextMenuOpen && (
+              <div className="absolute right-0 top-full mt-1 w-52 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50 py-1">
+                <button
+                  type="button"
+                  onClick={onToggleWorkspaceContext}
+                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  <span>工作区信息</span>
+                  {includeWorkspaceContext ? (
+                    <Check size={14} className="text-[var(--accent)]" />
+                  ) : (
+                    <span className="w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleVaultContext}
+                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  <span>知识库引用</span>
+                  {includeVaultContext ? (
+                    <Check size={14} className="text-[var(--accent)]" />
+                  ) : (
+                    <span className="w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleHistoryContext}
+                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  <span>对话历史</span>
+                  {includeHistoryContext ? (
+                    <Check size={14} className="text-[var(--accent)]" />
+                  ) : (
+                    <span className="w-3.5" />
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Phase 2-D-4: Export Button */}
