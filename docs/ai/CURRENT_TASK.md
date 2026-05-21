@@ -1,61 +1,43 @@
 ---
 # Current Active Phase
 
-Phase Foundation-Hardening (In Progress)
+Phase UI-Polish (Next)
 
 ## Previous Phases
 Phase Codebase Hardening - COMPLETE
 Phase AI-Chat-Enhanced - COMPLETE
+Phase Foundation-Hardening - COMPLETE
 
 ## Current Test Baseline
-- 44 test files
-- 653 / 653 tests passing
+- 45 test files
+- 661 / 661 tests passing
 
-## Hardening Achievements
-- Deleted AiChatPage.tsx (731 lines dead code)
-- App.tsx: 508 -> 400 lines (6 components extracted)
-- AIWorkspaceWindow.tsx: 1388 -> 914 lines (11 components extracted)
-- aiConversationRepository.ts: 1105 -> 434 lines (8 helper modules)
-- Deleted getEntryPath chain (dead code)
-- Deleted getChatHistory/saveChatHistory dead API surface
-- Knip cleanup: dead exports, dead file, unused devDependency
-- Partial circular dependency cleanup in shared types
-- Module Boundary Rules documented
-
-## Current Active Sprint
-
-Sprint 3 - Database Migration Framework [NEXT]
-
-## Completed
-
-- Phase Codebase Hardening [DONE]
-- Phase AI-Chat-Enhanced [DONE]
-- Foundation-Hardening Sprint 1 - Renderer Error Boundary [DONE]
-- Foundation-Hardening Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE]
+## Latest Commit
+- d2da215e
 
 ---
 
 ## Foundation-Hardening Status
 
-### Sprint 1 - Renderer Error Boundary [DONE] COMPLETE
+### Sprint 1 - Renderer Error Boundary [DONE] ✅ COMPLETE
 - Global AppErrorBoundary added
 - Mounted in renderer/main.tsx
 - AppErrorBoundary tests added
 - No IPC/preload/main/database changes
 
-### Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE] COMPLETE
+### Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE] ✅ COMPLETE
 
 #### Files Changed
-- `renderer/SettingsPage.tsx`  Added: Export Backup button, overwrite confirmation modal (typed "��" confirmation), destructive warning listing all data categories, safety-backup-failed warning banner
-- `main/services/backupService.ts`  Added: safety backup guardrail before overwrite (auto-export to temp dir), `skipSafetyBackup` option in ImportOptions
-- `main/services/backupServiceHelpers.ts`  `clearCoreRepositories` already clears workspaces, vault entries, AND all conversations (global + workspace-scoped) via `listAllConversations` � `deleteConversation` loop. No changes needed  already correct.
-- `shared/backupTypes.ts`  `ImportOptions` already had `skipSafetyBackup?: boolean`
-- `tests/backupService.test.ts`  35 tests total, covering all Sprint 2 scenarios
+- `renderer/SettingsPage.tsx` — Added: Export Backup button, overwrite confirmation modal (typed "確認" confirmation), destructive warning listing all data categories, safety-backup-failed warning banner
+- `main/services/backupService.ts` — Added: safety backup guardrail before overwrite (auto-export to temp dir), `skipSafetyBackup` option in ImportOptions
+- `main/services/backupServiceHelpers.ts` — `clearCoreRepositories` already clears workspaces, vault entries, AND all conversations (global + workspace-scoped) via `listAllConversations` → `deleteConversation` loop. No changes needed — already correct.
+- `shared/backupTypes.ts` — `ImportOptions` already had `skipSafetyBackup?: boolean`
+- `tests/backupService.test.ts` — 35 tests total, covering all Sprint 2 scenarios
 
 #### Bug Fix Approach
-- **Overwrite clearing bug**: `clearCoreRepositories` already calls `conversationRepo.listAllConversations()` which returns ALL conversations regardless of workspace scope, then deletes each one via `deleteConversation`. This was already correct  the original implementation clears both global and workspace-scoped conversations. Test added to verify.
-- **Preview reliability**: `labelForDate()` helper in SettingsPage validates ISO dates before rendering, falls back to "*���" for invalid/missing dates. `hasAnyCounts()` helper detects all-zero previews and shows a warning banner.
-- **Overwrite safeguards**: Two-step confirmation  first the import preview modal, then a destructive warning modal requiring typed "��" confirmation before executing.
+- **Overwrite clearing bug**: `clearCoreRepositories` already calls `conversationRepo.listAllConversations()` which returns ALL conversations regardless of workspace scope, then deletes each one via `deleteConversation`. This was already correct — the original implementation clears both global and workspace-scoped conversations. Test added to verify.
+- **Preview reliability**: `labelForDate()` helper in SettingsPage validates ISO dates before rendering, falls back to "不明" for invalid/missing dates. `hasAnyCounts()` helper detects all-zero previews and shows a warning banner.
+- **Overwrite safeguards**: Two-step confirmation — first the import preview modal, then a destructive warning modal requiring typed "確認" confirmation before executing.
 - **Backup-before-restore**: Before overwrite, `importBackup` auto-exports a safety backup to the temp directory. If it fails, overwrite is aborted with a clear error (`safetyBackupFailed: true`). User can bypass with `skipSafetyBackup: true`.
 
 #### Tests Added
@@ -73,35 +55,75 @@ Sprint 3 - Database Migration Framework [NEXT]
 
 #### Final Test Counts
 - 44 test files, 653 tests passing
-- TypeScript: `tsc -p tsconfig.json --noEmit`  clean
-- TypeScript: `tsc -p tsconfig.node.json --noEmit`  clean
+- TypeScript: `tsc -p tsconfig.json --noEmit` — clean
+- TypeScript: `tsc -p tsconfig.node.json --noEmit` — clean
 - Backup file compatibility preserved (version "9" maintained)
 
 #### Deferred Follow-ups
-- No deferred items  Sprint 2 scope fully achieved
+- No deferred items — Sprint 2 scope fully achieved
 
-### Sprint 3 - Database Migration Framework
-- Schema versioning
-- Numbered migrations
-- Upgrade-path tests
+### Sprint 3 - Database Migration Framework [DONE] ✅ COMPLETE
+- schema_version tracking added
+- migrationRunner implemented
+- database/migrations registry created
+- 001_initial no-op baseline migration
+- upgrade-path tests added
 
 ---
 
 ## Productization Order (after Foundation-Hardening)
 
 1. UI-Polish
-2. Full Product QA
-3. Windows Packaging
-4. Local Beta Testing
-5. macOS Packaging
-6. Skill-Validator
-7. Skill-3 - Natural Language Skill Builder
-8. Skill-4 - Skill Safety Layer
-9. Skill-5 - Multi-Skill Ecosystem
-10. Woden-Store
-11. MCP-Plugin
-12. Task-Agent 6A / 6B
-13. Memory-Intelligence
+   - visual consistency
+   - layout cleanup
+   - component style unification
+   - dark mode polish
+   - based on approved v0.app design direction
+
+2. Memory-Intelligence
+   - Vault as long-term memory layer
+   - auto/assisted save important AI outputs to Vault
+   - associate Vault entries with workspace / conversation / skill
+   - allow AI chat to reference relevant Vault entries
+   - user controls what memory enters context
+   - do NOT implement knowledge graph yet
+
+3. Full Product QA
+   - full manual testing across all product modules
+   - identify functional bugs, UX logic bugs, confusing flows, and incomplete product paths
+   - fix product-level bugs before packaging
+
+4. Windows Packaging
+   - build installer/package
+   - validate first-run install
+   - validate DeepSeek key setup
+   - validate local data persistence
+   - validate backup/restore and migration behavior
+
+5. Local Beta Testing
+   - small group usage
+   - feedback collection
+   - crash/log export
+   - known issues list
+
+6. macOS Packaging
+   - deferred until Mac hardware is available
+   - validate macOS paths, permissions, Gatekeeper/signing behavior, and data location
+
+7. Skill-Validator
+
+8. Skill-3 — Natural Language Skill Builder
+
+9. Skill-4 — Skill Safety Layer
+
+10. Skill-5 — Multi-Skill Ecosystem
+
+11. Woden-Store
+
+12. MCP-Plugin
+
+13. Task-Agent 6A / 6B
+
 14. Autonomous Workflow v1
 
 ---
@@ -148,10 +170,12 @@ Sprint 3 - Database Migration Framework [NEXT]
 ## Deferred Notes
 
 - Skill Center content taxonomy refresh is deferred to Skill-Enhanced
-- Current Skill Hub content still reflects early product-thinking framework
+- Current Skill Hub cards may still reflect early product-thinking framework content
 - Do not rewrite Skill Center content before Skill architecture redesign
-- Packaging should happen after UI-Polish and Full Product QA, not before
+- Packaging happens after UI-Polish, Memory-Intelligence, and Full Product QA
 - macOS packaging is deferred until Mac hardware is available
+- Intelligence Feeds / external source watching can be considered later under Memory-Intelligence or after Local Beta
+- Knowledge graph is explicitly deferred; first memory implementation should be Vault-based
 
 ---
 
