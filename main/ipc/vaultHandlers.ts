@@ -120,4 +120,14 @@ export function registerVaultHandlers(vaultRepo: VaultRepository): void {
   });
 
   ipcMain.handle("vault:listTags", () => vaultRepo.listTags());
+
+  // Phase Vault-Skill: batch-fetch vault items by IDs
+  ipcMain.handle("vault:getBatch", async (_event, ids: string[]) => {
+    const results: VaultItem[] = [];
+    for (const id of ids) {
+      const item = await vaultRepo.get(id);
+      if (item) results.push(item);
+    }
+    return results;
+  });
 }

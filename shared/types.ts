@@ -328,6 +328,12 @@ export interface SkillApi {
   getEntryPath(id: string): Promise<string | null>;
   export(skillId: string): Promise<string | null>;
   rename(id: string, name: string): Promise<import("./skills/types").SkillDefinition | null>;
+  /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
+  execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
+  /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
+  getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
+  /** Phase Skill-Hub-v1: List all Hub Skill definitions. */
+  listHubSkills(): Promise<import("./skills/types").HubSkillDefinition[]>;
 }
 
 export interface SkillCategoryApi {
@@ -542,4 +548,6 @@ export interface WorkspaceApi {
   vaultListTags(): Promise<string[]>;
   vaultAskAi(itemId: string): Promise<string>;
   vaultAskAiStream(itemId: string): Promise<{ streamId: string }>;
+  /** Phase Vault-Skill: Batch-fetch vault items by IDs */
+  vaultGetBatch(ids: string[]): Promise<VaultItem[]>;
 }

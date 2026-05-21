@@ -130,3 +130,57 @@ export interface FormStep {
 // ── Form data map ────────────────────────────────────────────────────────────
 
 export type SkillFormData = Record<string, string>
+
+// ── Phase Skill-Hub-v1: Input schema & prompt template ────────────────────────
+
+export interface SkillInputField {
+  id: string
+  label: string
+  type: 'text' | 'textarea' | 'select'
+  placeholder?: string
+  required?: boolean
+  options?: string[]
+}
+
+export interface SkillInputSchema {
+  fields: SkillInputField[]
+}
+
+export type SkillPromptTemplate = string | Record<string, string>
+
+export interface SkillOutputSchema {
+  format: 'markdown' | 'json'
+  sections?: string[]
+}
+
+// ── Extended SkillDefinition for Skill-Hub registry ──────────────────────────
+
+export interface HubSkillDefinition extends SkillDefinition {
+  inputSchema?: SkillInputSchema
+  promptTemplate?: SkillPromptTemplate
+  outputSchema?: SkillOutputSchema
+}
+
+// ── Skill execution IPC types ────────────────────────────────────────────────
+
+export interface SkillExecuteRequest {
+  skillId: string
+  formValues: Record<string, string>
+  /** Phase Vault-Skill: IDs of Vault notes to inject as context */
+  vaultNoteIds?: string[]
+}
+
+export interface SkillExecuteResult {
+  content: string
+  structured?: Record<string, unknown>
+  error?: string
+}
+
+// ── Workspace save types ─────────────────────────────────────────────────────
+
+export interface SkillWorkspaceSaveRequest {
+  workspaceId: string
+  skillId: string
+  skillName: string
+  result: SkillExecuteResult
+}

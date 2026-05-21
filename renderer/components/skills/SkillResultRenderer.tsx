@@ -1,0 +1,166 @@
+/**
+ * Phase Skill-Hub-v1: Skill Result Renderer
+ *
+ * Renders structured AI output from Skill execution.
+ * Supports:
+ * - Loading spinner
+ * - Error display with retry
+ * - Empty state
+ * - Markdown + structured metadata rendering
+ * - Save to Workspace conversation history
+ */
+import { CheckCircle, AlertTriangle, RefreshCw, FileText, Save, Brain, Archive } from "lucide-react";
+import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { MarkdownRenderer } from "../ai/MarkdownRenderer";
+
+export interface SkillResultMetadata {
+  skillId: string;
+  skillName: string;
+  /** ISO timestamp of generation */
+  generatedAt: string;
+  /** Any structured metadata from the skill output */
+  properties?: Record<string, string>;
+}
+
+export interface SkillResultRendererProps {
+  content: string | null;
+  metadata?: SkillResultMetadata | null;
+  loading?: boolean;
+  error?: string | null;
+  saved?: boolean;
+  savedToVault?: boolean;
+  onRetry?: () => void;
+  onSave?: () => void;
+  onSaveToVault?: () => void;
+}
+
+export function SkillResultRenderer({
+  content,
+  metadata,
+  loading = false,
+  error = null,
+  saved = false,
+  savedToVault = false,
+  onRetry,
+  onSave,
+  onSaveToVault,
+}: SkillResultRendererProps) {
+  // ── Loading State ───────────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <Card className="flex flex-col items-center justify-center gap-4 py-12">
+        <RefreshCw size={28} className="animate-spin" style={{ color: "var(--accent)" }} />
+        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+          正在生成结果…
+        </p>
+      </Card>
+    );
+  }
+
+  // ── Error State ─────────────────────────────────────────────────────────
+  if (error) {
+    return (
+      <Card className="flex flex-col items-center gap-3 py-10 px-6">
+        <AlertTriangle size={28} className="text-red-500" />
+        <p className="text-sm font-semibold text-red-700">生成失败</p>
+        <p className="text-xs text-center leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          {error}
+        </p>
+        {onRetry && (
+          <Button variant="secondary" size="sm" onClick={onRetry} className="mt-2 gap-1.5">
+            <RefreshCw size={13} />
+            重试
+          </Button>
+        )}
+      </Card>
+    );
+  }
+
+  // ── Empty State ─────────────────────────────────────────────────────────
+  if (!content) {
+    return (
+      <Card className="flex flex-col items-center justify-center gap-3 py-10">
+        <FileText size={28} style={{ color: "var(--text-secondary)" }} />
+        <p className="text-xs text-center leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          填写表单后点击「生成」查看结果
+        </p>
+      </Card>
+    );
+  }
+
+  // ── Result Display ──────────────────────────────────────────────────────
+  return (
+    <Card className="flex flex-col gap-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Brain size={15} style={{ color: "var(--accent)" }} />
+          <span className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+            {metadata?.skillName ?? "执行结果"}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {savedToVault ? (
+            <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+              <CheckCircle size={12} />
+              已存至知识库
+            </span>
+          ) : (
+            onSaveToVault && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onSaveToVault}
+                className="gap-1 text-[11px]"
+              >
+                <Archive size={12} />
+                保存到知识库
+              </Button>
+            )
+          )}
+          {saved ? (
+            <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+              <CheckCircle size={12} />
+              已保存
+            </span>
+          ) : (
+            onSave && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onSave}
+                className="gap-1 text-[11px]"
+              >
+                <Save size={12} />
+                保存到对话
+              </Button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Metadata */}
+      {metadata?.properties && Object.keys(metadata.properties).length > 0 && (
+        <div
+          className="flex flex-wrap gap-2 rounded-lg border px-3 py-2"
+          style={{ borderColor: "var(--content-border)", backgroundColor: "var(--input-bg)" }}
+        >
+          {Object.entries(metadata.properties).map(([key, value]) => (
+            <div key={key} className="flex items-center gap-1 text-[11px]">
+              <span style={{ color: "var(--text-secondary)" }}>{key}:</span>
+              <span className="font-medium" style={{ color: "var(--text-primary)" }}>
+                {value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Content */}
+      <div className="prose prose-sm max-w-none">
+        <MarkdownRenderer content={content} />
+      </div>
+    </Card>
+  );
+}

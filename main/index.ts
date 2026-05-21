@@ -9,6 +9,7 @@ import { open as openAiProviderRepo, close as closeAiProviderRepo, setEncryption
 import { encryptApiKey, decryptApiKey } from "./services/security/apiKeyStorage";
 import { registerWorkspaceIpc } from "./ipc";
 import { registerSkillHandlers } from "./ipc/skillHandlers";
+import { registerSkillExecutionHandlers } from "./ipc/skillExecutionHandlers";
 import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
 import { registerAiProviderHandlers } from "./ipc/aiProviderHandlers";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
@@ -109,6 +110,7 @@ app.whenReady().then(async () => {
   registerSkillHandlers(skillRepository);
   await openSkillProjectRepo();
   registerSkillProjectHandlers();
+  registerSkillExecutionHandlers(vaultRepository);
   setEncryptionFunctions(encryptApiKey, decryptApiKey);
   await openAiProviderRepo({
     dbPath: path.join(app.getPath("userData"), "workspace-drawer-ai-providers.sqlite"),

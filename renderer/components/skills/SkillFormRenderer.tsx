@@ -233,6 +233,7 @@ export function SkillFormRenderer({
           editingName={editingName}
           saved={saved}
           copied={copied}
+          onBackToList={onBackToList}
           onModeChange={(next) => void chooseMode(next)}
           onEditName={setEditingName}
           onNameChange={setProjectName}
@@ -281,6 +282,7 @@ export function SkillFormRenderer({
           editingName={editingName}
           saved={saved}
           copied={copied}
+          onBackToList={onBackToList}
           onModeChange={(next) => void chooseMode(next)}
           onEditName={setEditingName}
           onNameChange={setProjectName}
@@ -355,6 +357,7 @@ export function SkillFormRenderer({
         saved={saved}
         copied={copied}
         notice={notice}
+        onBackToList={onBackToList}
         onModeChange={(next) => void chooseMode(next)}
         onEditName={setEditingName}
         onNameChange={setProjectName}
@@ -550,6 +553,7 @@ function Header({
   saved,
   copied,
   notice,
+  onBackToList,
   onModeChange,
   onEditName,
   onNameChange,
@@ -564,6 +568,7 @@ function Header({
   saved: boolean;
   copied: boolean;
   notice?: string | null;
+  onBackToList: () => void;
   onModeChange: (mode: FrameworkMode) => void;
   onEditName: (value: boolean) => void;
   onNameChange: (value: string) => void;
@@ -575,6 +580,10 @@ function Header({
   return (
     <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
       <div className="flex min-w-0 items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBackToList} className="gap-1.5">
+          <ArrowLeft size={14} />
+          返回
+        </Button>
         <span className="rounded-full bg-[var(--sidebar-active)] px-3 py-1 text-xs font-medium text-[var(--text-primary)]">
           当前：{modeNames[mode]}
         </span>

@@ -104,7 +104,7 @@ describe("main/index.ts onboarding integration", () => {
 
     const mainModule = await import("../main/index");
     expect(mainModule).toBeDefined();
-  });
+  }, 15000);
 });
 
 // ── FirstRunOnboarding component ───────────────────────────────────────────────

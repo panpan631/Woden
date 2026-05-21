@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Brain, Plus } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import type { SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
+import type { HubSkillDefinition, SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { Button } from "./components/ui/button";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
+import { SkillHubDetail } from "./components/skills/SkillHubDetail";
 import type { SkillFormState } from "./components/skills/skillPromptBuilder";
+import { builtInSkills } from "../shared/skills/builtins";
+
+type SkillListView = "my" | "hub";
 
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
@@ -28,6 +32,11 @@ export function SkillsPage() {
   const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
+  // ── Hub built-in skills state ──────────────────────────────────────────────
+  const [skillListView, setSkillListView] = useState<SkillListView>("my");
+  const [hubSkills] = useState<HubSkillDefinition[]>(() => builtInSkills);
+  const [selectedHubSkillId, setSelectedHubSkillId] = useState<string | null>(null);
+
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
     for (const project of projects) {
@@ -46,6 +55,11 @@ export function SkillsPage() {
     if (selectedCategory === "全部") return skills;
     return skills.filter((skill) => skill.category === selectedCategory);
   }, [selectedCategory, skills]);
+
+  const filteredHubSkills = useMemo(() => {
+    if (selectedCategory === "全部") return hubSkills;
+    return hubSkills.filter((h) => h.category === selectedCategory);
+  }, [selectedCategory, hubSkills]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -126,7 +140,6 @@ export function SkillsPage() {
     setRenameSkill(skill);
     setRenameValue(skill.name);
     setIsRenameDialogOpen(true);
-    // Auto-focus input after render
     setTimeout(() => renameInputRef.current?.focus(), 50);
   }
 
@@ -200,7 +213,6 @@ export function SkillsPage() {
   }
 
   async function deleteCategory(category: SkillCategory) {
-    // Check if any skills belong to this category
     const skillsInCategory = skills.filter((s) => s.category === category.name || s.category === category.id);
     if (skillsInCategory.length > 0) {
       if (!window.confirm(`分类「${category.name}」下有 ${skillsInCategory.length} 个技能，删除后这些技能将变为未分类。确认删除吗？`)) return;
@@ -256,6 +268,64 @@ export function SkillsPage() {
     </Dialog.Root>
   );
 
+  // ── Hub skill detail view ───────────────────────────────────────────
+  const selectedHubSkill = hubSkills.find((h) => h.id === selectedHubSkillId) ?? null;
+
+  // ── Save skill result to Workspace conversation ────────────────────────
+  const handleSaveResultToConversation = useCallback(
+    async (skillName: string, content: string) => {
+      try {
+        const conv = await window.workspace.aiConversation.create(
+          null,
+          `${skillName} — 结果`,
+          "deepseek-chat",
+        );
+        await window.workspace.aiConversation.addMessage(conv.id, "user", `使用「${skillName}」生成了以下结果：\n\n${content}`);
+      } catch (err) {
+        console.warn("Failed to save skill result to conversation:", err);
+        throw err;
+      }
+    },
+    [],
+  );
+
+  // ── Save skill result to Knowledge Vault ───────────────────────────────
+  const handleSaveResultToVault = useCallback(
+    async (skillName: string, category: string, content: string, inputSummary: string) => {
+      try {
+        const now = new Date().toISOString();
+        const body = `# ${skillName} — 执行结果\n\n**类别**: ${category}\n**生成时间**: ${now}\n**输入**: ${inputSummary}\n\n---\n\n${content}`;
+        await window.workspace.vaultCreate({
+          title: `${skillName} — ${now.slice(0, 10)}`,
+          type: "note" as const,
+          pathOrUrl: "",
+          tags: ["skill-result", skillName],
+          extractedText: body,
+          sourcePath: undefined,
+        });
+      } catch (err) {
+        console.warn("Failed to save skill result to vault:", err);
+        throw err;
+      }
+    },
+    [],
+  );
+
+  if (selectedHubSkill) {
+    return (
+      <SkillHubDetail
+        skillId={selectedHubSkill.id}
+        onBack={() => setSelectedHubSkillId(null)}
+        onSaveResult={(skillName, content) => {
+          void handleSaveResultToConversation(skillName, content);
+        }}
+        onSaveToVault={(skillName, category, content, inputSummary) => {
+          void handleSaveResultToVault(skillName, category, content, inputSummary);
+        }}
+      />
+    );
+  }
+
   // ── Skill List View ─────────────────────────────────────────────────
   if (showSkillList) {
     return (
@@ -268,7 +338,9 @@ export function SkillsPage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
-                <p className="text-[11px] text-[var(--text-secondary)]">共 {skills.length} 项</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  共 {skillListView === "my" ? skills.length : hubSkills.length} 项
+                </p>
               </div>
             </div>
             <Button variant="primary" size="sm" onClick={() => alert("即将推出")}>
@@ -277,83 +349,159 @@ export function SkillsPage() {
             </Button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
-            {["全部", ...categories.map((category) => category.name)].map((name) => {
-              const category = categories.find((item) => item.name === name);
-              const isEditing = category && editingCategoryId === category.id;
-              // "全部" is a special filter — not an actual category, so no edit/delete
-              const isAllFilter = name === "全部";
-              return (
-                <div key={category?.id ?? name} className="group flex items-center gap-1">
-                  {isEditing ? (
-                    <input
-                      value={categoryDraft}
-                      onChange={(event) => setCategoryDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") void saveRenamedCategory(category);
-                        if (event.key === "Escape") setEditingCategoryId(null);
-                      }}
-                      onBlur={() => void saveRenamedCategory(category)}
-                      className="h-7 w-24 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
-                      autoFocus
-                    />
-                  ) : (
-                    <button
-                      onClick={() => setSelectedCategory(name)}
-                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                        selectedCategory === name
-                          ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-                          : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
-                      }`}
-                    >
-                      {name}
-                    </button>
-                  )}
-                  {category && !isAllFilter && !isEditing && (
-                    <div className="hidden items-center gap-0.5 group-hover:flex">
-                      <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名" onClick={() => { setEditingCategoryId(category.id); setCategoryDraft(category.name); }}>
-                        ✏️
-                      </button>
-                      <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除" onClick={() => void deleteCategory(category)}>
-                        🗑️
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {addingCategory ? (
-              <input
-                value={categoryDraft}
-                onChange={(event) => setCategoryDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void saveNewCategory();
-                  if (event.key === "Escape") setAddingCategory(false);
-                }}
-                onBlur={() => void saveNewCategory()}
-                className="h-7 w-28 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
-                autoFocus
-              />
-            ) : (
-              <button className="whitespace-nowrap rounded-full bg-[var(--sidebar-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]" onClick={() => { setAddingCategory(true); setCategoryDraft(""); }}>
-                + 新增分类
-              </button>
-            )}
+          {/* View toggle: 我的技能 / 内置技能 */}
+          <div className="flex shrink-0 items-center gap-1 border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-2">
+            <button
+              onClick={() => { setSkillListView("my"); setSelectedCategory("全部"); }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                skillListView === "my"
+                  ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
+              }`}
+            >
+              我的技能
+            </button>
+            <button
+              onClick={() => { setSkillListView("hub"); setSelectedCategory("全部"); }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                skillListView === "hub"
+                  ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
+              }`}
+            >
+              内置技能
+            </button>
           </div>
 
+          {/* Category filter bar (only for hub view currently) */}
+          {skillListView === "hub" && (
+            <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-1.5">
+              {["全部", "PM", "Writing", "Research", "Coding", "Marketing"].map((name) => (
+                <button
+                  key={name}
+                  onClick={() => setSelectedCategory(name)}
+                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    selectedCategory === name
+                      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                      : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {skillListView === "my" && (
+            <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
+              {["全部", ...categories.map((category) => category.name)].map((name) => {
+                const category = categories.find((item) => item.name === name);
+                const isEditing = category && editingCategoryId === category.id;
+                const isAllFilter = name === "全部";
+                return (
+                  <div key={category?.id ?? name} className="group flex items-center gap-1">
+                    {isEditing ? (
+                      <input
+                        value={categoryDraft}
+                        onChange={(event) => setCategoryDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") void saveRenamedCategory(category);
+                          if (event.key === "Escape") setEditingCategoryId(null);
+                        }}
+                        onBlur={() => void saveRenamedCategory(category)}
+                        className="h-7 w-24 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+                        autoFocus
+                      />
+                    ) : (
+                      <button
+                        onClick={() => setSelectedCategory(name)}
+                        className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                          selectedCategory === name
+                            ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                            : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    )}
+                    {category && !isAllFilter && !isEditing && (
+                      <div className="hidden items-center gap-0.5 group-hover:flex">
+                        <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="重命名" onClick={() => { setEditingCategoryId(category.id); setCategoryDraft(category.name); }}>
+                          ✏️
+                        </button>
+                        <button className="rounded-full px-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]" title="删除" onClick={() => void deleteCategory(category)}>
+                          🗑️
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {addingCategory ? (
+                <input
+                  value={categoryDraft}
+                  onChange={(event) => setCategoryDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void saveNewCategory();
+                    if (event.key === "Escape") setAddingCategory(false);
+                  }}
+                  onBlur={() => void saveNewCategory()}
+                  className="h-7 w-28 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs outline-none"
+                  autoFocus
+                />
+              ) : (
+                <button className="whitespace-nowrap rounded-full bg-[var(--sidebar-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]" onClick={() => { setAddingCategory(true); setCategoryDraft(""); }}>
+                  + 新增分类
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto p-6">
-            {loading ? (
-              <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
-            ) : filteredSkills.length === 0 ? (
-              <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
-                {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredSkills.map((skill) => (
-                  <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} onRename={handleRenameSkill} onExport={handleExportSkill} />
-                ))}
-              </div>
+            {/* ── My Skills View ── */}
+            {skillListView === "my" && (
+              loading ? (
+                <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
+              ) : filteredSkills.length === 0 ? (
+                <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
+                  {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredSkills.map((skill) => (
+                    <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} onRename={handleRenameSkill} onExport={handleExportSkill} />
+                  ))}
+                </div>
+              )
+            )}
+
+            {/* ── Hub Built-in Skills View ── */}
+            {skillListView === "hub" && (
+              filteredHubSkills.length === 0 ? (
+                <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
+                  <p>该分类下暂无内置技能</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredHubSkills.map((hub) => (
+                    <div
+                      key={hub.id}
+                      onClick={() => setSelectedHubSkillId(hub.id)}
+                      className="cursor-pointer rounded-xl border border-[var(--content-border)] bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+                    >
+                      <div className="mb-2 flex items-center gap-2">
+                        <span className="inline-block rounded-full bg-[var(--sidebar-active)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                          {hub.category}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">{hub.name}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {hub.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )
             )}
           </div>
 

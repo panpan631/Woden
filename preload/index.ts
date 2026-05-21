@@ -18,6 +18,11 @@ const workspaceApi: WorkspaceApi = {
     getEntryPath: (id: string) => ipcRenderer.invoke("skill:getEntryPath", id),
     export: (skillId: string) => ipcRenderer.invoke("skill:export", skillId),
     rename: (id: string, name: string) => ipcRenderer.invoke("skill:rename", id, name),
+    execute: (skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]) =>
+      ipcRenderer.invoke("skill:execute", { skillId, formValues, vaultNoteIds }),
+    getHubDefinition: (skillId: string) =>
+      ipcRenderer.invoke("skill:getHubDefinition", skillId),
+    listHubSkills: () => ipcRenderer.invoke("skill:listHubSkills"),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),
@@ -137,6 +142,7 @@ const workspaceApi: WorkspaceApi = {
   vaultListTags: () => ipcRenderer.invoke("vault:listTags"),
   vaultAskAi: (id) => ipcRenderer.invoke("vault:askAi", id),
   vaultAskAiStream: (id: string) => ipcRenderer.invoke("vault:askAiStream", id),
+  vaultGetBatch: (ids: string[]) => ipcRenderer.invoke("vault:getBatch", ids),
 
   // ── AI Window (Session API + Stream) ─────────────────────────────────
   ai: {
