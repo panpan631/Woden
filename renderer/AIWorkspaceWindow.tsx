@@ -30,11 +30,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
-import type { AIConversation, AIConversationMessage, ConversationSearchResult, ConversationUsageSummary } from "../shared/types";
+import type { AIConversation, AIConversationMessage, ConversationUsageSummary } from "../shared/types";
 import { calculateCost } from "../shared/ai/costCalculator";
 import { normalizeModel, getAvailableModels } from "../shared/ai/modelCatalog";
 import { cn } from "./lib/utils";
-import type { Attachment, ConversationListItem, ExportFormat } from "./components/ai/workspace/types";
+import type { Attachment, ConversationListItem } from "./components/ai/workspace/types";
 import { generateAutoTitle, getUrlParams } from "./components/ai/workspace/utils";
 import { AIWorkspaceUnavailableState } from "./components/ai/workspace/AIWorkspaceUnavailableState";
 import { AIWorkspaceLoadingState } from "./components/ai/workspace/AIWorkspaceLoadingState";
@@ -49,8 +49,10 @@ import {
   calculateContextBudget,
   truncateAttachmentContent,
 } from "../shared/ai/contextBudget";
-import { debounce } from "./components/ai/workspace/search/searchHelpers";
 import { filterSlashCommands } from "./components/ai/workspace/slash/slashCommands";
+import { useAIWorkspaceExport } from "./hooks/useAIWorkspaceExport";
+import { useAIWorkspaceSearch } from "./hooks/useAIWorkspaceSearch";
+import { useAIWorkspaceContextMenu } from "./hooks/useAIWorkspaceContextMenu";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -129,50 +131,9 @@ export function AIWorkspaceWindow() {
   // Copy message
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
-  // Phase 2-D-4: Export
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportSuccess, setExportSuccess] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const exportMenuRef = useRef<HTMLDivElement>(null);
-  const contextMenuRef = useRef<HTMLDivElement>(null);
-
-  // Phase AI-Chat-Enhanced Sprint 6: Context menu state
-  const [contextMenuOpen, setContextMenuOpen] = useState(false);
-
-  // ── Phase AI-Chat-Enhanced Sprint 2: Search state ──────────────────────
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<ConversationSearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const searchRequestIdRef = useRef(0);
-
-  const debouncedSearch = useMemo(
-    () =>
-      debounce(async (query: string, workspaceId: number | null) => {
-        const requestId = ++searchRequestIdRef.current;
-        const results = await window.workspace.aiConversation.search(workspaceId, query);
-        if (requestId !== searchRequestIdRef.current) return;
-        setSearchResults(results);
-        setIsSearching(false);
-      }, 250),
-    []
-  );
-
-  const handleSearchInput = useCallback(
-    (query: string) => {
-      setSearchQuery(query);
-      if (!query.trim()) {
-        setSearchResults([]);
-        setIsSearching(false);
-        return;
-      }
-      setIsSearching(true);
-      debouncedSearch(query, effectiveWorkspaceId);
-    },
-    [effectiveWorkspaceId, debouncedSearch]
-  );
 
   // ── Phase AI-Chat-Enhanced Sprint 2: Slash command state ───────────────
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
@@ -183,6 +144,34 @@ export function AIWorkspaceWindow() {
     () => filterSlashCommands(slashQuery),
     [slashQuery]
   );
+
+  // ── Extracted hooks ───────────────────────────────────────────────────
+
+  const {
+    state: { exportMenuOpen, exporting, exportSuccess },
+    refs: { exportMenuRef },
+    actions: { openExportMenu, toggleExportMenu, clearExportSuccess, handleExport },
+  } = useAIWorkspaceExport({
+    activeConversationId,
+    onError: setError,
+  });
+
+  const {
+    searchQuery,
+    searchResults,
+    isSearching,
+    handleSearchInput,
+  } = useAIWorkspaceSearch({
+    effectiveWorkspaceId,
+  });
+
+  const {
+    contextMenuOpen,
+    contextMenuRef,
+    toggleContextMenu,
+  } = useAIWorkspaceContextMenu();
+
+  // ── Slash command handlers ───────────────────────────────────────────
 
   const handleSlashSelect = useCallback(
     (commandId: string) => {
@@ -207,14 +196,14 @@ export function AIWorkspaceWindow() {
           setError("保存功能即将推出");
           break;
         case "export":
-          setExportMenuOpen(true);
+          openExportMenu();
           break;
         case "analyze":
           setError("分析功能即将推出");
           break;
       }
     },
-    [activeConversationId]
+    [activeConversationId, openExportMenu]
   );
 
   const handleComposerChange = useCallback((value: string) => {
@@ -496,9 +485,9 @@ export function AIWorkspaceWindow() {
       }
       setStreamingContent("");
       setError(null);
-      setExportSuccess(null);
+      clearExportSuccess();
     },
-    [activeConversationId, loadConversations, loadConversationUsage]
+    [activeConversationId, loadConversations, loadConversationUsage, clearExportSuccess]
   );
 
   const handleSearchResultClick = useCallback(
@@ -529,11 +518,11 @@ export function AIWorkspaceWindow() {
       setStreamingContent("");
       setError(null);
       setConversationUsage(null);
-      setExportSuccess(null);
+      clearExportSuccess();
     } catch (err) {
       console.warn("Failed to create conversation:", err);
     }
-  }, [effectiveWorkspaceId, activeConversationId]);
+  }, [effectiveWorkspaceId, activeConversationId, clearExportSuccess]);
 
   // ── Rename conversation ───────────────────────────────────────────────
 
@@ -706,70 +695,6 @@ export function AIWorkspaceWindow() {
     () => messages.filter((m) => m.isBookmarked),
     [messages]
   );
-
-  // ── Phase 2-D-4: Export conversation ──────────────────────────────────
-
-  const handleExport = useCallback(
-    async (format: ExportFormat, conversationId = activeConversationId) => {
-      if (!conversationId) return;
-      setExportMenuOpen(false);
-      setExportSuccess(null);
-      setExporting(true);
-
-      try {
-        const result = await window.workspace.aiConversation.export(
-          conversationId,
-          format
-        );
-
-        if (result.success && result.filePath) {
-          setExportSuccess(`对话已导出到: ${result.filePath}`);
-          setTimeout(() => setExportSuccess(null), 8000);
-        } else {
-          setError(result.error ?? "导出失败");
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "导出对话时发生错误");
-      } finally {
-        setExporting(false);
-      }
-    },
-    [activeConversationId]
-  );
-
-  // ── Close export menu on outside click ────────────────────────────────
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        exportMenuRef.current &&
-        !exportMenuRef.current.contains(event.target as Node)
-      ) {
-        setExportMenuOpen(false);
-      }
-    }
-    if (exportMenuOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
-    }
-  }, [exportMenuOpen]);
-
-  // ── Close context menu on outside click ───────────────────────────────
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        contextMenuRef.current &&
-        !contextMenuRef.current.contains(event.target as Node)
-      ) {
-        setContextMenuOpen(false);
-      }
-    }
-    if (contextMenuOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
-    }
-  }, [contextMenuOpen]);
 
   // ── Send message / start streaming ─────────────────────────────────────
 
@@ -1228,7 +1153,7 @@ export function AIWorkspaceWindow() {
           bookmarkedMessages={bookmarkedMessages}
           onToggleSidebar={() => setSidebarOpen(true)}
           onModelChange={handleModelChange}
-          onExportMenuToggle={() => setExportMenuOpen((prev) => !prev)}
+          onExportMenuToggle={toggleExportMenu}
           onExport={(format) => void handleExport(format)}
           exportMenuRef={exportMenuRef}
           onOpenBookmarkPanel={() => setBookmarkPanelOpen(true)}
@@ -1241,7 +1166,7 @@ export function AIWorkspaceWindow() {
           onToggleVaultContext={() => setIncludeVaultContext((v) => !v)}
           onToggleHistoryContext={() => setIncludeHistoryContext((v) => !v)}
           contextMenuOpen={contextMenuOpen}
-          onContextMenuToggle={() => setContextMenuOpen((prev) => !prev)}
+          onContextMenuToggle={toggleContextMenu}
           contextMenuRef={contextMenuRef}
         />
 
