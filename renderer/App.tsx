@@ -1,26 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
-import { motion } from "framer-motion";
-import {
-  BookOpen,
-  Bot,
-  Brain,
-  Cpu,
-  Copy,
-  Edit3,
-  FileDown,
-  FileUp,
-  FolderKanban,
-  Play,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings,
-  Trash2
-} from "lucide-react";
-import { ToolIcon } from "./components/ToolBuilder";
-import { WorkspaceCard } from "./components/WorkspaceCard";
-import type { LaunchResult, UpdateInfo, Workspace } from "../shared/types";
+import { RefreshCw } from "lucide-react";
+import type { LaunchResult, Workspace } from "../shared/types";
 import {
   emptyFormState,
   formStateToInput,
@@ -33,130 +13,21 @@ import { SkillsPage } from "./SkillsPage";
 import { SettingsPage } from "./SettingsPage";
 import { AIProviderPage } from "./AIProviderPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
-import { Badge } from "./components/ui/badge";
-import { Button } from "./components/ui/button";
-import { Card } from "./components/ui/card";
-import { Input } from "./components/ui/input";
-import { cn } from "./lib/utils";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
 import { AppNoticeBanner } from "./components/app/AppNoticeBanner";
 import { AppEditFooter } from "./components/app/AppEditFooter";
+import { WorkspaceListView } from "./components/app/WorkspaceListView";
+import { AppSidebar } from "./components/app/AppSidebar";
+import { AppUpdateBanner, type UpdateNotificationState } from "./components/app/AppUpdateBanner";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills" | "aiProviders";
+export type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills" | "aiProviders";
 
 interface Notice {
   tone: "success" | "error";
   message: string;
-}
-
-// ── Update notification state ─────────────────────────────────────────────
-
-interface UpdateNotificationState {
-  info: UpdateInfo | null;
-  dismissed: boolean;
-}
-
-// ── Sidebar helpers ───────────────────────────────────────────────────────────
-
-function SidebarActionBtn({
-  children,
-  className,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      className={cn("w-full justify-start", className)}
-      {...props}
-    >
-      {children}
-    </Button>
-  );
-}
-
-function SidebarNavItem({
-  icon: Icon,
-  label,
-  active,
-  onClick
-}: {
-  icon: React.ElementType;
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      onClick={onClick}
-      variant="ghost"
-      size="sm"
-      className={cn(
-        "w-full justify-start gap-2.5",
-        active
-          ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] font-medium"
-          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
-      )}
-    >
-      <Icon size={15} style={{ color: "var(--sidebar-text-secondary)" }} />
-      {label}
-    </Button>
-  );
-}
-
-function WorkspaceNavItem({
-  workspace,
-  active,
-  onClick
-}: {
-  workspace: Workspace;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "w-full rounded-lg px-2.5 py-2 text-left transition-colors",
-        active
-          ? "bg-[var(--sidebar-active)]"
-          : "hover:bg-[var(--sidebar-hover)]"
-      )}
-    >
-      <div className="truncate text-xs font-semibold text-[var(--sidebar-text)] leading-tight">
-        {workspace.name}
-      </div>
-      <div className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)] leading-tight">
-        {workspace.projectFolder || workspace.description || "—"}
-      </div>
-    </button>
-  );
-}
-
-// ── Card action button ────────────────────────────────────────────────────────
-
-function CardBtn({
-  children,
-  variant = "secondary",
-  className,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
-}) {
-  return (
-    <Button
-      variant={variant}
-      size="sm"
-      className={cn("gap-1.5 rounded-xl px-2.5", className)}
-      {...props}
-    >
-      {children}
-    </Button>
-  );
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -473,144 +344,43 @@ export function App() {
         <FirstRunOnboarding onComplete={handleOnboardingComplete} />
       )}
 
-      {/* ── Sidebar — Claude.ai inspired white style ── */}
-      <aside
-        className="flex w-64 shrink-0 flex-col bg-[var(--sidebar-bg)]"
-        style={{ borderRightColor: "var(--sidebar-border)", borderRightWidth: 1 }}
-      >
-        {/* Brand */}
-        <div className="flex items-center gap-3 px-4 py-4" style={{ borderBottomColor: "var(--sidebar-border)", borderBottomWidth: 1 }}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1a1a1a] text-white">
-            <FolderKanban size={16} />
-          </div>
-          <div>
-            <p className="text-base font-bold leading-tight" style={{ color: "var(--text-primary)" }}>Woden</p>
-            <p className="text-xs" style={{ color: "var(--sidebar-text-secondary)" }}>本地项目启动器</p>
-          </div>
-        </div>
-
-        {/* Top actions */}
-        <div className="grid gap-1.5 px-3 py-3">
-          <SidebarActionBtn onClick={startCreate}>
-            <Plus size={13} />
-            新建工作空间
-          </SidebarActionBtn>
-          <SidebarActionBtn
-            onClick={() => void importWorkspace()}
-            disabled={importingJson}
-          >
-            {importingJson
-              ? <RefreshCw size={13} className="animate-spin" />
-              : <FileUp size={13} />}
-            导入 JSON
-          </SidebarActionBtn>
-
-          {/* Search */}
-          <div className="relative mt-1">
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
-              style={{ color: "var(--sidebar-text-secondary)" }}
-            />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索工作空间…"
-              className="h-8 pl-8 pr-3 text-xs"
-              style={{ backgroundColor: "var(--input-bg)", borderColor: "var(--input-border)", color: "var(--sidebar-text)" }}
-            />
-          </div>
-        </div>
-
-        {/* Workspace list */}
-        <div className="min-h-0 flex-1 overflow-auto px-3 pb-2">
-          {loading ? (
-            <p className="px-1 py-2 text-xs" style={{ color: "var(--text-secondary)" }}>加载中…</p>
-          ) : filteredWorkspaces.length === 0 ? null : (
-            <div className="grid gap-0.5">
-              {filteredWorkspaces.map((ws) => (
-                <WorkspaceNavItem
-                  key={ws.id}
-                  workspace={ws}
-                  active={ws.id === editingId && (mode === "edit" || mode === "create")}
-                  onClick={() => startEdit(ws)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Bottom nav */}
-        <div className="grid gap-0.5 px-3 py-3" style={{ borderTopColor: "var(--sidebar-border)", borderTopWidth: 1 }}>
-          <SidebarNavItem
-            icon={FolderKanban}
-            label="工作空间"
-            active={isWorkspaceView}
-            onClick={goHome}
-          />
-          <SidebarNavItem
-            icon={BookOpen}
-            label="知识库"
-            active={mode === "vault"}
-            onClick={() => setMode("vault")}
-          />
-          <SidebarNavItem
-            icon={Brain}
-            label="技能中心"
-            active={mode === "skills"}
-            onClick={() => setMode("skills")}
-          />
-          <SidebarNavItem
-            icon={Bot}
-            label="AI 工作台"
-            active={false}
-            onClick={() => openAiWorkspaceNoWs()}
-          />
-          <SidebarNavItem
-            icon={Cpu}
-            label="AI 配置"
-            active={mode === "aiProviders"}
-            onClick={openAiProviders}
-          />
-          <SidebarNavItem
-            icon={Settings}
-            label="设置"
-            active={mode === "settings"}
-            onClick={openSettings}
-          />
-        </div>
-      </aside>
+      {/* ── Sidebar ── */}
+      <AppSidebar
+        loading={loading}
+        query={query}
+        importingJson={importingJson}
+        filteredWorkspaces={filteredWorkspaces}
+        editingId={editingId}
+        mode={mode}
+        isWorkspaceView={isWorkspaceView}
+        onQueryChange={setQuery}
+        onStartCreate={startCreate}
+        onImportWorkspace={() => void importWorkspace()}
+        onSelectWorkspace={startEdit}
+        onGoHome={goHome}
+        onOpenVault={() => setMode("vault")}
+        onOpenSkills={() => setMode("skills")}
+        onOpenAiWorkspace={openAiWorkspaceNoWs}
+        onOpenAiProviders={openAiProviders}
+        onOpenSettings={openSettings}
+      />
 
       {/* ── Main panel ── */}
       <div className="flex min-w-0 flex-1 flex-col overflow-auto">
 
       {/* Update notification banner */}
       {updateNotification.info && !updateNotification.dismissed && (
-        <div className="flex shrink-0 items-center justify-between border-b border-sky-200 bg-sky-50 px-6 py-2.5 text-sm text-sky-800">
-          <span>
-            发现新版本 {updateNotification.info.latestVersion}{" "}
-            <button
-              type="button"
-              className="ml-1 font-semibold underline underline-offset-2 hover:text-sky-600"
-              onClick={() => {
-                void window.workspace.updates.openDownloadPage(
-                  updateNotification.info!.releaseUrl,
-                );
-              }}
-            >
-              立即下载
-            </button>
-          </span>
-          <button
-            type="button"
-            className="ml-4 h-7 w-7 shrink-0 opacity-50 hover:opacity-100"
-            onClick={() =>
-              setUpdateNotification((prev) => ({ ...prev, dismissed: true }))
-            }
-          >
-            ×
-          </button>
-        </div>
+        <AppUpdateBanner
+          updateNotification={updateNotification}
+          onOpenDownload={() => {
+            void window.workspace.updates.openDownloadPage(
+              updateNotification.info!.releaseUrl,
+            );
+          }}
+          onDismiss={() =>
+            setUpdateNotification((prev) => ({ ...prev, dismissed: true }))
+          }
+        />
       )}
 
       {/* Notice banner */}
@@ -641,87 +411,22 @@ export function App() {
             onSubmit={() => void saveWorkspace()}
           />
         ) : (
-          /* ── List view ── */
-          <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* Page header */}
-            <div className="flex shrink-0 items-center justify-between border-b px-8 py-4" style={{ backgroundColor: "var(--content-bg)", borderColor: "var(--content-border)" }}>
-              <div>
-                <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>工作空间</h2>
-                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  {workspaces.length > 0
-                    ? `共 ${workspaces.length} 个${query ? ` · 筛选后 ${filteredWorkspaces.length} 个` : ""}`
-                    : "点击「新建工作空间」开始"}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void loadWorkspaces()}
-                className="text-[var(--text-secondary)]"
-              >
-                <RefreshCw size={13} />
-                刷新
-              </Button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-auto px-8 py-6" style={{ backgroundColor: "var(--content-bg)" }}>
-              {filteredWorkspaces.length === 0 ? (
-                /* Empty state */
-                <div className="flex h-full min-h-[280px] items-center justify-center">
-                  <div className="max-w-xs text-center">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--sidebar-active)]">
-                      <FolderKanban size={24} className="text-[var(--text-secondary)]" />
-                    </div>
-                    <h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-                      {query ? "无匹配结果" : "还没有工作空间"}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                      {query
-                        ? "换个关键词试试，或清空搜索框查看全部"
-                        : "为每个项目创建一个工作空间，一键启动文件夹、链接、命令和 AI 助手。"}
-                    </p>
-                    {!query && (
-                      <Button
-                        onClick={startCreate}
-                        variant="primary"
-                        size="sm"
-                        className="mt-4"
-                      >
-                        <Plus size={13} />
-                        新建工作空间
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="grid gap-3"
-                  style={{
-                    gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))"
-                  }}
-                >
-                  {filteredWorkspaces.map((ws) => (
-                    <WorkspaceCard
-                      key={ws.id}
-                      workspace={ws}
-                      launching={launchingId === ws.id}
-                      runningTool={runningTool}
-                      onLaunch={() => void launchWorkspace(ws)}
-                      onAiChat={() => openAiChat(ws)}
-                      onEdit={() => startEdit(ws)}
-                      onExport={() => void exportWorkspace(ws)}
-                      onDuplicate={() => void duplicateWorkspace(ws)}
-                      onDelete={() => setWorkspaceToDelete(ws)}
-                      onRunTool={(id) => void runTool(ws, id)}
-                    />
-                  ))}
-                </motion.div>
-              )}
-            </div>
-          </section>
+          <WorkspaceListView
+            workspaces={workspaces}
+            filteredWorkspaces={filteredWorkspaces}
+            query={query}
+            launchingId={launchingId}
+            runningTool={runningTool}
+            onRefresh={() => void loadWorkspaces()}
+            onStartCreate={startCreate}
+            onLaunch={(ws) => void launchWorkspace(ws)}
+            onAiChat={openAiChat}
+            onEdit={startEdit}
+            onExport={(ws) => void exportWorkspace(ws)}
+            onDuplicate={(ws) => void duplicateWorkspace(ws)}
+            onDelete={setWorkspaceToDelete}
+            onRunTool={(ws, toolId) => void runTool(ws, toolId)}
+          />
         )}
 
         {/* Edit timestamps footer */}
