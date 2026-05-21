@@ -30,11 +30,15 @@ describe("AIModelOption interface", () => {
       model: "deepseek-chat",
       label: "DeepSeek Chat",
       description: "通用对话模型",
+      contextWindow: 64000,
+      supportsVision: false,
     };
     expect(option.provider).toBe("deepseek");
     expect(option.model).toBe("deepseek-chat");
     expect(option.label).toBe("DeepSeek Chat");
     expect(option.description).toBe("通用对话模型");
+    expect(option.contextWindow).toBe(64000);
+    expect(option.supportsVision).toBe(false);
   });
 });
 

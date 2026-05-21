@@ -17,6 +17,8 @@ export interface AIModelOption {
   model: string;
   label: string;
   description?: string;
+  contextWindow: number | null;
+  supportsVision: boolean;
 }
 
 /** Provider metadata registry */
@@ -85,14 +87,50 @@ export const PROVIDER_META: Record<AIProviderId, ProviderMeta> = {
   },
 };
 
+/** Per-model metadata keyed by provider:model */
+const MODEL_EXTRA: Record<string, { contextWindow: number | null; supportsVision: boolean; description?: string }> = {
+  // DeepSeek
+  "deepseek:deepseek-chat": { contextWindow: 64000, supportsVision: false },
+  "deepseek:deepseek-reasoner": { contextWindow: 64000, supportsVision: false },
+  // OpenAI
+  "openai:gpt-4o": { contextWindow: 128000, supportsVision: true },
+  "openai:gpt-4o-mini": { contextWindow: 128000, supportsVision: true },
+  "openai:gpt-4-turbo": { contextWindow: 128000, supportsVision: true },
+  "openai:o1": { contextWindow: 128000, supportsVision: false },
+  "openai:o3-mini": { contextWindow: 200000, supportsVision: false },
+  // Anthropic
+  "anthropic:claude-sonnet-4-20250514": { contextWindow: 200000, supportsVision: true },
+  "anthropic:claude-3-5-sonnet-20241022": { contextWindow: 200000, supportsVision: true },
+  "anthropic:claude-3-5-haiku-20241022": { contextWindow: 200000, supportsVision: true },
+  "anthropic:claude-opus-4-20250514": { contextWindow: 200000, supportsVision: true },
+  // Gemini
+  "gemini:gemini-2.0-flash": { contextWindow: 1000000, supportsVision: true },
+  "gemini:gemini-2.0-pro": { contextWindow: 1000000, supportsVision: true },
+  "gemini:gemini-1.5-pro": { contextWindow: 1000000, supportsVision: true },
+  "gemini:gemini-1.5-flash": { contextWindow: 1000000, supportsVision: true },
+  // OpenRouter
+  "openrouter:openai/gpt-4o": { contextWindow: 128000, supportsVision: true },
+  "openrouter:openai/gpt-4o-mini": { contextWindow: 128000, supportsVision: true },
+  "openrouter:anthropic/claude-sonnet-4-20250514": { contextWindow: 200000, supportsVision: true },
+  "openrouter:google/gemini-2.0-flash": { contextWindow: 1000000, supportsVision: true },
+  "openrouter:deepseek/deepseek-chat": { contextWindow: 64000, supportsVision: false },
+  "openrouter:meta-llama/llama-4-maverick": { contextWindow: null, supportsVision: false },
+};
+
 function buildModels(providerId: AIProviderId): AIModelOption[] {
   const meta = PROVIDER_META[providerId];
-  return meta.defaultModels.map((model) => ({
-    provider: providerId,
-    model,
-    label: model,
-    description: undefined,
-  }));
+  return meta.defaultModels.map((model) => {
+    const key = `${providerId}:${model}`;
+    const extra = MODEL_EXTRA[key];
+    return {
+      provider: providerId,
+      model,
+      label: model,
+      description: extra?.description,
+      contextWindow: extra?.contextWindow ?? null,
+      supportsVision: extra?.supportsVision ?? false,
+    };
+  });
 }
 
 export const DEEPSEEK_MODELS: AIModelOption[] = buildModels("deepseek");
@@ -137,7 +175,7 @@ export function getAvailableModels(customModel?: string): AIModelOption[] {
   const model = customModel?.trim() ?? "";
   const isCustom = isValidModelName(model) && !DEEPSEEK_MODELS.find((m) => m.model === model);
   const extra: AIModelOption[] = isCustom
-    ? [{ provider: "deepseek", model, label: model, description: "自定义模型" }]
+    ? [{ provider: "deepseek", model, label: model, description: "自定义模型", contextWindow: null, supportsVision: false }]
     : [];
   return [...DEEPSEEK_MODELS, ...extra];
 }

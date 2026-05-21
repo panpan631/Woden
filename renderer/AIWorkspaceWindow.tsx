@@ -600,9 +600,10 @@ export function AIWorkspaceWindow() {
 
     let userContent = text;
     if (attachments.length > 0) {
-      const attachmentTexts = attachments.map(
-        (a) => `[附件: ${a.name}]\n${a.content.slice(0, 2000)}`
-      );
+      const attachmentTexts = attachments.map((a) => {
+        const body = a.parsedText ?? a.previewText ?? "";
+        return `[附件: ${a.name}]\n${body.slice(0, 2000)}`;
+      });
       userContent = `${text ? text + "\n\n" : ""}${attachmentTexts.join("\n\n---\n\n")}`;
     }
 
@@ -736,7 +737,14 @@ export function AIWorkspaceWindow() {
         if (result.type !== "unsupported" || result.content) {
           setAttachments((prev) => [
             ...prev,
-            { name: result.name, path: result.path, content: result.content },
+            {
+              id: crypto.randomUUID(),
+              name: result.name,
+              path: result.path,
+              parsedText: result.content,
+              status: "ready",
+              category: result.type === "unsupported" ? "unsupported" : result.type,
+            } as Attachment,
           ]);
         }
       }
@@ -772,16 +780,26 @@ export function AIWorkspaceWindow() {
         if (result.type !== "unsupported" || result.content) {
           setAttachments((prev) => [
             ...prev,
-            { name: result.name, path: result.path, content: result.content },
+            {
+              id: crypto.randomUUID(),
+              name: result.name,
+              path: result.path,
+              parsedText: result.content,
+              status: "ready",
+              category: result.type === "unsupported" ? "unsupported" : result.type,
+            } as Attachment,
           ]);
         }
       } else {
         setAttachments((prev) => [
           ...prev,
           {
+            id: crypto.randomUUID(),
             name: file.name,
             path: "",
-            content: `[拖放文件: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
+            category: "unsupported" as const,
+            status: "ready" as const,
+            previewText: `[拖放文件: ${file.name}, ${(file.size / 1024).toFixed(1)} KB]`,
           },
         ]);
       }

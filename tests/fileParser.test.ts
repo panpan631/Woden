@@ -63,7 +63,7 @@ describe("isFileSupported()", () => {
   it("returns false for unsupported extensions", () => {
     expect(isFileSupported("/path/file.exe")).toBe(false);
     expect(isFileSupported("/path/file.zip")).toBe(false);
-    expect(isFileSupported("/path/file.png")).toBe(false);
+    expect(isFileSupported("/path/file.rar")).toBe(false);
   });
 
   it("is case-insensitive", () => {

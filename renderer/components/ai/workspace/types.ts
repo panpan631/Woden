@@ -3,9 +3,18 @@ import type { AIConversation, AIConversationMessage } from "../../../../shared/t
 // ── Attachment ────────────────────────────────────────────────────────────────
 
 export interface Attachment {
+  id: string;
   name: string;
   path: string;
-  content: string;
+  mimeType?: string;
+  extension?: string;
+  category: "text" | "data" | "pdf" | "docx" | "pptx" | "image" | "unsupported";
+  sizeBytes?: number;
+  status: "ready" | "failed" | "unsupported" | "parsing";
+  parsedText?: string;
+  previewText?: string;
+  base64Data?: string;
+  error?: string;
 }
 
 // ── Conversation list item (view model combining conversation + messages) ─────

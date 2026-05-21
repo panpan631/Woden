@@ -1,18 +1,34 @@
 /**
  * File parser service — extracts text content from local files.
- * Supports: txt, md, json, csv, xlsx, pdf, docx
+ * Supports: txt, md, markdown, json, csv, xlsx, xls, xlsm, et, ett,
+ *           pdf, docx, pptx, png, jpg, jpeg, gif, webp, bmp, svg
  * Enforces size limits and graceful error handling.
  *
  * Uses a FileSystemAdapter interface for dependency injection,
  * making it testable without mocking Node built-in ESM modules.
+ *
+ * Phase AI-Chat-Enhanced Sprint 1: Extended with image support,
+ * PPTX parsing via JSZip, activated pdf-parse and mammoth.
  */
 
 import path from "node:path";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB for text/data files
+const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB for image files
 export const MAX_TEXT_CHARS = 50_000;
+
+/** MIME type map for supported image extensions */
+const IMAGE_MIME_MAP: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+  ".svg": "image/svg+xml",
+};
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,11 +50,33 @@ export interface ParsedFileInfo {
   content?: string;
   /** Error message if failed */
   error?: string;
+  /** MIME type of the file */
+  mimeType?: string;
+  /** File size in bytes */
+  sizeBytes?: number;
+  /** Preview text for binary/image files */
+  previewText?: string;
+  /** Base64-encoded data for image/binary files */
+  base64Data?: string;
+  /** Additional metadata (e.g., PDF pages, image dimensions) */
+  metadata?: Record<string, unknown>;
 }
 
 /** Supported file extensions */
 const SUPPORTED_EXTENSIONS = new Set([
-  ".txt", ".md", ".json", ".csv", ".xlsx", ".pdf", ".docx",
+  // Text
+  ".txt", ".md", ".markdown",
+  // Data
+  ".json", ".csv", ".xlsx", ".xls", ".xlsm", ".et", ".ett",
+  // Documents
+  ".pdf", ".docx", ".pptx",
+  // Images
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg",
+]);
+
+/** Image extensions — require different size limit and return base64 */
+const IMAGE_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg",
 ]);
 
 // ── Default adapter (Node.js) ─────────────────────────────────────────────────
@@ -83,12 +121,47 @@ export function isFileSupported(filePath: string): boolean {
 
 /**
  * Check if a file is within the allowed size limit.
+ * Images have a 20MB limit; all other files have a 10MB limit.
  */
-function isFileWithinSizeLimit(filePath: string): boolean {
+function isFileWithinSizeLimit(filePath: string, ext: string): boolean {
   try {
-    return _adapter.statSync(filePath).size <= MAX_FILE_SIZE_BYTES;
+    const size = _adapter.statSync(filePath).size;
+    const max = IMAGE_EXTENSIONS.has(ext) ? MAX_IMAGE_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
+    return size <= max;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Get the file size in bytes. Returns undefined on failure.
+ */
+function getFileSize(filePath: string): number | undefined {
+  try {
+    return _adapter.statSync(filePath).size;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Get the MIME type for a given file extension.
+ */
+export function getMimeType(ext: string): string | undefined {
+  if (IMAGE_EXTENSIONS.has(ext)) {
+    return IMAGE_MIME_MAP[ext];
+  }
+  switch (ext) {
+    case ".pdf": return "application/pdf";
+    case ".docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    case ".pptx": return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    case ".xlsx": case ".xls": case ".xlsm": case ".et": case ".ett":
+      return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    case ".csv": return "text/csv";
+    case ".json": return "application/json";
+    case ".txt": return "text/plain";
+    case ".md": case ".markdown": return "text/markdown";
+    default: return undefined;
   }
 }
 
@@ -100,7 +173,16 @@ export async function parseFile(filePath: string): Promise<ParsedFileInfo> {
   const name = path.basename(filePath);
   const ext = path.extname(filePath).toLowerCase();
 
-  const result: ParsedFileInfo = { filePath, name, success: false, type: "unsupported" };
+  // Cache file size to avoid multiple statSync calls (important for mocking in tests)
+  const fileSize = getFileSize(filePath);
+
+  const result: ParsedFileInfo = {
+    filePath,
+    name,
+    success: false,
+    type: "unsupported",
+    sizeBytes: fileSize,
+  };
 
   try {
     // Check if supported
@@ -109,16 +191,43 @@ export async function parseFile(filePath: string): Promise<ParsedFileInfo> {
       return result;
     }
 
-    // Check size
-    if (!isFileWithinSizeLimit(filePath)) {
-      result.error = `文件过大（超过 ${MAX_FILE_SIZE_BYTES / 1024 / 1024}MB）`;
+    // Set MIME type
+    result.mimeType = getMimeType(ext);
+
+    // Check size (use cached fileSize)
+    if (fileSize !== undefined) {
+      const max = IMAGE_EXTENSIONS.has(ext) ? MAX_IMAGE_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
+      if (fileSize > max) {
+        const maxMB = IMAGE_EXTENSIONS.has(ext)
+          ? MAX_IMAGE_SIZE_BYTES / 1024 / 1024
+          : MAX_FILE_SIZE_BYTES / 1024 / 1024;
+        result.error = `文件过大（超过 ${maxMB}MB）`;
+        return result;
+      }
+    }
+
+    // ── Image files ──
+    if (IMAGE_EXTENSIONS.has(ext)) {
+      const buffer = await _adapter.readFile(filePath);
+      const base64 = buffer.toString("base64");
+      result.type = "binary";
+      result.base64Data = base64;
+      result.sizeBytes = buffer.length;
+
+      if (buffer.length > 2 * 1024 * 1024) {
+        result.previewText = `[图片: ${name}, ${(buffer.length / 1024 / 1024).toFixed(1)}MB — 图片大于 2MB，可能影响传输速度]`;
+      } else {
+        result.previewText = `[图片: ${name}, ${(buffer.length / 1024).toFixed(1)}KB]`;
+      }
+      result.success = true;
       return result;
     }
 
-    // Parse based on extension
+    // ── Text / Data / Document files ──
     switch (ext) {
       case ".txt":
       case ".md":
+      case ".markdown":
         result.content = await parseTextFile(filePath);
         result.type = "text";
         break;
@@ -131,15 +240,23 @@ export async function parseFile(filePath: string): Promise<ParsedFileInfo> {
         result.type = "data";
         break;
       case ".xlsx":
+      case ".xls":
+      case ".xlsm":
+      case ".et":
+      case ".ett":
         result.content = await parseXlsxFile(filePath);
         result.type = "data";
         break;
       case ".pdf":
-        result.content = await parsePdfFile(filePath);
+        result.content = await parsePdfFile(filePath, result);
         result.type = "text";
         break;
       case ".docx":
         result.content = await parseDocxFile(filePath);
+        result.type = "text";
+        break;
+      case ".pptx":
+        result.content = await parsePptxFile(filePath);
         result.type = "text";
         break;
       default:
@@ -227,50 +344,92 @@ async function parseXlsxFile(filePath: string): Promise<string> {
   }
 }
 
-// Dynamic import helper to prevent Vite from eagerly resolving optional deps at transform time
-async function importOptionalModule(name: string): Promise<unknown> {
-  // Hide the import from Vite's static analysis
-  const fn = new Function("spec", "return import(spec)");
-  return fn(name);
-}
+// ── PDF parsing (activated with pdf-parse) ────────────────────────────────────
 
-async function parsePdfFile(filePath: string): Promise<string> {
+async function parsePdfFile(filePath: string, result: ParsedFileInfo): Promise<string> {
   try {
-    // pdf-parse is an optional dependency — may not be installed
-    try {
-      const pdfParseMod = await importOptionalModule("pdf-parse") as { default?: (dataBuffer: Buffer) => Promise<{ text: string; numpages: number }> };
-      const buffer = await _adapter.readFile(filePath);
-      // Try both API styles that pdf-parse packages support
-      const pdfParse = (pdfParseMod.default ?? pdfParseMod) as (
-        dataBuffer: Buffer
-      ) => Promise<{ text: string; numpages: number }>;
-      const data = await pdfParse(buffer);
-      return data.text.slice(0, MAX_TEXT_CHARS);
-    } catch {
-      // Fallback: return the raw bytes as a note
-      const buffer = await _adapter.readFile(filePath);
-      return `[PDF 文件: ${path.basename(filePath)}, ${buffer.length} 字节。请安装 pdf-parse 以获得文本提取功能。]`;
+    const pdfParse = await import("pdf-parse");
+    const buffer = await _adapter.readFile(filePath);
+    const pdfFn = (pdfParse.default ?? pdfParse) as (
+      dataBuffer: Buffer
+    ) => Promise<{ text: string; numpages: number; metadata?: Record<string, unknown> }>;
+    const data = await pdfFn(buffer);
+
+    // Store metadata
+    if (!result.metadata) result.metadata = {};
+    result.metadata.numpages = data.numpages;
+    if (data.metadata) {
+      Object.assign(result.metadata, data.metadata);
     }
+
+    return data.text.slice(0, MAX_TEXT_CHARS);
   } catch (err) {
     throw new Error(`无法解析 PDF 文件: ${err instanceof Error ? err.message : "未知错误"}`);
   }
 }
 
+// ── DOCX parsing (activated with mammoth) ─────────────────────────────────────
+
 async function parseDocxFile(filePath: string): Promise<string> {
   try {
-    // mammoth is an optional dependency — may not be installed
-    try {
-      const mammothMod = await importOptionalModule("mammoth");
-      const buffer = await _adapter.readFile(filePath);
-      const mod = mammothMod as Record<string, unknown>;
-      const extractor = (mod.default ?? mod) as { extractRawText: (opts: { buffer: Buffer }) => Promise<{ value: string }> };
-      const result = await extractor.extractRawText({ buffer });
-      return result.value.slice(0, MAX_TEXT_CHARS);
-    } catch {
-      const buffer = await _adapter.readFile(filePath);
-      return `[DOCX 文件: ${path.basename(filePath)}, ${buffer.length} 字节。请安装 mammoth 以获得文本提取功能。]`;
-    }
+    const mammoth = await import("mammoth");
+    const buffer = await _adapter.readFile(filePath);
+    const extractor = (mammoth.default ?? mammoth) as {
+      extractRawText: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
+    };
+    const result = await extractor.extractRawText({ buffer });
+    return result.value.slice(0, MAX_TEXT_CHARS);
   } catch (err) {
     throw new Error(`无法解析 DOCX 文件: ${err instanceof Error ? err.message : "未知错误"}`);
+  }
+}
+
+// ── PPTX parsing (using JSZip + XML slide text extraction) ────────────────────
+
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, '"')
+    .replace(/'/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function parsePptxFile(filePath: string): Promise<string> {
+  try {
+    const JSZip = (await import("jszip")).default;
+    const buffer = await _adapter.readFile(filePath);
+    const zip = await JSZip.loadAsync(buffer);
+
+    // Sort slide entries to preserve order
+    const slideRegex = /^ppt\/slides\/slide(\d+)\.xml$/;
+    const slideEntries = Object.keys(zip.files)
+      .filter((name) => slideRegex.test(name))
+      .sort((a, b) => {
+        const numA = parseInt(a.match(slideRegex)?.[1] ?? "0", 10);
+        const numB = parseInt(b.match(slideRegex)?.[1] ?? "0", 10);
+        return numA - numB;
+      });
+
+    const slideTexts: string[] = [];
+    for (let i = 0; i < slideEntries.length; i++) {
+      const entryName = slideEntries[i];
+      const xml = await zip.files[entryName].async("string");
+      const text = decodeXmlText(xml);
+      if (text) {
+        slideTexts.push(`--- 第 ${i + 1} 页 ---\n${text}`);
+      }
+    }
+
+    if (slideTexts.length === 0) {
+      return `[PPTX 文件: ${path.basename(filePath)}，未能提取到幻灯片文字内容]`;
+    }
+
+    return slideTexts.join("\n\n");
+  } catch (err) {
+    throw new Error(`无法解析 PPTX 文件: ${err instanceof Error ? err.message : "未知错误"}`);
   }
 }

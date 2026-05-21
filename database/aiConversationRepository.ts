@@ -32,6 +32,14 @@ import {
 } from "./aiConversationRepositoryUsage";
 import { getLastActiveConversation as getLastActive } from "./aiConversationRepositoryLastActive";
 import { upsertFromBackup as upsertBackup } from "./aiConversationRepositoryBackup";
+import {
+  addAttachment as addAttachmentFn,
+  listAttachments as listAttachmentsFn,
+  deleteAttachment as deleteAttachmentFn,
+  deleteAttachmentsForMessage as deleteAttachmentsForMsgFn,
+  deleteAttachmentsForConversation as deleteAttachmentsForConvFn,
+} from "./aiConversationRepositoryAttachments";
+import type { FileAttachmentRow, FileAttachmentInput } from "./aiConversationRepositoryAttachments";
 
 // ── Repository ────────────────────────────────────────────────────────────────
 
@@ -417,6 +425,28 @@ export class AIConversationRepository {
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
+  }
+
+  // ── Attachments (Phase AI-Chat-Enhanced Sprint 1) ───────────────────────────
+
+  addAttachment(attachment: FileAttachmentInput): FileAttachmentRow {
+    return addAttachmentFn(this.db, attachment);
+  }
+
+  listAttachments(conversationId: string, messageId?: string | null): FileAttachmentRow[] {
+    return listAttachmentsFn(this.db, this.query.bind(this), conversationId, messageId ?? null);
+  }
+
+  deleteAttachment(id: string): void {
+    deleteAttachmentFn(this.db, id);
+  }
+
+  deleteAttachmentsForMessage(messageId: string): void {
+    deleteAttachmentsForMsgFn(this.db, messageId);
+  }
+
+  deleteAttachmentsForConversation(conversationId: string): void {
+    deleteAttachmentsForConvFn(this.db, conversationId);
   }
 
   // ── Internal ────────────────────────────────────────────────────────────────

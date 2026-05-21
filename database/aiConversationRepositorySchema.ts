@@ -7,6 +7,7 @@
  */
 
 import type { Database, SqlValue } from "sql.js";
+import { createAttachmentsTable } from "./aiConversationRepositoryAttachments";
 
 export function initializeSchema(db: Database): void {
   // Conversations table
@@ -52,6 +53,9 @@ export function initializeSchema(db: Database): void {
     CREATE INDEX IF NOT EXISTS idx_msg_createdAt
       ON ai_conversation_messages(createdAt)
   `);
+
+  // Phase AI-Chat-Enhanced Sprint 1: file attachments table
+  createAttachmentsTable(db);
 }
 
 /**
