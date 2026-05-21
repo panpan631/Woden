@@ -39,6 +39,9 @@ import { Card } from "./components/ui/card";
 import { Input } from "./components/ui/input";
 import { cn } from "./lib/utils";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
+import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
+import { AppNoticeBanner } from "./components/app/AppNoticeBanner";
+import { AppEditFooter } from "./components/app/AppEditFooter";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -612,24 +615,11 @@ export function App() {
 
       {/* Notice banner */}
       {notice && mode !== "settings" && (
-          <div
-            className={`flex shrink-0 items-center justify-between border-b px-6 py-2.5 text-sm ${
-              notice.tone === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-red-200 bg-red-50 text-red-800"
-            }`}
-          >
-            <span className="whitespace-pre-line">{notice.message}</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setNotice(null)}
-              className="ml-4 h-7 w-7 shrink-0 opacity-50 hover:opacity-100"
-            >
-              ×
-            </Button>
-          </div>
-        )}
+        <AppNoticeBanner
+          notice={notice}
+          onDismiss={() => setNotice(null)}
+        />
+      )}
 
         {/* Routed content */}
         {mode === "settings" ? (
@@ -735,54 +725,19 @@ export function App() {
         )}
 
         {/* Edit timestamps footer */}
-        {mode === "edit" && selectedWorkspace && (
-          <div className="shrink-0 border-t px-8 py-2.5 text-xs" style={{ backgroundColor: "var(--content-bg)", borderColor: "var(--content-border)", color: "var(--text-secondary)" }}>
-            创建于 {new Date(selectedWorkspace.createdAt).toLocaleString("zh-CN")} · 最后更新{" "}
-            {new Date(selectedWorkspace.updatedAt).toLocaleString("zh-CN")}
-          </div>
-        )}
+        <AppEditFooter
+          mode={mode === "edit" ? "edit" : "create"}
+          workspace={selectedWorkspace}
+        />
       </div>
 
       {/* ── Delete confirmation dialog ── */}
-      <Dialog.Root
-        open={workspaceToDelete !== null}
+      <DeleteWorkspaceDialog
+        workspace={workspaceToDelete}
+        deletingWorkspaceId={deletingWorkspaceId}
         onOpenChange={(open) => { if (!open) setWorkspaceToDelete(null); }}
-      >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-zinc-950/35 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-white p-5 shadow-lg outline-none" style={{ borderColor: "var(--content-border)" }}>
-            <Dialog.Title className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
-              删除工作空间
-            </Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-6" style={{ color: "var(--text-secondary)" }}>
-              删除此工作空间将同时删除：
-            </Dialog.Description>
-            <ul className="mt-3 grid gap-2 rounded-xl border px-4 py-3 text-sm" style={{ borderColor: "var(--content-border)", backgroundColor: "var(--input-bg)", color: "var(--sidebar-text)" }}>
-              <li>工作空间配置</li>
-              <li>AI 聊天记录</li>
-              <li>本地工具配置</li>
-            </ul>
-            <p className="mt-3 text-sm" style={{ color: "var(--text-secondary)" }}>
-              是否继续删除「{workspaceToDelete?.name ?? ""}」？此操作不可恢复。
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Dialog.Close asChild>
-                <Button>取消</Button>
-              </Dialog.Close>
-              <Button
-                onClick={() => void confirmDeleteWorkspace()}
-                disabled={deletingWorkspaceId !== null}
-                className="bg-red-600 text-white hover:bg-red-700"
-              >
-                {deletingWorkspaceId !== null && (
-                  <RefreshCw size={14} className="animate-spin" />
-                )}
-                删除
-              </Button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+        onConfirmDelete={() => void confirmDeleteWorkspace()}
+      />
     </main>
   );
 }
