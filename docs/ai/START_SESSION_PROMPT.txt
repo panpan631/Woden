@@ -1,0 +1,13 @@
+Please read all files in Woden_AI_Context first.
+
+Use them as the authoritative source for:
+- project state
+- engineering rules
+- architecture constraints
+- current active work
+
+After reading:
+1. summarize the current phase
+2. summarize the active task
+3. identify current risks/backlog
+4. wait for implementation instructions

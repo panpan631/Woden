@@ -1,12 +1,12 @@
 # Woden — Project Status
 
 ## Current Version
-v9 AI-Provider Enhancement (6 providers, 27 models)
+v9 Skill-Hub-v1 (6 providers, 27 models, 5 built-in skills)
 
 ## Validation
 - TypeScript: clean (tsconfig.node.json + tsconfig.json both pass)
-- Tests: 601/601 passing
-- Tag: v9-ai-provider-enhancement (current), v9-pre-skill2-stabilization (previous)
+- Tests: 602/602 passing
+- Tag: v9-skill-hub-v1 (current), v9-ai-provider-enhancement (previous)
 
 ## Completed Phases
 - Phase 2-D-0.5 ~ 2-D-5: AI稳定化、会话历史、Token统计、模型切换、对话导出、首次引导
@@ -36,11 +36,14 @@ v9 AI-Provider Enhancement (6 providers, 27 models)
 ### 2. ~~Phase AI-Provider Enhancement~~ ✅ 已完成
 6 providers 支持、provider 配置持久化、AI 聊天可切换 provider、Workspace-AI 支持所有 providers、API key 安全加密、错误消息清晰。
 
-### 3. Phase Skill-Hub-v1 — 高优先级
+### 3. Phase Skill-Hub-v1 — ✅ 已完成
 增加多场景内置技能是采纳关键：
-- 内置 5 个以上高质量 Skill
-- Writing / Research / Coding / Marketing 等场景
-- 技能分类筛选优化
+- 内置 5 个高质量 Skill（PM/Writing/Research/Coding/Marketing）
+- Skill Hub 页面（类别过滤 + 搜索 + 技能卡片 + 详情面板）
+- 动态表单渲染 + AI 执行 + 结果渲染
+- 结果保存到 Workspace 对话历史
+- 技能注册表模式（shared/skills/builtins/）
+- 技能执行器（main/services/skillExecutor.ts）
 
 ### 4. Knowledge Vault × Skill Integration — 高优先级
 知识库与技能联动是 WD 核心差异化：
@@ -58,17 +61,15 @@ v9 AI-Provider Enhancement (6 providers, 27 models)
 
 ## Upcoming Phases (按优先级排序)
 
-1. **Phase AI-Provider Enhancement** — 多模型支持（发布关键）
-2. **Phase Skill-Hub-v1** — 更多内置技能（采纳关键）
-3. **Knowledge Vault × Skill Integration** — 知识库与技能联动（核心差异化）
-4. **Phase Foundation-Hardening** — 基础加固
-5. **Skill Package Specification Draft** — 技能包格式文档（仅文档，不实现导入导出）
-6. **Phase Skill-Validator** — Agent Guardrails
-7. **Phase Skill-3** — AI 生成技能
-8. **Phase AI-Chat-Enhanced** — AI 对话增强
-9. **Phase Woden-Store** — 技能市场
-10. **Phase MCP-Plugin** — MCP 插件系统
-11. **v1.0 Release Preparation**
+1. **Knowledge Vault × Skill Integration** — 知识库与技能联动（核心差异化）
+2. **Phase Foundation-Hardening** — 基础加固
+3. **Skill Package Specification Draft** — 技能包格式文档（仅文档，不实现导入导出）
+4. **Phase Skill-Validator** — Agent Guardrails
+5. **Phase Skill-3** — AI 生成技能
+6. **Phase AI-Chat-Enhanced** — AI 对话增强
+7. **Phase Woden-Store** — 技能市场
+8. **Phase MCP-Plugin** — MCP 插件系统
+9. **v1.0 Release Preparation**
 
 ## Strategic Priorities
 

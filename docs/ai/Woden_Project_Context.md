@@ -1,0 +1,90 @@
+# Woden Project Context
+
+## 📌 Project Identity
+
+- **Name**: Woden
+- **Type**: Electron Desktop Application
+- **Tech Stack**: Electron + React + TypeScript + SQLite
+- **Repository**: `git@github.com:panpan631/woden.git`
+- **Current Version**: v9-skill-hub-v1
+- **Latest Tag**: v9-vault-skill-integration
+
+## 🏗️ Architecture
+
+```
+renderer/          React UI (Vite + Tailwind)
+  ↓ IPC
+preload/index.ts   Bridge (contextBridge.exposeInMainWorld)
+  ↓ IPC
+main/ipc/          IPC Handlers (thin, 1-5 lines each)
+  ↓
+main/services/     Business Logic (skillExecutor, vaultIndexer, etc.)
+  ↓
+database/          SQLite Repositories
+```
+
+### Strict Layering
+
+- `renderer → preload → main/ipc → main/services → database`
+- Renderer must NOT access database directly
+- All AI calls must go through `AIClient` in `main/services/ai/`
+- IPC handlers must remain thin (1-5 lines, delegate to services)
+
+## 📂 Key Directories
+
+| Directory | Purpose |
+|---|---|
+| `main/` | Electron main process: IPC handlers, services, platform adapters |
+| `main/ipc/` | IPC handler registration and implementation |
+| `main/services/` | Business logic: skill execution, vault indexing, AI client, backup |
+| `main/platform/` | OS-specific adapters (Windows, macOS, Linux) |
+| `preload/` | contextBridge API exposure to renderer |
+| `renderer/` | React UI: pages, components, hooks |
+| `renderer/components/skills/` | Skill Hub components |
+| `renderer/components/vault/` | Knowledge Vault components |
+| `shared/` | TypeScript types, AI helpers, skill definitions shared across processes |
+| `shared/skills/builtins/` | Built-in skill definitions |
+| `database/` | SQLite repository layer (better-sqlite3) |
+| `tests/` | Vitest test suite |
+
+## 🔌 IPC / Preload Chain
+
+```
+Renderer calls:  window.workspace.skills.execute()
+                    ↓
+Preload exposes: contextBridge → ipcRenderer.invoke('skill:execute')
+                    ↓
+Main handles:    ipcMain.handle('skill:execute', handler)
+                    ↓
+Service calls:   skillExecutor.execute() → aiClient.chat()
+                    ↓
+Returns:         SkillExecuteResult → preload → renderer
+```
+
+## 📊 Current Baseline
+
+- **Test files**: 41
+- **Tests passing**: 602 / 602
+- **TypeScript**: Clean compile (both `tsconfig.json` and `tsconfig.node.json`)
+
+## 🔖 Completed Phases
+
+| Phase | Tag | Status |
+|---|---|---|
+| Skill Hub v1 | v9-skill-hub-v1 | ✅ |
+| Vault × Skill Integration | v9-vault-skill-integration | ✅ |
+
+## 📝 Phase Conventions
+
+Each phase must include:
+1. Phase goal description
+2. Explicit Do Not Modify list
+3. MVP scope (in-scope vs out-of-scope)
+4. Functional requirements
+5. Architecture requirements
+6. UI requirements (if applicable)
+7. Error handling requirements
+8. Codebase hardening rules
+9. Test file rules
+10. Acceptance criteria
+11. Required completion report format

@@ -647,33 +647,46 @@ renderer/
 - API keys encrypted via main/services/security/apiKeyStorage.ts
 - User-facing errors: Invalid API Key, Network Error, Provider Unavailable, Model Not Found
 
-### Knowledge Vault × Skill Integration Architecture
+### Knowledge Vault × Skill Integration Architecture ✅ IMPLEMENTED (v9-vault-skill-integration)
 
 **Decision**: Allow Skill projects to reference Knowledge Vault content, and enable AI output
 to be saved directly to the Vault.
 
-**Architecture**:
+**Implemented Architecture**:
 ```
 shared/ai/
-  vaultSkillTypes.ts        — Cross-reference types between Vault and Skill
+  vaultContext.ts           — Pure helpers: buildSkillVaultContext(), formatVaultNotesForPrompt()
 
-main/services/
-  vaultSkillBridge.ts       — Bridge logic: attach vault references to Skill context
+shared/skills/
+  types.ts                  — Extended SkillExecuteRequest.vaultNoteIds, added VaultNoteBrief
 
 main/ipc/
-  vaultSkillHandlers.ts     — IPC for vault-skill cross-references
+  vaultHandlers.ts          — Added vault:getBatch handler (accepts id[])
+  skillExecutionHandlers.ts — Skill execution fetches vault notes, injects into prompt
+
+main/services/
+  skillExecutor.ts          — Accepts optional vaultContext param, prepends to prompt
+
+preload/
+  index.ts                  — Exposes window.workspace.vaultGetBatch(ids[])
 
 renderer/components/skills/
-  SkillVaultReference.tsx   — Vault content picker within Skill form
-  SkillVaultSaveDialog.tsx  — Save AI output to Vault dialog
+  VaultContextSelector.tsx  — Multi-select Vault note picker with search + tags
+  SkillHubDetail.tsx        — Vault selector above run button, onSaveToVault callback
+  SkillResultRenderer.tsx   — "Save to Vault" button in result area
 ```
 
 **Data flow**:
 ```
-Skill form references Vault entry
-  → vault ID stored in Skill project formData
-  → On AI action, vault content injected into prompt context
-  → AI output can be saved back to Vault via "Save to Vault" action
+User selects Vault notes in SkillHubDetail
+  → VaultContextSelector ← vault:list IPC
+  → selectedIds stored in component state
+  → Skill execution sends vaultNoteIds in SkillExecuteRequest
+  → main/ipc/skillExecutionHandlers fetch notes via vaultRepository.getBatch(ids)
+  → buildSkillVaultContext() assembles [Knowledge Vault Context] block
+  → prepended to Skill prompt before AI call
+  → AI output displayed in SkillResultRenderer
+  → "Save to Vault" button → vault:create IPC → creates note with skill result metadata
 ```
 
 ### Skill Package Specification Draft (Deferred Implementation)

@@ -142,4 +142,4 @@ See [NEXT_STEPS.md](NEXT_STEPS.md) for the planned roadmap and upcoming phases.
 
 ---
 
-> **Current Phase**: v9 AI-Provider Enhancement — 多Provider支持已完成 ✅
+> **Current Phase**: v9 Knowledge Vault × Skill Integration — 知识库与技能联动 ✅

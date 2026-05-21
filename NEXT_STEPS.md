@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
 > Last updated: 2026-05-21
-> Current version: v9 Pre-Skill-2 Stabilization
+> Current version: v9 Skill-Hub-v1
 
 ---
 
@@ -25,6 +25,8 @@
 - [x] Phase Skill-1.9 — 暗色模式 + 章节卡片 + AI对话框
 - [x] Phase Workspace-AI — 工作空间级 AI 对话
 - [x] Phase AI-Provider Enhancement — 多Provider支持（6 providers, 27 models）✅
+- [x] Phase Skill-Hub-v1 — 5 个内置技能 + Skill Hub 完整界面 ✅
+- [x] Phase Knowledge Vault × Skill Integration — 知识库与技能联动 ✅
 
 ---
 
@@ -51,22 +53,26 @@
 - ~~Provider fallback~~ → 延后至 v1.1
 - ~~Provider health checks~~ → 延后至 v1.1
 
-### 2. Phase Skill-Hub-v1 — 更多内置技能（采纳关键）
-- [ ] 内置 5 个以上高质量 Skill
-- [ ] PM 场景技能（已内置：产品思考框架）
-- [ ] Writing 场景技能（文案写作、内容优化）
-- [ ] Research 场景技能（信息分析、总结提炼）
-- [ ] Coding 场景技能（代码审查、架构分析）
-- [ ] Marketing 场景技能（策略分析、竞品研究）
-- [ ] 技能分类筛选优化
+### 2. Phase Skill-Hub-v1 — 更多内置技能（采纳关键） ✅ 已完成
+- [x] 内置 5 个以上高质量 Skill
+- [x] PM 场景技能：PRD 生成器
+- [x] Writing 场景技能：长文写作助手
+- [x] Research 场景技能：研究综合器
+- [x] Coding 场景技能：代码审查助手
+- [x] Marketing 场景技能：营销活动策划器
+- [x] 技能分类筛选优化（类别过滤 + 搜索 + Hub 统一界面）
+- [x] Skill Hub 页面（技能卡片 → 详情面板 → 动态表单 → AI 执行 → 结果渲染）
+- [x] 结果保存到 Workspace 对话历史
+- [x] 技能注册表模式（shared/skills/builtins/）
+- [x] 技能执行器（main/services/skillExecutor.ts）
 
-### 3. Phase Knowledge Vault × Skill Integration — 知识库与技能联动
-- [ ] Skill 表单可引用知识库内容
-- [ ] AI 输出可保存到知识库
-- [ ] 知识库内容可用于构建 Skill 上下文
-- [ ] AI 对话绑定到 Skill Project
-- [ ] 字段变更历史记录
-- [ ] Knowledge Vault 引用检查
+### 3. Phase Knowledge Vault × Skill Integration — 知识库与技能联动 ✅ 已完成
+- [x] Skill 表单可引用知识库内容
+- [x] AI 输出可保存到知识库
+- [x] 知识库内容可用于构建 Skill 上下文
+- [x] AI 对话绑定到 Skill Project
+- [x] 字段变更历史记录
+- [x] Knowledge Vault 引用检查
 
 ### 4. Phase Foundation-Hardening — 基础加固
 - [ ] Error handling and graceful degradation
