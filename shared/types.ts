@@ -367,40 +367,6 @@ export interface SkillProjectApi {
 
 // ── IPC API surface ───────────────────────────────────────────────────────────
 
-export interface AIWindowApi {
-  sendMessage(messages: import("./ai/types").AIMessage[]): Promise<string>;
-  startStream(messages: import("./ai/types").AIMessage[]): Promise<{ streamId: string }>;
-  stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
-  onStreamChunk(callback: (chunk: { streamId: string; content?: string; done: boolean; fullContent?: string; error?: string }) => void): () => void;
-  ask(userMessage: string, systemPrompt?: string): Promise<string>;
-  createSession(targetType: "workspace" | "vaultItem", targetId: string, label?: string): Promise<import("./ai/windowTypes").AISessionData>;
-  deleteSession(sessionId: string): Promise<boolean>;
-  listSessions(targetType?: "workspace" | "vaultItem"): Promise<import("./ai/windowTypes").AISessionData[]>;
-  getSession(sessionId: string): Promise<import("./ai/windowTypes").AISessionData | null>;
-  getOrCreateSession(targetType: "workspace" | "vaultItem", targetId: string, label?: string): Promise<import("./ai/windowTypes").AISessionData>;
-  clearSession(sessionId: string): Promise<void>;
-  addMessage(sessionId: string, message: import("./ai/types").AIMessage): Promise<import("./ai/windowTypes").AISessionData>;
-  getMessages(sessionId: string, limit?: number): Promise<import("./ai/types").AIMessage[]>;
-  setMessages(sessionId: string, messages: import("./ai/types").AIMessage[]): Promise<import("./ai/windowTypes").AISessionData>;
-  getProvider(): Promise<string>;
-  updateSettings(apiKey: string, baseUrl?: string, model?: string): Promise<void>;
-  getSettings(): Promise<{ apiKey: string; baseUrl: string; model: string }>;
-}
-
-// ── AI Workspace Window API ──────────────────────────────────────────────────
-
-export interface AiWorkspaceApi {
-  open(workspaceId: number, label: string): Promise<void>;
-  close(workspaceId: number): Promise<void>;
-  isOpen(workspaceId: number): Promise<boolean>;
-  startStream(messages: import("./ai/types").AIMessage[], workspaceContext?: string, model?: string): Promise<{ streamId: string }>;
-  stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
-  pickFiles(): Promise<string[]>;
-  parseAttachment(filePath: string): Promise<FileReadResult>;
-  buildContext(workspaceId: number): Promise<{ workspaceId: number }>;
-  onStreamChunk(callback: (chunk: import("./ai/windowTypes").AIWorkspaceStreamChunk) => void): () => void;
-}
-
 // ── AI Conversation API (Phase 2-D-1) ────────────────────────────────────────
 
 export interface AiConversationApi {
@@ -439,12 +405,6 @@ export interface OnboardingApi {
   complete(): Promise<void>;
 }
 
-export interface BackupApi {
-  export(options?: import("./backupTypes").SelectiveExportOptions): Promise<import("./backupTypes").BackupResult>;
-  previewImport(): Promise<import("./backupTypes").ImportPreview | null>;
-  import(mode?: import("./backupTypes").ImportMode): Promise<import("./backupTypes").BackupResult>;
-}
-
 export interface SettingsApi {
   getAll(): Promise<{
     autoLaunch: boolean;
@@ -461,13 +421,13 @@ export interface SettingsApi {
 
 export interface WorkspaceApi {
   settings: SettingsApi;
-  backup: BackupApi;
+  backup: import("./backupTypes").BackupApi;
   skills: SkillApi;
   skillCategories: SkillCategoryApi;
   skillProjects: SkillProjectApi;
   aiProviders: AiProviderApi;
-  ai: AIWindowApi;
-  aiWorkspace: AiWorkspaceApi;
+  ai: import("./ai/windowApiTypes").AIWindowApi;
+  aiWorkspace: import("./ai/windowTypes").AiWorkspaceApi;
   aiConversation: AiConversationApi;
   onboarding: OnboardingApi;
   updates: UpdateApi;

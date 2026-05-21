@@ -69,3 +69,17 @@ export interface AIWorkspaceApi {
   /** Listen for stream chunks pushed from main */
   onStreamChunk(callback: (chunk: AIWorkspaceStreamChunk) => void): () => void;
 }
+
+// ── Workspace API (moved from shared/types.ts to break cycle with windowTypes) ─
+
+export interface AiWorkspaceApi {
+  open(workspaceId: number, label: string): Promise<void>;
+  close(workspaceId: number): Promise<void>;
+  isOpen(workspaceId: number): Promise<boolean>;
+  startStream(messages: AIMessage[], workspaceContext?: string, model?: string): Promise<{ streamId: string }>;
+  stopStream(streamId: string): Promise<{ stopped: boolean; reason?: string }>;
+  pickFiles(): Promise<string[]>;
+  parseAttachment(filePath: string): Promise<FileReadResult>;
+  buildContext(workspaceId: number): Promise<{ workspaceId: number }>;
+  onStreamChunk(callback: (chunk: AIWorkspaceStreamChunk) => void): () => void;
+}

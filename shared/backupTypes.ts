@@ -103,3 +103,11 @@ export interface ImportResult {
     skillProjects: number;
   };
 }
+
+// ── IPC API interface (shared/types.ts → backupTypes.ts to break cycle) ─────
+
+export interface BackupApi {
+  export(options?: SelectiveExportOptions): Promise<BackupResult>;
+  previewImport(): Promise<ImportPreview | null>;
+  import(mode?: ImportMode): Promise<BackupResult>;
+}
