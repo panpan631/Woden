@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, ClipboardCopy, Download, FileText, RefreshCw, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, ClipboardCopy, Download, FileText, RefreshCw } from "lucide-react";
 import type { FormStep, SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
 import { pmThinkingSkill } from "../../../shared/skills/builtins/pmThinking";
 import { Button } from "../ui/button";
@@ -20,6 +20,10 @@ import {
   type SkillFormState,
 } from "./skillPromptBuilder";
 import { ChapterChat } from "./ChapterChat";
+import { SkillFormHeader } from "./SkillFormHeader";
+import { SkillModePicker } from "./SkillModePicker";
+import { SkillBackgroundStep } from "./SkillBackgroundStep";
+import { SkillBottomBar } from "./SkillBottomBar";
 
 interface SkillFormRendererProps {
   skill: SkillDefinition;
@@ -200,83 +204,41 @@ export function SkillFormRenderer({
   }, [mode, background, formData, onFormChange]);
 
   if (showModePicker) {
-    return (
-      <div className="flex h-full items-center justify-center bg-[var(--content-bg)] p-8">
-        <div className="grid w-full gap-4 sm:grid-cols-2">
-          <button
-            className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]"
-            onClick={() => void chooseMode("build")}
-          >
-            <div className="text-3xl">🏗️</div>
-            <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">构建模式</h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">从 0 到 1 构建产品，梳理定位、商业模式、需求、路线图和增长路径。</p>
-          </button>
-          <button
-            className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-8 text-left shadow-sm transition hover:bg-[var(--sidebar-hover)]"
-            onClick={() => void chooseMode("analyze")}
-          >
-            <div className="text-3xl">🔍</div>
-            <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">分析模式</h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">对现有产品深度分析，拆解用户、商业模式、竞争、增长和机会风险。</p>
-          </button>
-        </div>
-      </div>
-    );
+    return <SkillModePicker onChooseMode={(mode) => void chooseMode(mode)} />;
   }
 
   if (showBackgroundStep) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-        <Header
-          mode={mode}
-          projectName={projectName}
-          editingName={editingName}
-          saved={saved}
-          copied={copied}
-          onBackToList={onBackToList}
-          onModeChange={(next) => void chooseMode(next)}
-          onEditName={setEditingName}
-          onNameChange={setProjectName}
-          onSaveName={saveProjectName}
-          onCopyPrompt={() => void copyPrompt()}
-          onSavePrompt={() => void savePromptTxt()}
-          onSave={saveCurrentProject}
-        />
-        <main style={{ flex: 1, minWidth: 0, overflowY: "auto", overflowX: "hidden", padding: "32px" }}>
-          <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
-            <section className="rounded-2xl border border-[var(--content-border)] bg-[var(--content-bg)] p-6 shadow-sm" style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
-              <h3 className="text-lg font-semibold text-[var(--text-primary)]">项目背景</h3>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">先把上下文说清楚，后续章节 AI 分析会自动携带这些信息。</p>
-              <div className="mt-5 grid gap-4">
-                {backgroundFields(mode).map((field) => (
-                  <label key={field.id} className="grid gap-2">
-                    <span className="text-sm font-medium text-[var(--text-primary)]">
-                      {field.label}
-                      {field.required && <span className="text-[var(--accent)]"> *</span>}
-                    </span>
-                    <textarea
-                      className="min-h-24 w-full min-w-0 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      value={background[field.id] ?? ""}
-                      onChange={(event) => updateBackground(field.id, event.target.value)}
-                      placeholder={field.placeholder}
-                    />
-                  </label>
-                ))}
-              </div>
-              <div className="mt-6 flex justify-end">
-                <Button variant="primary" onClick={enterChapters}>进入章节 →</Button>
-              </div>
-            </section>
-          </div>
-        </main>
-      </div>
+      <SkillBackgroundStep
+        mode={mode}
+        background={background}
+        onBackgroundChange={updateBackground}
+        onContinue={enterChapters}
+        header={
+          <SkillFormHeader
+            mode={mode}
+            projectName={projectName}
+            editingName={editingName}
+            saved={saved}
+            copied={copied}
+            onBackToList={onBackToList}
+            onModeChange={(next) => void chooseMode(next)}
+            onEditName={setEditingName}
+            onNameChange={setProjectName}
+            onSaveName={saveProjectName}
+            onCopyPrompt={() => void copyPrompt()}
+            onSavePrompt={() => void savePromptTxt()}
+            onSave={saveCurrentProject}
+          />
+        }
+      />
     );
   }
 
   if (showResult) {
     return (
       <div className="flex h-full flex-col bg-[var(--content-bg)]">
-        <Header
+        <SkillFormHeader
           mode={mode}
           projectName={projectName}
           editingName={editingName}
@@ -350,7 +312,7 @@ export function SkillFormRenderer({
   return (
     <div className="flex h-full flex-col bg-[var(--content-bg)]">
       {/* Top toolbar */}
-      <Header
+      <SkillFormHeader
         mode={mode}
         projectName={projectName}
         editingName={editingName}
@@ -513,123 +475,16 @@ export function SkillFormRenderer({
         </main>
       </div>
 
-      {/* Bottom button bar — fixed at bottom of flex column */}
-      <div
-        style={{
-          flexShrink: 0,
-          borderTop: '1px solid var(--content-border)',
-          padding: '16px 24px',
-          backgroundColor: 'var(--content-bg)',
-          display: 'flex',
-          justifyContent: 'flex-end',
-          gap: '8px',
-          alignItems: 'center'
-        }}
-      >
-        <Button
-          onClick={() => void runAiAnalysis()}
-          disabled={!hasApiKey || checkingKey || analyzing}
-          title={!hasApiKey ? "请先在 AI 配置页面填写 API Key" : undefined}
-        >
-          <Sparkles size={15} />
-          {analyzing ? "分析中..." : "✦ AI分析"}
-        </Button>
-        <Button variant="primary" onClick={saveCurrentProject}>
-          {saved ? <Check size={15} /> : <Save size={15} />}
-          {saved ? "已保存" : "保存"}
-        </Button>
-        <Button variant="primary" onClick={() => setShowResult(true)}>
-          完成并查看结果 →
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function Header({
-  mode,
-  projectName,
-  editingName,
-  saved,
-  copied,
-  notice,
-  onBackToList,
-  onModeChange,
-  onEditName,
-  onNameChange,
-  onSaveName,
-  onCopyPrompt,
-  onSavePrompt,
-  onSave,
-}: {
-  mode: FrameworkMode;
-  projectName: string;
-  editingName: boolean;
-  saved: boolean;
-  copied: boolean;
-  notice?: string | null;
-  onBackToList: () => void;
-  onModeChange: (mode: FrameworkMode) => void;
-  onEditName: (value: boolean) => void;
-  onNameChange: (value: string) => void;
-  onSaveName: () => void;
-  onCopyPrompt: () => void;
-  onSavePrompt: () => void;
-  onSave: () => void;
-}) {
-  return (
-    <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBackToList} className="gap-1.5">
-          <ArrowLeft size={14} />
-          返回
-        </Button>
-        <span className="rounded-full bg-[var(--sidebar-active)] px-3 py-1 text-xs font-medium text-[var(--text-primary)]">
-          当前：{modeNames[mode]}
-        </span>
-        {editingName ? (
-          <input
-            className="h-8 min-w-64 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm outline-none"
-            defaultValue={projectName}
-            onChange={(event) => onNameChange(event.target.value)}
-            onBlur={onSaveName}
-            onKeyDown={(event) => { if (event.key === "Enter") onSaveName(); }}
-            autoFocus
-          />
-        ) : (
-          <button
-            className="truncate text-sm font-semibold text-[var(--text-primary)]"
-            onClick={() => onEditName(true)}
-          >
-            {projectName}
-          </button>
-        )}
-        <div className="flex rounded-lg border border-[var(--content-border)] bg-[var(--input-bg)] p-0.5">
-          {(["build", "analyze"] as FrameworkMode[]).map((item) => (
-            <button
-              key={item}
-              className={`rounded-md px-2 py-1 text-xs ${
-                mode === item
-                  ? "bg-[var(--content-bg)] text-[var(--text-primary)] shadow-sm"
-                  : "text-[var(--text-secondary)]"
-              }`}
-              onClick={() => onModeChange(item)}
-            >
-              {modeNames[item]}
-            </button>
-          ))}
-        </div>
-        <Button size="sm" onClick={onCopyPrompt}>
-          <ClipboardCopy size={13} />{copied ? "已复制" : "📋 导出 Prompt"}
-        </Button>
-        <Button size="sm" onClick={onSavePrompt}>
-          <Download size={13} />保存 Prompt
-        </Button>
-        <Button size="sm" onClick={onSave}>
-          <Save size={13} />{saved ? "已保存" : "保存"}
-        </Button>
-      </div>
-      {notice && <p className="text-xs text-[var(--text-secondary)]">{notice}</p>}
+      {/* Bottom button bar */}
+      <SkillBottomBar
+        analyzing={analyzing}
+        hasApiKey={hasApiKey}
+        checkingKey={checkingKey}
+        saved={saved}
+        onAnalyze={() => void runAiAnalysis()}
+        onSave={saveCurrentProject}
+        onFinish={() => setShowResult(true)}
+      />
     </div>
   );
 }
