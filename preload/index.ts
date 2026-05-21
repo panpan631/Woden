@@ -229,6 +229,9 @@ const workspaceApi: WorkspaceApi = {
     /** Phase 2-D-4: Export conversation to a local file. */
     export: (conversationId: string, format: "md" | "txt" | "json") =>
       ipcRenderer.invoke("conversation:export", conversationId, format),
+    /** Phase AI-Chat-Enhanced Sprint 2: Search conversations */
+    search: (workspaceId: number | null, query: string) =>
+      ipcRenderer.invoke("conversation:search", workspaceId, query),
   },
   // ── Onboarding (Phase 2-D-5) ─────────────────────────────────────────
   onboarding: {

@@ -9,6 +9,8 @@ import { Send, Square, Paperclip, X } from "lucide-react";
 import { Button } from "../../ui/button";
 import { cn } from "../../../lib/utils";
 import type { Attachment } from "./types";
+import type { SlashCommand } from "./slash/slashCommands";
+import { AIWorkspaceSlashMenu } from "./slash/AIWorkspaceSlashMenu";
 
 interface AIWorkspaceComposerProps {
   streaming: boolean;
@@ -17,6 +19,10 @@ interface AIWorkspaceComposerProps {
   attachments: Attachment[];
   dragOver: boolean;
   canAcceptImages: boolean;
+  slashMenuOpen: boolean;
+  slashCommands: SlashCommand[];
+  activeSlashIndex: number;
+  onSlashSelect: (id: string) => void;
   onComposerChange: (value: string) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
   onStopGeneration: () => void;
@@ -33,6 +39,10 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
     attachments,
     dragOver,
     canAcceptImages,
+    slashMenuOpen,
+    slashCommands,
+    activeSlashIndex,
+    onSlashSelect,
     onComposerChange,
     onKeyDown,
     onStopGeneration,
@@ -47,7 +57,7 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
   return (
     <div
       className={cn(
-        "border-t border-[var(--content-border)] bg-white px-4 py-3 shrink-0 transition-all",
+        "border-t border-[var(--content-border)] bg-white px-4 py-3 shrink-0 transition-all relative",
         dragOver && "ring-2 ring-[var(--accent)] ring-inset bg-[var(--accent)]/5"
       )}
     >
@@ -57,6 +67,14 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
           松开以上传文件
         </div>
       )}
+
+      {/* Slash Command Menu */}
+      <AIWorkspaceSlashMenu
+        open={slashMenuOpen}
+        commands={slashCommands}
+        activeIndex={activeSlashIndex}
+        onSelect={onSlashSelect}
+      />
 
       {/* Attachment bar */}
       {attachments.length > 0 && (

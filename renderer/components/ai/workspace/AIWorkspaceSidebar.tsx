@@ -2,6 +2,8 @@
  * AIWorkspaceSidebar — conversation list sidebar for AI workspace.
  * Pure presentational component. All state and handlers are passed as props.
  * No IPC, no internal state.
+ *
+ * Phase AI-Chat-Enhanced Sprint 2: search input + search results rendering.
  */
 
 import {
@@ -9,10 +11,15 @@ import {
   Plus,
   ChevronLeft,
   Pin,
+  Search,
+  X,
+  Loader2,
+  Hash,
 } from "lucide-react";
 import { Button } from "../../ui/button";
 import { cn } from "../../../lib/utils";
 import type { ConversationListItem, ExportFormat } from "./types";
+import type { ConversationSearchResult } from "../../../../shared/types";
 import { formatTime } from "./utils";
 
 interface AIWorkspaceSidebarProps {
@@ -27,6 +34,11 @@ interface AIWorkspaceSidebarProps {
   openConversationMenuId: string | null;
   conversationExportMenuId: string | null;
   exporting: boolean;
+  searchQuery: string;
+  searchResults: ConversationSearchResult[];
+  isSearching: boolean;
+  onSearchInput: (query: string) => void;
+  onSearchResultClick: (convId: string) => void;
   onToggleSidebar: () => void;
   onNewConversation: () => void;
   onSwitchConversation: (convId: string) => void;
@@ -55,6 +67,11 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
     openConversationMenuId,
     conversationExportMenuId,
     exporting,
+    searchQuery,
+    searchResults,
+    isSearching,
+    onSearchInput,
+    onSearchResultClick,
     onToggleSidebar,
     onNewConversation,
     onSwitchConversation,
@@ -69,6 +86,8 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
     onExport,
     renameInputRef,
   } = props;
+
+  const isSearchingActive = searchQuery.trim().length > 0;
 
   const renderConversationItem = (item: ConversationListItem) => {
     const conv = item.conversation;
@@ -245,6 +264,30 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
         </Button>
       </div>
 
+      {/* Search Input */}
+      <div className="px-2 pt-1 pb-0">
+        <div className="relative flex items-center">
+          <Search size={13} className="absolute left-2.5 text-[var(--text-secondary)] pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchInput(e.target.value)}
+            placeholder="搜索对话..."
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-[var(--text-primary)] placeholder:text-[#9ca3af] focus:outline-none focus:border-[var(--accent)]"
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSearchInput("")}
+              className="absolute right-1.5 p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              title="清除搜索"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* New Conversation Button */}
       <div className="px-2 py-2">
         <Button
@@ -258,9 +301,53 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
         </Button>
       </div>
 
-      {/* Conversation List */}
+      {/* Conversation List / Search Results */}
       <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
-        {loadingConversations && conversations.length === 0 ? (
+        {isSearchingActive ? (
+          /* ── Search results mode ── */
+          <>
+            {isSearching && (
+              <div className="px-2 py-3 flex items-center justify-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                <Loader2 size={12} className="animate-spin" />
+                <span>搜索中...</span>
+              </div>
+            )}
+            {!isSearching && searchResults.length === 0 && (
+              <div className="px-2 py-8 text-center">
+                <Search size={20} className="mx-auto mb-2 text-[var(--text-secondary)] opacity-60" />
+                <p className="text-xs text-[var(--text-secondary)]">无匹配结果</p>
+              </div>
+            )}
+            {searchResults.map((result) => (
+              <div
+                key={result.conversationId}
+                className="relative flex flex-col gap-0.5 rounded-xl px-3 py-2 cursor-pointer transition-colors text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                onClick={() => onSearchResultClick(result.conversationId)}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {result.isPinned ? (
+                    <Pin size={11} className="shrink-0 text-[var(--text-secondary)] opacity-60" />
+                  ) : (
+                    <Hash size={13} className="shrink-0 opacity-60" />
+                  )}
+                  <span className="truncate text-xs font-medium leading-tight text-[var(--text-primary)]">
+                    {result.title}
+                  </span>
+                  {result.matchCount > 0 && (
+                    <span className="shrink-0 ml-auto text-[10px] font-medium text-[var(--text-secondary)] bg-[var(--content-border)] px-1.5 py-0.5 rounded-full">
+                      {result.matchCount}
+                    </span>
+                  )}
+                </div>
+                {result.snippet && (
+                  <p className="text-[11px] text-[var(--text-secondary)] truncate pl-5 pr-1 leading-tight">
+                    {result.snippet}
+                  </p>
+                )}
+              </div>
+            ))}
+          </>
+        ) : loadingConversations && conversations.length === 0 ? (
           <div className="px-2 py-8 text-center">
             <p className="text-xs text-[var(--text-secondary)]">{"加载中…"}</p>
           </div>

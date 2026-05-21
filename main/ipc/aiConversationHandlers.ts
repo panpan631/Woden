@@ -168,6 +168,20 @@ export function registerAiConversationHandlers(): void {
     }
   );
 
+  // ── Search (Phase AI-Chat-Enhanced Sprint 2) ─────────────────────────────────
+
+  ipcMain.handle(
+    "conversation:search",
+    async (
+      _event,
+      workspaceId: number | null,
+      query: string
+    ): Promise<ReturnType<AIConversationRepository["searchConversationSummaries"]>> => {
+      const repo = await getRepository();
+      return repo.searchConversationSummaries(workspaceId, query);
+    }
+  );
+
   // ── Last active ─────────────────────────────────────────────────────────────
 
   ipcMain.handle(

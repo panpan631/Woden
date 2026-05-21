@@ -12,6 +12,7 @@ import type { Database, SqlValue } from "sql.js";
 import type {
   AIConversation,
   AIConversationMessage,
+  ConversationSearchResult,
   ConversationUsageSummary,
 } from "../shared/types";
 
@@ -39,6 +40,7 @@ import {
   deleteAttachmentsForMessage as deleteAttachmentsForMsgFn,
   deleteAttachmentsForConversation as deleteAttachmentsForConvFn,
 } from "./aiConversationRepositoryAttachments";
+import { searchConversationSummaries as searchHelper } from "./aiConversationRepositorySearch";
 import type { FileAttachmentRow, FileAttachmentInput } from "./aiConversationRepositoryAttachments";
 
 // ── Repository ────────────────────────────────────────────────────────────────
@@ -425,6 +427,19 @@ export class AIConversationRepository {
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
+  }
+
+  // ── Search (Phase AI-Chat-Enhanced Sprint 2) ────────────────────────────────
+
+  /**
+   * Search conversations by title and message content.
+   * Delegates to the feature-local search helper module.
+   */
+  searchConversationSummaries(
+    workspaceId: number | null,
+    query: string
+  ): ConversationSearchResult[] {
+    return searchHelper(this.db, workspaceId, query);
   }
 
   // ── Attachments (Phase AI-Chat-Enhanced Sprint 1) ───────────────────────────

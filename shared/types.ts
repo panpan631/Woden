@@ -226,6 +226,18 @@ export interface ConversationUsageSummary {
   totalCostUsd: number;
 }
 
+// ── Conversation Search Types (Phase AI-Chat-Enhanced Sprint 2) ───────────
+
+export interface ConversationSearchResult {
+  conversationId: string;
+  title: string;
+  workspaceId: number | null;
+  isPinned: boolean;
+  lastOpenedAt: string;
+  snippet: string;
+  matchCount: number;
+}
+
 // ── Conversation Persistence Types (Phase 2-D-1, extended Phase 2-D-2) ────────
 
 export interface AIConversation {
@@ -389,6 +401,8 @@ export interface AiConversationApi {
   getUsageSummary(conversationId: string): Promise<ConversationUsageSummary>;
   /** Phase 2-D-4: Export conversation to a local file. */
   export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
+  /** Phase AI-Chat-Enhanced Sprint 2: Search conversations by title and message content. */
+  search(workspaceId: number | null, query: string): Promise<ConversationSearchResult[]>;
 }
 
 export interface AiProviderApi {

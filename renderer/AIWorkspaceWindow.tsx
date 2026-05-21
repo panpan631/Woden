@@ -30,7 +30,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
-import type { AIConversation, AIConversationMessage, ConversationUsageSummary } from "../shared/types";
+import type { AIConversation, AIConversationMessage, ConversationSearchResult, ConversationUsageSummary } from "../shared/types";
 import { calculateCost } from "../shared/ai/costCalculator";
 import { normalizeModel, getAvailableModels } from "../shared/ai/modelCatalog";
 import { cn } from "./lib/utils";
@@ -49,6 +49,8 @@ import {
   calculateContextBudget,
   truncateAttachmentContent,
 } from "../shared/ai/contextBudget";
+import { debounce } from "./components/ai/workspace/search/searchHelpers";
+import { filterSlashCommands } from "./components/ai/workspace/slash/slashCommands";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -127,6 +129,93 @@ export function AIWorkspaceWindow() {
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  // ── Phase AI-Chat-Enhanced Sprint 2: Search state ──────────────────────
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ConversationSearchResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchRequestIdRef = useRef(0);
+
+  const debouncedSearch = useMemo(
+    () =>
+      debounce(async (query: string, workspaceId: number | null) => {
+        const requestId = ++searchRequestIdRef.current;
+        const results = await window.workspace.aiConversation.search(workspaceId, query);
+        if (requestId !== searchRequestIdRef.current) return;
+        setSearchResults(results);
+        setIsSearching(false);
+      }, 250),
+    []
+  );
+
+  const handleSearchInput = useCallback(
+    (query: string) => {
+      setSearchQuery(query);
+      if (!query.trim()) {
+        setSearchResults([]);
+        setIsSearching(false);
+        return;
+      }
+      setIsSearching(true);
+      debouncedSearch(query, effectiveWorkspaceId);
+    },
+    [effectiveWorkspaceId, debouncedSearch]
+  );
+
+  // ── Phase AI-Chat-Enhanced Sprint 2: Slash command state ───────────────
+  const [slashMenuOpen, setSlashMenuOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState("");
+  const [activeSlashIndex, setActiveSlashIndex] = useState(0);
+
+  const filteredSlashCommands = useMemo(
+    () => filterSlashCommands(slashQuery),
+    [slashQuery]
+  );
+
+  const handleSlashSelect = useCallback(
+    (commandId: string) => {
+      setSlashMenuOpen(false);
+      setSlashQuery("");
+      setInput("");
+      switch (commandId) {
+        case "clear": {
+          // clear: delete all messages in current conversation
+          if (activeConversationId) {
+            window.workspace.aiConversation
+              .deleteMessages(activeConversationId)
+              .then(() => {
+                setMessages([]);
+                setConversationUsage(null);
+              })
+              .catch((err) => console.warn("Failed to clear messages:", err));
+          }
+          break;
+        }
+        case "save":
+          setError("保存功能即将推出");
+          break;
+        case "export":
+          setExportMenuOpen(true);
+          break;
+        case "analyze":
+          setError("分析功能即将推出");
+          break;
+      }
+    },
+    [activeConversationId]
+  );
+
+  const handleComposerChange = useCallback((value: string) => {
+    if (value.startsWith("/")) {
+      setSlashMenuOpen(true);
+      setSlashQuery(value.slice(1));
+      setActiveSlashIndex(0);
+    } else {
+      setSlashMenuOpen(false);
+      setSlashQuery("");
+    }
+    setInput(value);
+  }, []);
 
   // ── Load conversations on mount ────────────────────────────────────────
 
@@ -391,6 +480,13 @@ export function AIWorkspaceWindow() {
       setExportSuccess(null);
     },
     [activeConversationId, loadConversations, loadConversationUsage]
+  );
+
+  const handleSearchResultClick = useCallback(
+    (convId: string) => {
+      void switchConversation(convId);
+    },
+    [switchConversation]
   );
 
   // ── Create new conversation ───────────────────────────────────────────
@@ -909,12 +1005,56 @@ export function AIWorkspaceWindow() {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // Slash menu keyboard navigation
+      if (slashMenuOpen) {
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setActiveSlashIndex((prev) =>
+            prev <= 0 ? filteredSlashCommands.length - 1 : prev - 1
+          );
+          return;
+        }
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setActiveSlashIndex((prev) =>
+            prev >= filteredSlashCommands.length - 1 ? 0 : prev + 1
+          );
+          return;
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          if (filteredSlashCommands[activeSlashIndex]) {
+            handleSlashSelect(filteredSlashCommands[activeSlashIndex].id);
+          }
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          if (filteredSlashCommands[activeSlashIndex]) {
+            handleSlashSelect(filteredSlashCommands[activeSlashIndex].id);
+          }
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setSlashMenuOpen(false);
+          setSlashQuery("");
+          return;
+        }
+        // Shift+Enter: do not intercept (preserve newline)
+        if (e.key === "Enter" && e.shiftKey) {
+          return;
+        }
+        // All other keys: do not intercept
+        return;
+      }
+
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         void handleSend();
       }
     },
-    [handleSend]
+    [handleSend, slashMenuOpen, filteredSlashCommands, activeSlashIndex, handleSlashSelect]
   );
 
   if (loading) {
@@ -946,6 +1086,11 @@ export function AIWorkspaceWindow() {
         openConversationMenuId={openConversationMenuId}
         conversationExportMenuId={null}
         exporting={false}
+        searchQuery={searchQuery}
+        searchResults={searchResults}
+        isSearching={isSearching}
+        onSearchInput={handleSearchInput}
+        onSearchResultClick={handleSearchResultClick}
         onToggleSidebar={() => setSidebarOpen(false)}
         onNewConversation={handleNewConversation}
         onSwitchConversation={switchConversation}
@@ -1014,7 +1159,11 @@ export function AIWorkspaceWindow() {
           attachments={attachments}
           dragOver={dragOver}
           canAcceptImages={supportsVision}
-          onComposerChange={setInput}
+          slashMenuOpen={slashMenuOpen}
+          slashCommands={filteredSlashCommands}
+          activeSlashIndex={activeSlashIndex}
+          onSlashSelect={handleSlashSelect}
+          onComposerChange={handleComposerChange}
           onKeyDown={handleKeyDown}
           onStopGeneration={handleStop}
           onSend={() => void handleSend()}
