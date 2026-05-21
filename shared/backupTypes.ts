@@ -5,7 +5,7 @@
  * all application data (workspaces, knowledge vault, conversations).
  */
 
-import type { Workspace, VaultItem, AIConversation, AIConversationMessage, AiProviderRecord } from "./types";
+import type { Workspace, VaultItem, AIConversation, AIConversationMessage, AiProviderRecord } from "./coreTypes";
 import type { SkillProjectRecord } from "./skills/types";
 
 /**

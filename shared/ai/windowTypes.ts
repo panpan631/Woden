@@ -11,7 +11,7 @@
  */
 
 import type { AIMessage, AIResponse } from "./types";
-import type { FileReadResult } from "../../shared/types";
+import type { FileReadResult } from "../fileTypes";
 
 // ── AI Session Data (used by AI Window API) ──────────────────────────────
 // TODO: define richer fields once session persistence is finalized
