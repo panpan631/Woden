@@ -1,0 +1,143 @@
+/**
+ * AIWorkspaceHeader — chat header bar for AI workspace.
+ * Pure presentational component. All state and handlers are passed as props.
+ * No IPC, no internal state.
+ */
+
+import {
+  Bot,
+  ChevronRight,
+  Download,
+} from "lucide-react";
+import type { ConversationUsageSummary } from "../../../../shared/types";
+import { formatTokenCount, formatCost } from "../../../../shared/ai/costCalculator";
+import { ModelSelector } from "../../ai/ModelSelector";
+import { Button } from "../../ui/button";
+import type { ExportFormat } from "./types";
+import type { ConversationListItem } from "./types";
+import type { AIModelOption } from "../../../../shared/ai/modelCatalog";
+
+interface AIWorkspaceHeaderProps {
+  sidebarOpen: boolean;
+  activeConversationId: string | null;
+  conversations: ConversationListItem[];
+  conversationUsage: ConversationUsageSummary | null;
+  label: string;
+  selectedModel: string;
+  configuredModels: AIModelOption[];
+  messagesCount: number;
+  exporting: boolean;
+  exportMenuOpen: boolean;
+  onToggleSidebar: () => void;
+  onModelChange: (model: string) => void;
+  onExportMenuToggle: () => void;
+  onExport: (format: ExportFormat) => void;
+  exportMenuRef: React.RefObject<HTMLDivElement | null>;
+}
+
+export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
+  const {
+    sidebarOpen,
+    activeConversationId,
+    conversations,
+    conversationUsage,
+    label,
+    selectedModel,
+    configuredModels,
+    messagesCount,
+    exporting,
+    exportMenuOpen,
+    onToggleSidebar,
+    onModelChange,
+    onExportMenuToggle,
+    onExport,
+    exportMenuRef,
+  } = props;
+
+  const activeTitle = activeConversationId
+    ? conversations.find((c) => c.conversation.id === activeConversationId)?.conversation.title ?? label
+    : label;
+
+  return (
+    <header className="flex items-center justify-between border-b border-[var(--content-border)] bg-white px-4 py-3 shrink-0">
+      <div className="flex items-center gap-3">
+        {!sidebarOpen && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onToggleSidebar}
+            className="h-6 w-6 p-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            title="展开侧栏"
+          >
+            <ChevronRight size={14} />
+          </Button>
+        )}
+        <div className="flex items-center gap-2">
+          <Bot size={18} className="text-[var(--text-secondary)]" />
+          <h1 className="text-sm font-semibold text-[var(--text-primary)]">
+            {activeTitle}
+          </h1>
+        </div>
+        {activeConversationId && conversationUsage && (conversationUsage.totalTokens !== null && conversationUsage.totalTokens > 0) && (
+          <div className="hidden sm:flex items-center gap-2 ml-2 text-[10px] text-[var(--text-secondary)] border-l border-[var(--content-border)] pl-3">
+            <span>
+              {formatTokenCount(conversationUsage.totalTokens) + " tokens"}
+            </span>
+            {conversationUsage.totalCostUsd !== null && conversationUsage.totalCostUsd > 0 && (
+              <span>{formatCost(conversationUsage.totalCostUsd)}</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        {/* Phase 2-D-3: Model Selector */}
+        {activeConversationId && (
+          <ModelSelector value={selectedModel} onChange={onModelChange} models={configuredModels} />
+        )}
+
+        {/* Phase 2-D-4: Export Button */}
+        {activeConversationId && messagesCount > 0 && (
+          <div className="relative" ref={exportMenuRef}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onExportMenuToggle}
+              disabled={exporting}
+              className="h-7 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              title="导出对话"
+            >
+              <Download size={13} />
+              <span className="hidden sm:inline">导出</span>
+            </Button>
+            {exportMenuOpen && (
+              <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50 py-1">
+                <button
+                  type="button"
+                  onClick={() => onExport("md")}
+                  className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  Markdown (.md)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExport("txt")}
+                  className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  纯文本 (.txt)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExport("json")}
+                  className="w-full text-left px-3 py-1.5 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
+                >
+                  JSON (.json)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

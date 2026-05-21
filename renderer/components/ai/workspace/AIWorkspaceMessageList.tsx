@@ -1,0 +1,155 @@
+/**
+ * AIWorkspaceMessageList — messages area for AI workspace.
+ * Renders message bubbles (user/assistant), streaming indicator, and empty state.
+ * Pure presentational component. All state and handlers are passed as props.
+ * No IPC, no internal state.
+ */
+
+import { Bot, User } from "lucide-react";
+import type { AIConversationMessage } from "../../../../shared/types";
+import { MarkdownRenderer } from "../../ai/MarkdownRenderer";
+import { cn } from "../../../lib/utils";
+import { formatTime } from "./utils";
+
+interface AIWorkspaceMessageListProps {
+  messages: AIConversationMessage[];
+  streaming: boolean;
+  streamingContent: string;
+  activeConversationId: string | null;
+  copiedMessageId: string | null;
+  chatEndRef: React.RefObject<HTMLDivElement | null>;
+  onCopyMessage: (messageId: string, content: string) => void;
+}
+
+/**
+ * formatTokenCount — local helper for rendering token usage badge.
+ * Mirrors the shared/costCalculator formatTokenCount but returns just the formatted string.
+ */
+function localFormatTokenCount(count: number): string {
+  if (count >= 1_000_000) return (count / 1_000_000).toFixed(1) + "M";
+  if (count >= 1_000) return (count / 1_000).toFixed(1) + "K";
+  return String(count);
+}
+
+/**
+ * formatCost — local helper for rendering cost badge.
+ * Mirrors shared/costCalculator formatCost.
+ */
+function localFormatCost(usd: number): string {
+  if (usd >= 0.01) return "$" + usd.toFixed(2);
+  // formatCost in costCalculator does 4 decimal places for tiny costs
+  return "$" + usd.toFixed(4);
+}
+
+function renderMessageUsage(msg: AIConversationMessage) {
+  if ((!msg.totalTokens || msg.totalTokens === 0) && (!msg.estimatedCostUsd || msg.estimatedCostUsd === 0)) return null;
+  const tokens = msg.totalTokens && msg.totalTokens > 0 ? localFormatTokenCount(msg.totalTokens) + " tokens" : null;
+  const cost = msg.estimatedCostUsd != null && msg.estimatedCostUsd > 0 ? localFormatCost(msg.estimatedCostUsd) : null;
+  if (!tokens && !cost) return null;
+  const parts: string[] = [];
+  if (tokens) parts.push(tokens);
+  if (cost) parts.push(cost);
+  return (
+    <p className="text-[10px] text-[var(--text-secondary)] mt-1">
+      {parts.join(" · ")}
+    </p>
+  );
+}
+
+export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
+  const {
+    messages,
+    streaming,
+    streamingContent,
+    activeConversationId,
+    copiedMessageId,
+    chatEndRef,
+    onCopyMessage,
+  } = props;
+
+  return (
+    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+      {messages.length === 0 && !streaming ? (
+        <div className="flex h-full items-center justify-center">
+          <div className="text-center max-w-sm">
+            <Bot size={40} className="mx-auto mb-4 text-[var(--text-secondary)] opacity-60" />
+            <h2 className="text-base font-medium text-[var(--text-primary)] mb-1">
+              {activeConversationId ? "开始对话" : "创建工作区AI对话"}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              {activeConversationId
+                ? "在下方输入消息，与AI助手讨论工作区相关的问题。"
+                : "点击左侧「新建对话」按钮开始。支持文件拖拽、粘贴附件等。\n\n工作区AI会基于您的工作区上下文进行智能分析。"}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {messages.map((msg) => (
+            <div
+              key={msg.id || Math.random().toString()}
+              className={cn(
+                "flex gap-3",
+                msg.role === "user" ? "justify-end" : "justify-start"
+              )}
+            >
+              {msg.role === "assistant" && (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                  <Bot size={14} className="text-[var(--text-secondary)]" />
+                </div>
+              )}
+              <div
+                className={cn(
+                  "max-w-[75%] rounded-2xl px-4 py-2.5",
+                  msg.role === "user"
+                    ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-br-md"
+                    : "bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md"
+                )}
+              >
+                <div className="min-w-0">
+                  {msg.role === "assistant" ? (
+                    <MarkdownRenderer content={msg.content} />
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                  )}
+                  {msg.role === "assistant" && renderMessageUsage(msg)}
+                  <div className="flex items-center gap-2 mt-1">
+                    <p className="text-[10px] text-[var(--text-secondary)]">
+                      {formatTime(msg.createdAt)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onCopyMessage(msg.id, msg.content)}
+                      className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
+                    >
+                      {copiedMessageId === msg.id ? "已复制" : "复制"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {msg.role === "user" && (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                  <User size={14} className="text-[var(--text-secondary)]" />
+                </div>
+              )}
+            </div>
+          ))}
+
+          {/* Streaming message */}
+          {streaming && streamingContent && (
+            <div className="flex gap-3 justify-start">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--sidebar-active)]">
+                <Bot size={14} className="text-[var(--text-secondary)]" />
+              </div>
+              <div className="max-w-[75%] rounded-2xl px-4 py-2.5 bg-white border border-[var(--content-border)] text-[var(--text-primary)] rounded-bl-md">
+                <MarkdownRenderer content={streamingContent} />
+                <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      <div ref={chatEndRef} />
+    </div>
+  );
+}
