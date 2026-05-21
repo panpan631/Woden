@@ -1,13 +1,17 @@
 /**
  * AIWorkspaceMessageList — messages area for AI workspace.
  * Renders message bubbles (user/assistant), streaming indicator, and empty state.
- * Pure presentational component. All state and handlers are passed as props.
- * No IPC, no internal state.
+ * Completed assistant messages render as logical blocks (Sprint 4).
+ * Streaming messages use the existing MarkdownRenderer.
+ * Block bookmark state is local UI-only, not persisted.
  */
 
 import { Bookmark, Bot, Pin, User } from "lucide-react";
+import { useMemo, useState, useCallback } from "react";
 import type { AIConversationMessage } from "../../../../shared/types";
 import { MarkdownRenderer } from "../../ai/MarkdownRenderer";
+import { parseMessageBlocks } from "../blocks/messageBlocks";
+import AIOutputBlock from "../blocks/AIOutputBlock";
 import { cn } from "../../../lib/utils";
 import { formatTime } from "./utils";
 
@@ -57,6 +61,48 @@ function renderMessageUsage(msg: AIConversationMessage) {
     <p className="text-[10px] text-[var(--text-secondary)] mt-1">
       {parts.join(" · ")}
     </p>
+  );
+}
+
+/**
+ * CompletedAssistantBlockList — extracted child component for rendering
+ * block-based content for a single completed assistant message.
+ * Uses useMemo to avoid re-parsing on unrelated state changes.
+ */
+function CompletedAssistantBlockList({ content }: { content: string }) {
+  const [bookmarkedBlockIds, setBookmarkedBlockIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const blocks = useMemo(() => parseMessageBlocks(content), [content]);
+
+  const toggleBlockBookmark = useCallback((blockId: string) => {
+    setBookmarkedBlockIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(blockId)) {
+        next.delete(blockId);
+      } else {
+        next.add(blockId);
+      }
+      return next;
+    });
+  }, []);
+
+  if (blocks.length === 0) {
+    return <MarkdownRenderer content={content} />;
+  }
+
+  return (
+    <div className="space-y-1">
+      {blocks.map((block) => (
+        <AIOutputBlock
+          key={block.id}
+          block={block}
+          bookmarked={bookmarkedBlockIds.has(block.id)}
+          onToggleBookmark={toggleBlockBookmark}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -135,7 +181,7 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
               >
                 <div className="min-w-0">
                   {msg.role === "assistant" ? (
-                    <MarkdownRenderer content={msg.content} />
+                    <CompletedAssistantBlockList content={msg.content} />
                   ) : (
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                   )}
