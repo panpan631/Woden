@@ -34,8 +34,6 @@ import {
   Send,
   Square,
   User,
-  X,
-  File as FileIcon,
   MessageSquare,
   Plus,
   Check,
@@ -53,40 +51,13 @@ import { MarkdownRenderer } from "./components/ai/MarkdownRenderer";
 import { Button } from "./components/ui/button";
 import { getAvailableModels } from "../shared/ai/modelCatalog";
 import { cn } from "./lib/utils";
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-interface Attachment {
-  name: string;
-  path: string;
-  content: string;
-}
-
-interface ConversationListItem {
-  conversation: AIConversation;
-  messages: AIConversationMessage[];
-}
-
-type ExportFormat = "md" | "txt" | "json";
-
-// ── Auto-title helper (pure function, no IPC) ────────────────────────────────
-
-export function generateAutoTitle(content: string): string {
-  const cleaned = content.replace(/\s+/g, " ").trim();
-  if (cleaned.length <= 40) return cleaned;
-  return cleaned.slice(0, 40) + "…";
-}
-
-// ── URL parameter parsing ────────────────────────────────────────────────────
-
-function getUrlParams(): { workspaceId: number; label: string } {
-  const hash = window.location.hash;
-  const searchParams = new URLSearchParams(hash.split("?")[1] ?? "");
-  return {
-    workspaceId: parseInt(searchParams.get("workspaceId") ?? "0", 10),
-    label: searchParams.get("label") ?? "AI 助手",
-  };
-}
+import type { Attachment, ConversationListItem, ExportFormat } from "./components/ai/workspace/types";
+import { generateAutoTitle, getUrlParams } from "./components/ai/workspace/utils";
+import { AIWorkspaceUnavailableState } from "./components/ai/workspace/AIWorkspaceUnavailableState";
+import { AIWorkspaceLoadingState } from "./components/ai/workspace/AIWorkspaceLoadingState";
+import { AIWorkspaceExportSuccessBanner } from "./components/ai/workspace/AIWorkspaceExportSuccessBanner";
+import { AIWorkspaceErrorBanner } from "./components/ai/workspace/AIWorkspaceErrorBanner";
+import { AIWorkspaceAttachmentTray } from "./components/ai/workspace/AIWorkspaceAttachmentTray";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -101,19 +72,7 @@ export function AIWorkspaceWindow() {
     !window.workspace.aiWorkspace ||
     typeof window.workspace.aiWorkspace.startStream !== "function"
   ) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
-        <div className="max-w-sm text-center px-6">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50">
-            <Bot size={24} className="text-red-400" />
-          </div>
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">AI 工作空间 API 未就绪</h3>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-            预加载脚本可能未正确加载。请检查 preload 路径配置并重启应用。
-          </p>
-        </div>
-      </div>
-    );
+    return <AIWorkspaceUnavailableState />;
   }
   // ── End defensive guard ──────────────────────────────────────────────
 
@@ -926,14 +885,7 @@ export function AIWorkspaceWindow() {
   }, [openConversationMenuId]);
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[var(--content-bg)]">
-        <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-          <Bot size={18} className="animate-pulse" />
-          {"正在加载…"}
-        </div>
-      </div>
-    );
+    return <AIWorkspaceLoadingState />;
   }
 
   // ── Render ──────────────────────────────────────────────────────────────
@@ -1206,12 +1158,7 @@ export function AIWorkspaceWindow() {
 
         {/* Export Success Banner */}
         {exportSuccess && (
-          <div className="bg-green-50 border-b border-green-200 px-4 py-2">
-            <p className="text-xs text-green-700 flex items-center gap-1">
-              <Check size={12} className="text-green-500" />
-              {exportSuccess}
-            </p>
-          </div>
+          <AIWorkspaceExportSuccessBanner message={exportSuccess} />
         )}
 
         {/* Messages Area */}
@@ -1301,41 +1248,11 @@ export function AIWorkspaceWindow() {
 
         {/* Error Banner */}
         {error && (
-          <div className="mx-4 mb-2">
-            <div className="flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2">
-              <span className="text-xs text-red-600 flex-1">{error}</span>
-              <button
-                type="button"
-                onClick={() => setError(null)}
-                className="text-red-400 hover:text-red-600"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
+          <AIWorkspaceErrorBanner error={error} onDismiss={() => setError(null)} />
         )}
 
         {/* Attachments */}
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-2 px-4 pb-2">
-            {attachments.map((att, idx) => (
-              <div
-                key={idx}
-                className="flex items-center gap-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] px-2.5 py-1.5 text-xs text-[var(--sidebar-text)]"
-              >
-                <FileIcon size={12} />
-                <span className="max-w-[120px] truncate">{att.name}</span>
-                <button
-                  type="button"
-                  onClick={() => removeAttachment(idx)}
-                  className="text-[var(--text-secondary)] hover:text-red-500 ml-0.5"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <AIWorkspaceAttachmentTray attachments={attachments} onRemove={removeAttachment} />
 
         {/* Input Area */}
         <div className="border-t border-[var(--content-border)] bg-white px-4 py-3">
