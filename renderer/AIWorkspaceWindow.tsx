@@ -97,6 +97,9 @@ export function AIWorkspaceWindow() {
   // Phase 2-D-2: Conversation usage summary
   const [conversationUsage, setConversationUsage] = useState<ConversationUsageSummary | null>(null);
 
+  // Phase AI-Chat-Enhanced Sprint 3: Bookmark & Pin
+  const [bookmarkPanelOpen, setBookmarkPanelOpen] = useState(false);
+
   // Phase 2-D-3: Model switching
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
   const [customModel, setCustomModel] = useState<string | undefined>(undefined);
@@ -627,6 +630,67 @@ export function AIWorkspaceWindow() {
     }
   }, []);
 
+  // ── Phase AI-Chat-Enhanced Sprint 3: Bookmark & Pin handlers ────────────
+
+  const handleBookmarkMessage = useCallback(
+    async (messageId: string, bookmarked: boolean) => {
+      try {
+        if (bookmarked) {
+          await window.workspace.aiConversation.bookmarkMessage(messageId);
+        } else {
+          await window.workspace.aiConversation.unbookmarkMessage(messageId);
+        }
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId ? { ...m, isBookmarked: bookmarked } : m
+          )
+        );
+      } catch (err) {
+        console.warn("Failed to toggle bookmark:", err);
+      }
+    },
+    []
+  );
+
+  const handlePinMessage = useCallback(
+    async (messageId: string, pinned: boolean) => {
+      try {
+        if (pinned) {
+          await window.workspace.aiConversation.pinMessage(messageId);
+        } else {
+          await window.workspace.aiConversation.unpinMessage(messageId);
+        }
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId ? { ...m, isPinned: pinned } : m
+          )
+        );
+      } catch (err) {
+        console.warn("Failed to toggle pin:", err);
+      }
+    },
+    []
+  );
+
+  const handleScrollToMessage = useCallback((messageId: string) => {
+    const el = document.querySelector(`[data-message-id="${messageId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, []);
+
+  // ── Derived bookmark/pin lists ───────────────────────────────────────────
+
+  const pinnedMessages = useMemo(
+    () => messages.filter((m) => m.isPinned),
+    [messages]
+  );
+
+  const bookmarkedMessages = useMemo(
+    () => messages.filter((m) => m.isBookmarked),
+    [messages]
+  );
+
   // ── Phase 2-D-4: Export conversation ──────────────────────────────────
 
   const handleExport = useCallback(
@@ -1120,11 +1184,16 @@ export function AIWorkspaceWindow() {
           messagesCount={messages.length}
           exporting={exporting}
           exportMenuOpen={exportMenuOpen}
+          bookmarkPanelOpen={bookmarkPanelOpen}
+          bookmarkedMessages={bookmarkedMessages}
           onToggleSidebar={() => setSidebarOpen(true)}
           onModelChange={handleModelChange}
           onExportMenuToggle={() => setExportMenuOpen((prev) => !prev)}
           onExport={(format) => void handleExport(format)}
           exportMenuRef={exportMenuRef}
+          onOpenBookmarkPanel={() => setBookmarkPanelOpen(true)}
+          onCloseBookmarkPanel={() => setBookmarkPanelOpen(false)}
+          onBookmarkItemClick={handleScrollToMessage}
         />
 
         {/* Export Success Banner */}
@@ -1141,6 +1210,10 @@ export function AIWorkspaceWindow() {
           copiedMessageId={copiedMessageId}
           chatEndRef={chatEndRef}
           onCopyMessage={handleCopyMessage}
+          onBookmarkMessage={handleBookmarkMessage}
+          onPinMessage={handlePinMessage}
+          pinnedMessages={pinnedMessages}
+          onPinnedMessageClick={handleScrollToMessage}
         />
 
         {/* Error Banner */}

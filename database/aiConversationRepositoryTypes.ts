@@ -28,4 +28,7 @@ export interface MessageRow {
   completionTokens: number | null;
   totalTokens: number | null;
   estimatedCostUsd: number | null;
+  // Phase AI-Chat-Enhanced Sprint 3: Message bookmark / pin
+  isBookmarked: number;
+  isPinned: number;
 }

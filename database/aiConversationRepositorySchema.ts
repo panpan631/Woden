@@ -131,6 +131,21 @@ export function runSafeMigrations(
     "isPinned",
     "INTEGER NOT NULL DEFAULT 0"
   );
+  // Phase AI-Chat-Enhanced Sprint 3: Message bookmark / pin
+  addColumnIfNotExists(
+    db,
+    queryFn,
+    "ai_conversation_messages",
+    "isBookmarked",
+    "INTEGER NOT NULL DEFAULT 0"
+  );
+  addColumnIfNotExists(
+    db,
+    queryFn,
+    "ai_conversation_messages",
+    "isPinned",
+    "INTEGER NOT NULL DEFAULT 0"
+  );
 }
 
 /**

@@ -216,6 +216,38 @@ export function registerAiConversationHandlers(): void {
     }
   );
 
+  // ── Bookmark / Pin (Phase AI-Chat-Enhanced Sprint 3) ─────────────────────
+
+  ipcMain.handle("conversation:bookmarkMessage", async (_event, messageId: string) => {
+    const repo = await getRepository();
+    repo.bookmarkMessage(messageId);
+  });
+
+  ipcMain.handle("conversation:unbookmarkMessage", async (_event, messageId: string) => {
+    const repo = await getRepository();
+    repo.unbookmarkMessage(messageId);
+  });
+
+  ipcMain.handle("conversation:pinMessage", async (_event, messageId: string) => {
+    const repo = await getRepository();
+    repo.pinMessage(messageId);
+  });
+
+  ipcMain.handle("conversation:unpinMessage", async (_event, messageId: string) => {
+    const repo = await getRepository();
+    repo.unpinMessage(messageId);
+  });
+
+  ipcMain.handle("conversation:getBookmarkedMessages", async (_event, conversationId: string) => {
+    const repo = await getRepository();
+    return repo.getBookmarkedMessages(conversationId);
+  });
+
+  ipcMain.handle("conversation:getPinnedMessages", async (_event, conversationId: string) => {
+    const repo = await getRepository();
+    return repo.getPinnedMessages(conversationId);
+  });
+
   // ── Export (Phase 2-D-4) ──────────────────────────────────────────────────
 
   ipcMain.handle(

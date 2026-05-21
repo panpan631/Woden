@@ -5,7 +5,7 @@
  * No IPC, no internal state.
  */
 
-import { Bot, User } from "lucide-react";
+import { Bookmark, Bot, Pin, User } from "lucide-react";
 import type { AIConversationMessage } from "../../../../shared/types";
 import { MarkdownRenderer } from "../../ai/MarkdownRenderer";
 import { cn } from "../../../lib/utils";
@@ -19,6 +19,10 @@ interface AIWorkspaceMessageListProps {
   copiedMessageId: string | null;
   chatEndRef: React.RefObject<HTMLDivElement | null>;
   onCopyMessage: (messageId: string, content: string) => void;
+  onBookmarkMessage: (messageId: string, bookmarked: boolean) => void;
+  onPinMessage: (messageId: string, pinned: boolean) => void;
+  pinnedMessages: AIConversationMessage[];
+  onPinnedMessageClick: (messageId: string) => void;
 }
 
 /**
@@ -65,6 +69,10 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
     copiedMessageId,
     chatEndRef,
     onCopyMessage,
+    onBookmarkMessage,
+    onPinMessage,
+    pinnedMessages,
+    onPinnedMessageClick,
   } = props;
 
   return (
@@ -85,9 +93,28 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
         </div>
       ) : (
         <>
+          {/* Pinned Messages Summary Bar */}
+          {pinnedMessages.length > 0 && (
+            <div className="bg-[var(--sidebar-hover)] rounded-lg px-3 py-2 border border-[var(--content-border)]">
+              <p className="text-xs font-medium text-[var(--text-secondary)] mb-1">已置顶</p>
+              <div className="flex flex-wrap gap-2">
+                {pinnedMessages.map((pm) => (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() => onPinnedMessageClick(pm.id)}
+                    className="text-xs text-[var(--accent)] hover:underline bg-transparent border-none p-0 cursor-pointer truncate max-w-[60ch]"
+                  >
+                    {pm.content.length > 60 ? pm.content.slice(0, 60) + "..." : pm.content}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {messages.map((msg) => (
             <div
               key={msg.id || Math.random().toString()}
+              data-message-id={msg.id}
               className={cn(
                 "flex gap-3",
                 msg.role === "user" ? "justify-end" : "justify-start"
@@ -117,6 +144,22 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
                     <p className="text-[10px] text-[var(--text-secondary)]">
                       {formatTime(msg.createdAt)}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
+                      className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                      title={msg.isBookmarked ? "取消收藏" : "收藏"}
+                    >
+                      <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPinMessage(msg.id, !msg.isPinned)}
+                      className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                      title={msg.isPinned ? "取消置顶" : "置顶"}
+                    >
+                      <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onCopyMessage(msg.id, msg.content)}

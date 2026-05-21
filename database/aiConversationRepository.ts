@@ -41,6 +41,14 @@ import {
   deleteAttachmentsForConversation as deleteAttachmentsForConvFn,
 } from "./aiConversationRepositoryAttachments";
 import { searchConversationSummaries as searchHelper } from "./aiConversationRepositorySearch";
+import {
+  bookmarkMessage as bookmarkMsg,
+  unbookmarkMessage as unbookmarkMsg,
+  pinMessage as pinMsg,
+  unpinMessage as unpinMsg,
+  getBookmarkedMessages as getBookmarkedMsgs,
+  getPinnedMessages as getPinnedMsgs,
+} from "./aiConversationRepositoryMessageFlags";
 import type { FileAttachmentRow, FileAttachmentInput } from "./aiConversationRepositoryAttachments";
 
 // ── Repository ────────────────────────────────────────────────────────────────
@@ -427,6 +435,32 @@ export class AIConversationRepository {
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
+  }
+
+  // ── Message Bookmarks & Pins (Phase AI-Chat-Enhanced Sprint 3) ─────────────
+
+  bookmarkMessage(messageId: string): void {
+    bookmarkMsg(this.db, () => this.persist(), messageId);
+  }
+
+  unbookmarkMessage(messageId: string): void {
+    unbookmarkMsg(this.db, () => this.persist(), messageId);
+  }
+
+  pinMessage(messageId: string): void {
+    pinMsg(this.db, () => this.persist(), messageId);
+  }
+
+  unpinMessage(messageId: string): void {
+    unpinMsg(this.db, () => this.persist(), messageId);
+  }
+
+  getBookmarkedMessages(conversationId: string): AIConversationMessage[] {
+    return getBookmarkedMsgs(this.db, conversationId);
+  }
+
+  getPinnedMessages(conversationId: string): AIConversationMessage[] {
+    return getPinnedMsgs(this.db, conversationId);
   }
 
   // ── Search (Phase AI-Chat-Enhanced Sprint 2) ────────────────────────────────

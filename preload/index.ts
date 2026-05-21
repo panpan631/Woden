@@ -232,6 +232,19 @@ const workspaceApi: WorkspaceApi = {
     /** Phase AI-Chat-Enhanced Sprint 2: Search conversations */
     search: (workspaceId: number | null, query: string) =>
       ipcRenderer.invoke("conversation:search", workspaceId, query),
+    /** Phase AI-Chat-Enhanced Sprint 3: Message bookmark / pin */
+    bookmarkMessage: (messageId: string) =>
+      ipcRenderer.invoke("conversation:bookmarkMessage", messageId),
+    unbookmarkMessage: (messageId: string) =>
+      ipcRenderer.invoke("conversation:unbookmarkMessage", messageId),
+    pinMessage: (messageId: string) =>
+      ipcRenderer.invoke("conversation:pinMessage", messageId),
+    unpinMessage: (messageId: string) =>
+      ipcRenderer.invoke("conversation:unpinMessage", messageId),
+    getBookmarkedMessages: (conversationId: string) =>
+      ipcRenderer.invoke("conversation:getBookmarkedMessages", conversationId),
+    getPinnedMessages: (conversationId: string) =>
+      ipcRenderer.invoke("conversation:getPinnedMessages", conversationId),
   },
   // ── Onboarding (Phase 2-D-5) ─────────────────────────────────────────
   onboarding: {

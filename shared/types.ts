@@ -267,6 +267,9 @@ export interface AIConversationMessage {
   completionTokens?: number | null;
   totalTokens?: number | null;
   estimatedCostUsd?: number | null;
+  // Phase AI-Chat-Enhanced Sprint 3: Message bookmark / pin
+  isBookmarked?: boolean;
+  isPinned?: boolean;
 }
 
 export interface AIConversationRepository {
@@ -403,6 +406,18 @@ export interface AiConversationApi {
   export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
   /** Phase AI-Chat-Enhanced Sprint 2: Search conversations by title and message content. */
   search(workspaceId: number | null, query: string): Promise<ConversationSearchResult[]>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Bookmark a message. */
+  bookmarkMessage(messageId: string): Promise<void>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Remove bookmark from a message. */
+  unbookmarkMessage(messageId: string): Promise<void>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Pin a message. */
+  pinMessage(messageId: string): Promise<void>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Unpin a message. */
+  unpinMessage(messageId: string): Promise<void>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Get all bookmarked messages in a conversation. */
+  getBookmarkedMessages(conversationId: string): Promise<AIConversationMessage[]>;
+  /** Phase AI-Chat-Enhanced Sprint 3: Get all pinned messages in a conversation. */
+  getPinnedMessages(conversationId: string): Promise<AIConversationMessage[]>;
 }
 
 export interface AiProviderApi {

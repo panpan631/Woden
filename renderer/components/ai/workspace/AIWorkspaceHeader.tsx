@@ -5,11 +5,16 @@
  */
 
 import {
+  Bookmark,
   Bot,
   ChevronRight,
   Download,
+  X,
 } from "lucide-react";
-import type { ConversationUsageSummary } from "../../../../shared/types";
+import type {
+  AIConversationMessage,
+  ConversationUsageSummary,
+} from "../../../../shared/types";
 import { formatTokenCount, formatCost } from "../../../../shared/ai/costCalculator";
 import { ModelSelector } from "../../ai/ModelSelector";
 import { Button } from "../../ui/button";
@@ -28,11 +33,16 @@ interface AIWorkspaceHeaderProps {
   messagesCount: number;
   exporting: boolean;
   exportMenuOpen: boolean;
+  bookmarkPanelOpen: boolean;
+  bookmarkedMessages: AIConversationMessage[];
   onToggleSidebar: () => void;
   onModelChange: (model: string) => void;
   onExportMenuToggle: () => void;
   onExport: (format: ExportFormat) => void;
   exportMenuRef: React.RefObject<HTMLDivElement | null>;
+  onOpenBookmarkPanel: () => void;
+  onCloseBookmarkPanel: () => void;
+  onBookmarkItemClick: (messageId: string) => void;
 }
 
 export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
@@ -47,11 +57,16 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
     messagesCount,
     exporting,
     exportMenuOpen,
+    bookmarkPanelOpen,
+    bookmarkedMessages,
     onToggleSidebar,
     onModelChange,
     onExportMenuToggle,
     onExport,
     exportMenuRef,
+    onOpenBookmarkPanel,
+    onCloseBookmarkPanel,
+    onBookmarkItemClick,
   } = props;
 
   const activeTitle = activeConversationId
@@ -91,6 +106,25 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        {/* Sprint 3: Bookmark Panel Trigger */}
+        {activeConversationId && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onOpenBookmarkPanel}
+            className="h-7 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] relative"
+            title="收藏的消息"
+          >
+            <Bookmark size={13} />
+            <span className="hidden sm:inline">收藏</span>
+            {bookmarkedMessages.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-semibold text-white px-1">
+                {bookmarkedMessages.length}
+              </span>
+            )}
+          </Button>
+        )}
+
         {/* Phase 2-D-3: Model Selector */}
         {activeConversationId && (
           <ModelSelector value={selectedModel} onChange={onModelChange} models={configuredModels} />
@@ -138,6 +172,52 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
           </div>
         )}
       </div>
+
+      {/* Sprint 3: Bookmarked Messages Panel */}
+      {bookmarkPanelOpen && (
+        <div className="absolute right-4 top-12 w-80 bg-white border border-[var(--content-border)] rounded-lg shadow-xl z-50">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--content-border)]">
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              收藏的消息 ({bookmarkedMessages.length})
+            </h3>
+            <button
+              type="button"
+              onClick={onCloseBookmarkPanel}
+              className="h-6 w-6 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            {bookmarkedMessages.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] px-4 py-6 text-center">
+                暂无收藏的消息
+              </p>
+            ) : (
+              bookmarkedMessages.map((bm) => (
+                <button
+                  key={bm.id}
+                  type="button"
+                  onClick={() => {
+                    onBookmarkItemClick(bm.id);
+                    onCloseBookmarkPanel();
+                  }}
+                  className="w-full text-left px-4 py-2.5 hover:bg-[var(--sidebar-hover)] border-b border-[var(--content-border)] last:border-b-0 bg-transparent border-t-0 border-x-0 cursor-pointer"
+                >
+                  <p className="text-[10px] font-medium text-[var(--accent)] mb-0.5">
+                    {bm.role === "user" ? "用户" : "助手"}
+                  </p>
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed truncate">
+                    {bm.content.length > 80
+                      ? bm.content.slice(0, 80) + "..."
+                      : bm.content}
+                  </p>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

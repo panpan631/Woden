@@ -31,10 +31,12 @@ export function rowToMessage(row: MessageRow): AIConversationMessage {
     role: row.role as "user" | "assistant" | "system",
     content: row.content,
     createdAt: row.createdAt,
-    promptTokens: row.promptTokens ?? undefined,
-    completionTokens: row.completionTokens ?? undefined,
-    totalTokens: row.totalTokens ?? undefined,
-    estimatedCostUsd: row.estimatedCostUsd ?? undefined,
+    promptTokens: row.promptTokens,
+    completionTokens: row.completionTokens,
+    totalTokens: row.totalTokens,
+    estimatedCostUsd: row.estimatedCostUsd,
+    isBookmarked: Boolean(row.isBookmarked),
+    isPinned: Boolean(row.isPinned),
   };
 }
 
