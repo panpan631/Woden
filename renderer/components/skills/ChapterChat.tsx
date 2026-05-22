@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { RefreshCw, Send, ClipboardCopy, Check, Sparkles } from "lucide-react";
 import type { FormStep } from "../../../shared/skills/types";
 import { MarkdownRenderer } from "../ai/MarkdownRenderer";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 
 interface ChapterChatProps {
   step: FormStep;
@@ -41,9 +42,10 @@ export function ChapterChat({
   const [history, setHistory] = useState<HistoryMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const { isCopied, copy: handleCopyMessage } = useCopyFeedback(2000);
 
   const buildSystemPrompt = useCallback(() => {
     const fieldsContent = step.fields
@@ -78,16 +80,6 @@ export function ChapterChat({
       setLoading(false);
     }
   }, [input, hasApiKey, checkingKey, loading, buildSystemPrompt]);
-
-  const handleCopyMessage = useCallback(async (idx: number, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedIdx(idx);
-      setTimeout(() => setCopiedIdx(null), 2000);
-    } catch {
-      // clipboard may not be available
-    }
-  }, []);
 
   const formatTime = useCallback((ts: number) => {
     return new Date(ts).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -132,11 +124,11 @@ export function ChapterChat({
                   </p>
                   <button
                     type="button"
-                    onClick={() => handleCopyMessage(mi, msg.text)}
+                    onClick={() => handleCopyMessage(msg.text, mi)}
                     className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
                     title="复制"
                   >
-                    {copiedIdx === mi ? (
+                    {isCopied(mi) ? (
                       <span className="flex items-center gap-1 text-green-600">
                         <Check size={11} />
                         已复制

@@ -53,6 +53,7 @@ import { filterSlashCommands } from "./components/ai/workspace/slash/slashComman
 import { useAIWorkspaceExport } from "./hooks/useAIWorkspaceExport";
 import { useAIWorkspaceSearch } from "./hooks/useAIWorkspaceSearch";
 import { useAIWorkspaceContextMenu } from "./hooks/useAIWorkspaceContextMenu";
+import { useCopyFeedback } from "./hooks/useCopyFeedback";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -128,8 +129,8 @@ export function AIWorkspaceWindow() {
     [conversations]
   );
 
-  // Copy message
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  // ── Copy feedback (extracted hook) ──────────────────────────────────────
+  const { copiedKey, copy: handleCopyMessage } = useCopyFeedback(2000);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -621,18 +622,6 @@ export function AIWorkspaceWindow() {
 
   const handleOpenMenu = useCallback((convId: string) => {
     setOpenConversationMenuId(convId);
-  }, []);
-
-  // ── Copy message ────────────────────────────────────────────────────────
-
-  const handleCopyMessage = useCallback(async (messageId: string, content: string) => {
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopiedMessageId(messageId);
-      setTimeout(() => setCopiedMessageId(null), 1000);
-    } catch (err) {
-      console.warn("Failed to copy message:", err);
-    }
   }, []);
 
   // ── Phase AI-Chat-Enhanced Sprint 3: Bookmark & Pin handlers ────────────
@@ -1181,7 +1170,7 @@ export function AIWorkspaceWindow() {
           streaming={streaming}
           streamingContent={streamingContent}
           activeConversationId={activeConversationId}
-          copiedMessageId={copiedMessageId}
+          copiedMessageId={copiedKey as string | null}
           chatEndRef={chatEndRef}
           onCopyMessage={handleCopyMessage}
           onBookmarkMessage={handleBookmarkMessage}

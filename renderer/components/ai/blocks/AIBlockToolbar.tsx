@@ -2,7 +2,7 @@
  * AIBlockToolbar — per-block action bar.
  *
  * Actions:
- * - Copy: copies block text to clipboard
+ * - Copy: copies block text to clipboard (feedback via useCopyFeedback)
  * - Bookmark: local visual state only (not persisted)
  * - Save to Vault: wired to window.workspace.vaultAddNote (renderer-safe)
  * - Save as Skill Candidate: saves block to Vault as a skill candidate
@@ -16,6 +16,7 @@
 import { Archive, Bookmark, Check, ClipboardCopy, Wand2 } from "lucide-react";
 import { type FC, useState, useCallback } from "react";
 import { cn } from "../../../lib/utils";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 export interface AIBlockToolbarProps {
   blockId: string;
@@ -25,13 +26,7 @@ export interface AIBlockToolbarProps {
   onToggleBookmark: (blockId: string) => void;
 }
 
-type ToolbarAction =
-  | "idle"
-  | "copying"
-  | "saving-vault"
-  | "saved-vault"
-  | "saving-skill-candidate"
-  | "saved-skill-candidate";
+type VaultActionState = "idle" | "saving" | "saved";
 
 /**
  * AIBlockToolbar — floating action bar for a single content block.
@@ -46,52 +41,49 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
   bookmarked,
   onToggleBookmark,
 }) => {
-  const [actionState, setActionState] = useState<ToolbarAction>("idle");
+  const { copy: handleCopyAction, isCopied } = useCopyFeedback(1500);
+  const [vaultState, setVaultState] = useState<VaultActionState>("idle");
+  const [skillCandidateState, setSkillCandidateState] = useState<VaultActionState>("idle");
 
   const handleCopy = useCallback(async () => {
-    try {
-      setActionState("copying");
-      await navigator.clipboard.writeText(blockContent);
-      setTimeout(() => setActionState("idle"), 1500);
-    } catch {
-      setActionState("idle");
-    }
-  }, [blockContent]);
+    await handleCopyAction(blockContent, blockId);
+  }, [blockContent, blockId, handleCopyAction]);
 
   const handleSaveToVault = useCallback(async () => {
     try {
-      setActionState("saving-vault");
+      setVaultState("saving");
       const title = `${blockType} — ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
       const preview = blockContent.slice(0, 80).replace(/\n/g, " ");
       await window.workspace.vaultAddNote(
         `${title}: ${preview}`,
         blockContent,
       );
-      setActionState("saved-vault");
-      setTimeout(() => setActionState("idle"), 2000);
+      setVaultState("saved");
+      setTimeout(() => setVaultState("idle"), 2000);
     } catch {
-      setActionState("idle");
+      setVaultState("idle");
     }
   }, [blockContent, blockType]);
 
   const handleSaveAsSkillCandidate = useCallback(async () => {
     try {
-      setActionState("saving-skill-candidate");
+      setSkillCandidateState("saving");
       const preview = blockContent.slice(0, 40).replace(/\n/g, " ");
       const title = `Skill Candidate — ${preview}`;
       await window.workspace.vaultAddNote(title, blockContent);
-      setActionState("saved-skill-candidate");
-      setTimeout(() => setActionState("idle"), 2000);
+      setSkillCandidateState("saved");
+      setTimeout(() => setSkillCandidateState("idle"), 2000);
     } catch {
-      setActionState("idle");
+      setSkillCandidateState("idle");
     }
   }, [blockContent]);
 
-  const isSaving = actionState === "saving-vault";
-  const isSaved = actionState === "saved-vault";
-  const isCopying = actionState === "copying";
-  const isSavingCandidate = actionState === "saving-skill-candidate";
-  const isSavedCandidate = actionState === "saved-skill-candidate";
+  const isAnyBusy = isCopied(blockId) || vaultState !== "idle" || skillCandidateState !== "idle";
+  const isSaving = vaultState === "saving";
+  const isSaved = vaultState === "saved";
+  const isCopying = isCopied(blockId);
+  const isSavingCandidate = skillCandidateState === "saving";
+  const isSavedCandidate = skillCandidateState === "saved";
 
   return (
     <div
@@ -106,7 +98,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
       <button
         type="button"
         onClick={handleCopy}
-        disabled={actionState !== "idle"}
+        disabled={isAnyBusy}
         className={cn(
           "flex items-center gap-1 rounded px-2 py-1 text-xs",
           "hover:bg-zinc-100 text-zinc-500 hover:text-zinc-700",
@@ -132,12 +124,14 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
       <button
         type="button"
         onClick={() => onToggleBookmark(blockId)}
+        disabled={isAnyBusy}
         className={cn(
           "flex items-center gap-1 rounded px-2 py-1 text-xs",
           "hover:bg-zinc-100 transition-colors duration-100",
           bookmarked
             ? "text-amber-500 hover:text-amber-600"
             : "text-zinc-500 hover:text-zinc-700",
+          "disabled:opacity-50 disabled:cursor-not-allowed",
         )}
         title={bookmarked ? "取消收藏此块" : "收藏此块（仅本地）"}
       >
@@ -149,7 +143,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
       <button
         type="button"
         onClick={handleSaveToVault}
-        disabled={actionState !== "idle"}
+        disabled={isAnyBusy}
         className={cn(
           "flex items-center gap-1 rounded px-2 py-1 text-xs",
           "hover:bg-zinc-100 transition-colors duration-100",
@@ -179,7 +173,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
       <button
         type="button"
         onClick={handleSaveAsSkillCandidate}
-        disabled={actionState !== "idle"}
+        disabled={isAnyBusy}
         className={cn(
           "flex items-center gap-1 rounded px-2 py-1 text-xs",
           "hover:bg-zinc-100 transition-colors duration-100",
