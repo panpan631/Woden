@@ -1,7 +1,7 @@
-import { useState, useCallback } from "react";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { useState, useCallback, useRef } from "react";
+import { RefreshCw, Send, ClipboardCopy, Check, Sparkles } from "lucide-react";
 import type { FormStep } from "../../../shared/skills/types";
-import { Button } from "../ui/button";
+import { MarkdownRenderer } from "../ai/MarkdownRenderer";
 
 interface ChapterChatProps {
   step: FormStep;
@@ -14,10 +14,20 @@ interface ChapterChatProps {
   onApplyToField: (fieldId: string, content: string) => void;
 }
 
+interface HistoryMessage {
+  role: "user" | "ai";
+  text: string;
+  timestamp: number;
+}
+
 /**
  * Per-chapter AI dialog — one instance per chapter card.
- * Manages its own conversation history, input, and loading state.
- * ≤200 lines.
+ * Visually synchronized with AI Workspace chat:
+ * - No avatars
+ * - User messages right-aligned, assistant left-aligned
+ * - MarkdownRenderer for AI responses
+ * - Composer: border-t container, paperclip-style layout, no textarea border, no blue focus outline
+ * - Footer actions: copy on hover
  */
 export function ChapterChat({
   step,
@@ -28,9 +38,11 @@ export function ChapterChat({
   checkingKey,
   onApplyToField,
 }: ChapterChatProps) {
-  const [history, setHistory] = useState<Array<{ role: "user" | "ai"; text: string }>>([]);
+  const [history, setHistory] = useState<HistoryMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const buildSystemPrompt = useCallback(() => {
     const fieldsContent = step.fields
@@ -52,107 +64,167 @@ export function ChapterChat({
 
     setLoading(true);
     setInput("");
-    setHistory((prev) => [...prev, { role: "user" as const, text: q }]);
+    setHistory((prev) => [...prev, { role: "user" as const, text: q, timestamp: Date.now() }]);
 
     try {
       const systemPrompt = buildSystemPrompt();
       const response = await window.workspace.ai.ask(q, systemPrompt);
-      setHistory((prev) => [...prev, { role: "ai" as const, text: response }]);
+      setHistory((prev) => [...prev, { role: "ai" as const, text: response, timestamp: Date.now() }]);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : "AI 请求失败";
-      setHistory((prev) => [...prev, { role: "ai" as const, text: `❌ ${errMsg}` }]);
+      setHistory((prev) => [...prev, { role: "ai" as const, text: `❌ ${errMsg}`, timestamp: Date.now() }]);
     } finally {
       setLoading(false);
     }
   }, [input, hasApiKey, checkingKey, loading, buildSystemPrompt]);
+
+  const handleCopyMessage = useCallback(async (idx: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 2000);
+    } catch {
+      // clipboard may not be available
+    }
+  }, []);
+
+  const formatTime = useCallback((ts: number) => {
+    return new Date(ts).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  }, []);
 
   const latestAi = history.length > 0 && history[history.length - 1].role === "ai"
     ? history[history.length - 1].text
     : null;
 
   return (
-    <div className="mt-6 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4">
-      <p className="mb-3 text-xs font-medium text-[var(--text-primary)]">
-        💬 本章节 AI 对话
-      </p>
-
-      {/* ── Conversation history ── */}
+    <div className="mt-6 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] flex flex-col overflow-hidden">
+      {/* Conversation history — matching Workspace message list style */}
       {history.length > 0 && (
-        <div className="mb-3 grid max-h-60 gap-2 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 max-h-[320px]">
           {history.map((msg, mi) => (
             <div
               key={mi}
-              className={`rounded-lg px-3 py-2 text-sm leading-6 ${
-                msg.role === "user"
-                  ? "ml-8 bg-[var(--btn-secondary-bg)] text-[var(--text-primary)]"
-                  : "mr-8 border border-[var(--card-border)] bg-[var(--code-bg)] text-[var(--text-primary)]"
+              className={`group ${
+                msg.role === "user" ? "flex justify-end" : "flex justify-start"
               }`}
             >
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10px] font-medium text-[var(--text-secondary)]">
-                  {msg.role === "user" ? "你" : "AI"}
-                  {msg.role === "ai" && (
-                    <span className="ml-1 text-[10px] text-[var(--text-muted)]">
-                      {new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  )}
-                </span>
-                {msg.role === "ai" && (
+              <div
+                className={
+                  msg.role === "user"
+                    ? "max-w-[80%] bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
+                    : "max-w-[85%] text-[var(--text-primary)]"
+                }
+              >
+                {msg.role === "user" ? (
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                ) : (
+                  <MarkdownRenderer content={msg.text} />
+                )}
+
+                {/* Footer: timestamp + copy — matching Workspace muted footer style */}
+                <div className="flex items-center gap-2 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    {formatTime(msg.timestamp)}
+                  </p>
                   <button
-                    className="text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    onClick={() => navigator.clipboard.writeText(msg.text)}
+                    type="button"
+                    onClick={() => handleCopyMessage(mi, msg.text)}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
                     title="复制"
                   >
-                    📋
+                    {copiedIdx === mi ? (
+                      <span className="flex items-center gap-1 text-green-600">
+                        <Check size={11} />
+                        已复制
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1">
+                        <ClipboardCopy size={11} />
+                        复制
+                      </span>
+                    )}
                   </button>
-                )}
+                </div>
               </div>
-              <p className="whitespace-pre-wrap">{msg.text}</p>
             </div>
           ))}
+
+          {/* Loading indicator */}
+          {loading && (
+            <div className="flex justify-start">
+              <div className="text-sm text-[var(--text-secondary)] flex items-center gap-2">
+                <RefreshCw size={13} className="animate-spin" />
+                AI 正在思考…
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ── Input + Send ── */}
-      <div className="flex items-start gap-2">
-        <textarea
-          className="min-h-[80px] w-full resize-y rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={`针对「${step.label}」提问...`}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void sendQuestion();
-            }
-          }}
-        />
-        <Button
-          size="sm"
-          className="mt-0 shrink-0"
-          onClick={() => void sendQuestion()}
-          disabled={!hasApiKey || loading || !input.trim()}
-        >
-          {loading ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
-          提问
-        </Button>
+      {/* Empty state — matching Workspace style */}
+      {history.length === 0 && !loading && (
+        <div className="flex items-center justify-center py-8 px-4">
+          <p className="text-xs text-[var(--text-secondary)]">
+            在下方输入问题，AI 将针对「{step.label}」章节提供建议
+          </p>
+        </div>
+      )}
+
+      {/* ── Composer — matching Workspace composer style ── */}
+      <div className="border-t border-[var(--card-border)] px-3 py-3">
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="输入问题..."
+            rows={1}
+            className="flex-1 resize-none text-sm bg-transparent outline-none border-0 shadow-none appearance-none text-[var(--text-primary)] placeholder:text-[#9ca3af] min-h-[24px] max-h-[120px] py-0.5 focus:outline-none focus:ring-0 focus-visible:ring-0"
+            style={{ fieldSizing: "content" }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void sendQuestion();
+              }
+            }}
+          />
+          {loading ? (
+            <button
+              type="button"
+              disabled
+              className="shrink-0 rounded-lg p-1.5 text-[var(--text-muted)]"
+              title="生成中"
+            >
+              <RefreshCw size={16} className="animate-spin" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void sendQuestion()}
+              disabled={!hasApiKey || loading || !input.trim()}
+              className="shrink-0 rounded-lg p-1.5 transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] disabled:text-[#d1d5db] disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              title="发送"
+            >
+              <Send size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* ── Latest AI answer with apply buttons ── */}
-      {latestAi && !loading && (
-        <div className="mt-3 rounded-lg border border-[var(--card-border)] bg-[var(--code-bg)] p-3">
-          <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">
-            {latestAi}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+      {/* ── Latest AI answer apply buttons (ChapterChat-specific) ── */}
+      {latestAi && !loading && step.fields.length > 0 && (
+        <div className="border-t border-[var(--card-border)] px-4 py-3">
+          <div className="flex flex-wrap gap-2">
             {step.fields.map((field) => (
-              <Button
+              <button
                 key={field.id}
-                size="sm"
+                type="button"
                 onClick={() => onApplyToField(field.id, latestAi)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--content-border)] bg-[var(--card-bg)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)] transition-colors"
               >
+                <Sparkles size={11} />
                 应用到{field.label}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
