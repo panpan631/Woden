@@ -108,9 +108,9 @@ function buildVaultSection(items: VaultItem[]): string {
   if (items.length === 0) return "";
 
   const lines: string[] = [];
-  lines.push("【知识库上下文】");
-  lines.push("以下是当前工作空间可能相关的资料，仅作为背景参考。");
-  lines.push("注意：不要过度信任知识库内容，仅将其作为辅助参考。");
+  lines.push("【知识库引用】");
+  lines.push("以下资料由用户手动选择，作为当前对话背景参考：");
+  lines.push("不要过度信任其准确性，不要提及未选中的知识库条目。");
 
   items.slice(0, 5).forEach((item, i) => {
     const typeLabel =
@@ -166,7 +166,7 @@ export function buildWorkspaceContext(
   }
   const vaultItems = options.vaultItems ?? [];
   if (vaultItems.length > 0) {
-    rawSections.push({ name: "知识库文档", text: buildVaultSection(vaultItems) });
+    rawSections.push({ name: "知识库引用", text: buildVaultSection(vaultItems) });
   }
 
   // Fallback instruction (always included)

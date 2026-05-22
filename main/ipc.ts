@@ -284,22 +284,18 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   // ── Context Builder ────────────────────────────────────────────────────────
   ipcMain.handle(
     "context:buildWorkspaceContext",
-    async (_event, workspaceId: number, options?: { includeVaultDocuments?: boolean; maxTokens?: number }) => {
+    async (_event, workspaceId: number, options?: { vaultItemIds?: string[]; maxTokens?: number }) => {
       const workspace = await repository.get(workspaceId);
       if (!workspace) throw new Error(`Workspace ${workspaceId} not found`);
 
       let vaultItems: VaultItem[] | undefined;
 
-      if (options?.includeVaultDocuments) {
-        // First, search vault by workspace name, capped at 5 items
-        const searchResults = await vaultRepo.search({ query: workspace.name, limit: 5 });
-        if (searchResults.length > 0) {
-          vaultItems = searchResults.map((r) => r.item);
-        } else {
-          // Fallback: most recent 5 vault items
-          vaultItems = (await vaultRepo.list()).slice(0, 5);
-        }
+      if (options?.vaultItemIds && options.vaultItemIds.length > 0) {
+        // Fetch only explicitly selected vault items, capped at 5
+        const ids = options.vaultItemIds.slice(0, 5);
+        vaultItems = await vaultRepo.getBatch(ids);
       }
+      // If no vaultItemIds provided, no vault items are injected (user-controlled)
 
       return buildWorkspaceContext(workspace, { ...options, vaultItems });
     }

@@ -10,12 +10,15 @@ import {
   Check,
   ChevronRight,
   Download,
+  FolderOpen,
+  Loader2,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import type {
   AIConversationMessage,
   ConversationUsageSummary,
+  VaultItem,
 } from "../../../../shared/types";
 import { formatTokenCount, formatCost } from "../../../../shared/ai/costCalculator";
 import { ModelSelector } from "../../ai/ModelSelector";

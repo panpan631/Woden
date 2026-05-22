@@ -109,7 +109,10 @@ app.whenReady().then(async () => {
     wasmPath: getSqlWasmPath()
   });
   registerSkillHandlers(skillRepository);
-  await openSkillProjectRepo();
+  await openSkillProjectRepo({
+    dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-projects.sqlite"),
+    wasmPath: getSqlWasmPath()
+  });
   registerSkillProjectHandlers();
   registerSkillExecutionHandlers(vaultRepository);
   setEncryptionFunctions(encryptApiKey, decryptApiKey);

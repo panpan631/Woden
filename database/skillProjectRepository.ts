@@ -1,9 +1,11 @@
 /**
  * Skill project repository — persists skill project/tab data using SQLite.
- * Follows the same in-memory-first pattern as skillRepository.
  * Each project corresponds to a tab in the skill viewer (multi-tab).
  */
 
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 
 interface SkillProjectRow {
@@ -35,21 +37,35 @@ export interface SkillProjectRecord {
 // ── Module-level singletons ──────────────────────────────────────────────────
 
 let db: Database | null = null;
+let dbPath: string | undefined;
 let sqlRuntime: Promise<SqlJsStatic> | null = null;
 
-function getSqlRuntime(): Promise<SqlJsStatic> {
+function defaultWasmPath(file: string): string {
+  return path.join(process.cwd(), "node_modules", "sql.js", "dist", file);
+}
+
+function getSqlRuntime(wasmPath?: string): Promise<SqlJsStatic> {
   if (!sqlRuntime) {
-    sqlRuntime = initSqlJs();
+    sqlRuntime = initSqlJs({ locateFile: (file) => wasmPath ?? defaultWasmPath(file) });
   }
   return sqlRuntime;
 }
 
+function persist(): void {
+  if (!dbPath || !db) return;
+  mkdirSync(path.dirname(dbPath), { recursive: true });
+  writeFileSync(dbPath, Buffer.from(db.export()));
+}
+
 // ── Exported async lifecycle ─────────────────────────────────────────────────
 
-export async function open(): Promise<void> {
-  if (db) return; // already open
-  const SQL = await getSqlRuntime();
-  db = new SQL.Database();
+export async function open(options: { dbPath?: string; wasmPath?: string } = {}): Promise<void> {
+  if (db) return;
+  dbPath = options.dbPath;
+  const SQL = await getSqlRuntime(options.wasmPath);
+  db = options.dbPath && existsSync(options.dbPath)
+    ? new SQL.Database(await readFile(options.dbPath))
+    : new SQL.Database();
   db.run(`
     CREATE TABLE IF NOT EXISTS skill_projects (
       id TEXT PRIMARY KEY,
@@ -64,12 +80,14 @@ export async function open(): Promise<void> {
       updatedAt TEXT NOT NULL
     )
   `);
+  persist();
 }
 
 export function close(): void {
   if (!db) return;
   db.close();
   db = null;
+  dbPath = undefined;
 }
 
 // ── Guards ────────────────────────────────────────────────────────────────────
@@ -146,6 +164,7 @@ export function createProject(
      VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
     [id, skillId, tabLabel, modeId, formData, now, now],
   );
+  persist();
   return getProject(id)!;
 }
 
@@ -166,6 +185,7 @@ export function updateProject(
     `UPDATE skill_projects SET tabLabel = ?, modeId = ?, formData = ?, updatedAt = ? WHERE id = ?`,
     [tabLabel, modeId, formData, now, id],
   );
+  persist();
   return getProject(id);
 }
 
@@ -185,12 +205,14 @@ export function deleteProject(id: string): boolean {
   const existing = getProject(id);
   if (!existing) return false;
   d.run("DELETE FROM skill_projects WHERE id = ?", [id]);
+  persist();
   return true;
 }
 
 export function clearAll(): void {
   const d = requireDb();
   d.run("DELETE FROM skill_projects");
+  persist();
 }
 
 // ── Phase Skill-1.5: New methods ─────────────────────────────────────────────
@@ -204,6 +226,7 @@ export function saveAiAnalysis(id: string, analysis: string): SkillProjectRecord
     `UPDATE skill_projects SET aiAnalysis = ?, updatedAt = ? WHERE id = ?`,
     [analysis, now, id],
   );
+  persist();
   return getProject(id);
 }
 
@@ -216,6 +239,7 @@ export function updateLastUsed(id: string): SkillProjectRecord | null {
     `UPDATE skill_projects SET lastUsedAt = ?, updatedAt = ? WHERE id = ?`,
     [now, now, id],
   );
+  persist();
   return getProject(id);
 }
 
@@ -228,5 +252,6 @@ export function markCompleted(id: string): SkillProjectRecord | null {
     `UPDATE skill_projects SET completedAt = ?, updatedAt = ? WHERE id = ?`,
     [now, now, id],
   );
+  persist();
   return getProject(id);
 }

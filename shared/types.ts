@@ -83,8 +83,8 @@ export interface WorkspaceArchive {
 export interface BuildContextOptions {
   /** Maximum estimated token count. Default 4000. Use 0 for no limit. */
   maxTokens?: number;
-  /** Include Knowledge Vault documents (requires vaultItems to be passed). */
-  includeVaultDocuments?: boolean;
+  /** IDs of Knowledge Vault items to inject. Main process fetches items by these IDs. */
+  vaultItemIds?: string[];
   /** Pre-fetched VaultItem[] to inject. When omitted, vault section is skipped. */
   vaultItems?: VaultItem[];
 }

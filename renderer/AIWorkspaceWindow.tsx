@@ -30,7 +30,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
-import type { AIConversation, AIConversationMessage, ConversationUsageSummary } from "../shared/types";
+import type { AIConversation, AIConversationMessage, ConversationUsageSummary, VaultItem } from "../shared/types";
 import { calculateCost } from "../shared/ai/costCalculator";
 import { normalizeModel, getAvailableModels } from "../shared/ai/modelCatalog";
 import { cn } from "./lib/utils";
@@ -54,6 +54,7 @@ import { useAIWorkspaceExport } from "./hooks/useAIWorkspaceExport";
 import { useAIWorkspaceSearch } from "./hooks/useAIWorkspaceSearch";
 import { useAIWorkspaceContextMenu } from "./hooks/useAIWorkspaceContextMenu";
 import { useCopyFeedback } from "./hooks/useCopyFeedback";
+import { buildVaultContextSection, type VaultContextBuildResult } from "../shared/ai/contextBuilder";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -105,8 +106,13 @@ export function AIWorkspaceWindow() {
 
   // Phase AI-Chat-Enhanced Sprint 6: Context toggles
   const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(true)
-  const [includeVaultContext, setIncludeVaultContext] = useState(true)
   const [includeHistoryContext, setIncludeHistoryContext] = useState(true)
+
+  // Knowledge Vault reference picker — replaces old includeVaultContext toggle
+  const [selectedVaultItemIds, setSelectedVaultItemIds] = useState<string[]>([])
+  const [vaultPickerOpen, setVaultPickerOpen] = useState(false)
+  const [vaultItemsForPicker, setVaultItemsForPicker] = useState<VaultItem[]>([])
+  const [loadingVaultPicker, setLoadingVaultPicker] = useState(false)
 
   // Phase 2-D-3: Model switching
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
@@ -172,6 +178,8 @@ export function AIWorkspaceWindow() {
     toggleContextMenu,
   } = useAIWorkspaceContextMenu();
 
+  const vaultPickerRef = useRef<HTMLDivElement>(null);
+
   // ── Slash command handlers ───────────────────────────────────────────
 
   const handleSlashSelect = useCallback(
@@ -217,6 +225,41 @@ export function AIWorkspaceWindow() {
       setSlashQuery("");
     }
     setInput(value);
+  }, []);
+
+  // ── Vault picker helpers ────────────────────────────────────────────────
+
+  const handleOpenVaultPicker = useCallback(async () => {
+    setVaultPickerOpen(true);
+    if (vaultItemsForPicker.length === 0 && !loadingVaultPicker) {
+      setLoadingVaultPicker(true);
+      try {
+        const items = await window.workspace.vaultList();
+        // Show most recent 20 items
+        const recent = [...items]
+          .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+          .slice(0, 20);
+        setVaultItemsForPicker(recent);
+      } catch (err) {
+        console.warn("Failed to load vault items for picker:", err);
+      } finally {
+        setLoadingVaultPicker(false);
+      }
+    }
+  }, [vaultItemsForPicker.length, loadingVaultPicker]);
+
+  const handleToggleVaultItem = useCallback(async (itemId: string) => {
+    setSelectedVaultItemIds((prev) => {
+      const isSelected = prev.includes(itemId);
+      const next = isSelected
+        ? prev.filter((id) => id !== itemId)
+        : [...prev, itemId].slice(0, 5); // cap at 5
+      return next;
+    });
+  }, []);
+
+  const handleClearAllVaultItems = useCallback(() => {
+    setSelectedVaultItemIds([]);
   }, []);
 
   // ── Load conversations on mount ────────────────────────────────────────
@@ -306,8 +349,8 @@ export function AIWorkspaceWindow() {
         try {
           const ctx = await window.workspace.buildWorkspaceContext(
             effectiveWorkspaceId,
-            includeVaultContext
-              ? { includeVaultDocuments: true }
+            selectedVaultItemIds.length > 0
+              ? { vaultItemIds: selectedVaultItemIds }
               : undefined
           );
           if (ctx && ctx.prompt) {
@@ -1149,11 +1192,19 @@ export function AIWorkspaceWindow() {
           onCloseBookmarkPanel={() => setBookmarkPanelOpen(false)}
           onBookmarkItemClick={handleScrollToMessage}
           includeWorkspaceContext={includeWorkspaceContext}
-          includeVaultContext={includeVaultContext}
+          includeVaultContext={selectedVaultItemIds.length > 0}
           includeHistoryContext={includeHistoryContext}
           onToggleWorkspaceContext={() => setIncludeWorkspaceContext((v) => !v)}
-          onToggleVaultContext={() => setIncludeVaultContext((v) => !v)}
+          onToggleVaultContext={handleOpenVaultPicker}
           onToggleHistoryContext={() => setIncludeHistoryContext((v) => !v)}
+          vaultPickerOpen={vaultPickerOpen}
+          vaultItemsForPicker={vaultItemsForPicker}
+          loadingVaultPicker={loadingVaultPicker}
+          selectedVaultItemIds={selectedVaultItemIds}
+          vaultPickerRef={vaultPickerRef as React.RefObject<HTMLDivElement | null>}
+          onCloseVaultPicker={() => setVaultPickerOpen(false)}
+          onToggleVaultItem={handleToggleVaultItem}
+          onClearAllVaultItems={handleClearAllVaultItems}
           contextMenuOpen={contextMenuOpen}
           onContextMenuToggle={toggleContextMenu}
           contextMenuRef={contextMenuRef}
