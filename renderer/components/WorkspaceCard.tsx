@@ -182,6 +182,7 @@ export function WorkspaceCard({
         }}
         className={cn(
           "flex flex-col transition-all duration-200 p-4",
+          "min-h-[112px]",
           "group",
           launching ? "cursor-not-allowed opacity-70" : "cursor-pointer",
           "hover:shadow-md",
