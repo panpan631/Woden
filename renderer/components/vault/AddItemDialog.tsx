@@ -43,6 +43,11 @@ export function AddItemDialog({
             <StickyNote size={14} /> 添加笔记
           </Button>
         </div>
+        <div className="mt-3 px-1 text-xs text-zinc-400 leading-relaxed select-none">
+          <div>支持格式：txt、md、pdf、docx、pptx、网页链接、笔记</div>
+          <div>部分支持：xlsx、图片（预览开发中）</div>
+          <div>暂不支持：cad、视频、音频</div>
+        </div>
         <Button variant="ghost" className="mt-3 w-full" onClick={onClose}>
           取消
         </Button>
