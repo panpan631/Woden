@@ -6,7 +6,7 @@
  * Block bookmark state is local UI-only, not persisted.
  */
 
-import { Bookmark, Bot, Pin } from "lucide-react";
+import { Bookmark, Bot, Check, Copy, Pin } from "lucide-react";
 import { useMemo, useState, useCallback } from "react";
 import type { AIConversationMessage } from "../../../../shared/types";
 import { MarkdownRenderer } from "../../ai/MarkdownRenderer";
@@ -184,35 +184,68 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
                     </>
                   )}
 
-                  {/* Message footer: timestamp + actions */}
-                  <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                    <p className="text-[10px] text-[var(--text-secondary)]">
-                      {formatTime(msg.createdAt)}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
-                      className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
-                      title={msg.isBookmarked ? "取消收藏" : "收藏"}
-                    >
-                      <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onPinMessage(msg.id, !msg.isPinned)}
-                      className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
-                      title={msg.isPinned ? "取消置顶" : "置顶"}
-                    >
-                      <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCopyMessage(msg.id, msg.content)}
-                      className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
-                    >
-                      {copiedMessageId === msg.id ? "已复制" : "复制"}
-                    </button>
-                  </div>
+                  {/* Assistant message footer: timestamp + icon-only actions (lower visual priority) */}
+                  {msg.role === "assistant" ? (
+                    <div className="flex items-center gap-1.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                      <p className="text-[10px] text-[var(--text-muted)]">
+                        {formatTime(msg.createdAt)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onCopyMessage(msg.id, msg.content)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
+                        title={copiedMessageId === msg.id ? "已复制" : "复制"}
+                      >
+                        {copiedMessageId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
+                        title={msg.isBookmarked ? "取消收藏" : "收藏"}
+                      >
+                        <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPinMessage(msg.id, !msg.isPinned)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
+                        title={msg.isPinned ? "取消置顶" : "置顶"}
+                      >
+                        <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
+                      </button>
+                    </div>
+                  ) : (
+                    /* User message footer: unchanged */
+                    <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                      <p className="text-[10px] text-[var(--text-secondary)]">
+                        {formatTime(msg.createdAt)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
+                        className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                        title={msg.isBookmarked ? "取消收藏" : "收藏"}
+                      >
+                        <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPinMessage(msg.id, !msg.isPinned)}
+                        className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                        title={msg.isPinned ? "取消置顶" : "置顶"}
+                      >
+                        <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onCopyMessage(msg.id, msg.content)}
+                        className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
+                      >
+                        {copiedMessageId === msg.id ? "已复制" : "复制"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
