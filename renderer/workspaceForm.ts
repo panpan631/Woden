@@ -52,6 +52,13 @@ export function workspaceToFormState(workspace: Workspace): WorkspaceFormState {
 }
 
 export function formStateToInput(state: WorkspaceFormState): WorkspaceInput {
+  // Normalize order positions before persisting so the saved array
+  // matches the displayed order exactly.
+  const tools = state.tools.map((tool, index) => ({
+    ...tool,
+    order: tool.order ?? index
+  }));
+
   return {
     name: state.name.trim(),
     description: state.description.trim(),
@@ -61,6 +68,24 @@ export function formStateToInput(state: WorkspaceFormState): WorkspaceInput {
     urls: state.urls,
     files: state.files,
     aiContext: state.aiContext.trim(),
-    tools: state.tools
+    tools
   };
+}
+
+/** Stable-sort an array of tools by their `order` field. */
+export function sortToolsByOrder(tools: WorkspaceTool[]): WorkspaceTool[] {
+  return [...tools].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+/** Move a tool up/down in the list, assigning fresh order values. */
+export function moveTool(
+  tools: WorkspaceTool[],
+  index: number,
+  direction: "up" | "down"
+): WorkspaceTool[] {
+  const target = index + (direction === "up" ? -1 : 1);
+  if (target < 0 || target >= tools.length) return tools;
+  const copy = [...tools];
+  [copy[index], copy[target]] = [copy[target], copy[index]];
+  return copy.map((t, i) => ({ ...t, order: i }));
 }

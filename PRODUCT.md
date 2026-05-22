@@ -34,13 +34,36 @@ A smart productivity tool built with Electron, React, and TypeScript to help you
 - A searchable, taggable note repository with full CRUD operations.
 - Supports content highlighting, tag editing, and CSV/JSON export.
 
-### Workspace Management
-- Launch, browse, and manage workspaces with ease.
-- Auto-detection of installed apps and app aliases for intelligent tool launching.
+### Workspace Runtime
+Woden 的工作空间是一个可执行的运行时上下文，而不仅仅是项目的快捷方式。
 
-### Tool Execution
-- Build, validate, and run custom tool definitions.
-- Tool runners support parameterized execution with validation and error recovery.
+每一个工作空间包含六类可配置资源：
+
+- **URL 工具**：一键在浏览器中打开常用网页
+- **文件工具**：快速打开文档、电子表格或其他本地文件
+- **文件夹工具**：在资源管理器中打开项目文件夹
+- **程序工具**：启动已安装的应用程序（支持自动检测与快捷方式解析）
+- **命令工具**：通过命令行执行任意操作
+- **脚本工具**：运行 .bat / .ps1 / .py / .js 等本地脚本
+
+**运行时特性**：
+- **工作空间启动执行**：点击「启动」自动执行所有标记为「自动运行」的工具，打开所有配置的 URL、文件和文件夹
+- **自动启动工具**：每个工具可独立设置 autoStart 标记，启动时并行执行
+- **手动工具执行**：工作空间卡片上的工具按钮支持单击手动运行
+- **工具可见性扩展**：卡片列出前 2 个工具 + 「+更多」展开按钮
+- **工具持久化**：工具配置随工作空间保存，下次启动沿用
+- **工作空间编辑 / 删除**：支持复制、导出/导入、编辑和删除工作空间
+
+### Workspace Dialog Flow
+新建和编辑工作空间使用弹窗式 4 步向导：
+
+1. **基本信息**：名称（必填）、描述（可选）
+2. **项目路径**：本地文件夹路径 + 启动时自动打开文件夹的开关（均为可选）
+3. **资源与工具**：配置 URL / 文件 / 文件夹 / 程序 / 命令 / 脚本，每项支持自动运行标记
+4. **AI 上下文**：为 AI 助手提供项目背景知识（可选）
+
+- 项目路径和 AI 上下文均为可选，留空不影响保存
+- 工具系统支持启动时自动运行，也支持手动单独触发
 
 ### Platform Integration
 - Windows, macOS, and Linux support via modular platform adapters.
@@ -83,12 +106,46 @@ This is Woden's key differentiator from ChatGPT, Claude, Gemini, and other gener
 
 ---
 
-## 产品定位补充：AI Skill Workspace
+## 产品定位：AI Workspace Runtime
 
-Workspace Drawer 不定位为通用自动化平台，也不定位为 AI 应用开发平台。
+Woden 正在从一个「工作空间启动器」演进为一个**本地优先的 AI Workspace Runtime**。
 
-**长期定位：本地优先的 AI Skill Workspace**
-用户可以安装、导入和运行面向岗位/场景的技能工作流，用 AI 完成具体工作。
+### 核心模型
+
+```
+Workspace = 项目上下文 + 工具集 + AI 上下文
+```
+
+- **项目上下文**：本地文件夹路径、名称、描述
+- **工具集**：URL / 文件 / 文件夹 / 程序 / 命令 / 脚本，每项可独立配置自动运行
+- **AI 上下文**：注入到 AI 对话中的项目背景知识
+
+### 运行时执行模型
+
+工作空间是可执行的：
+
+- **启动执行**：点击「启动」时，所有 autoStart 工具并行执行，URL / 文件 / 文件夹一并打开
+- **自动运行**：每个工具设置 autoStart 标记后，随工作空间启动自动触发
+- **手动执行**：卡片上的工具按钮支持随时单击运行
+- **资源与工具统一**：六种工具类型共享同一个 ToolBuilder 编辑界面，统一了创建工作流的体验
+
+### 当前非目标
+
+Woden 当前**不追求**以下方向：
+
+- 自主编程 agent（不是编码工具）
+- 向量数据库 / RAG（没有语义索引）
+- 语义索引 / 全文搜索 AI（不是知识检索系统）
+- 多 agent 编排（不是多智能体框架）
+
+### 产品演进
+
+```
+工作空间启动器 → AI Workspace Runtime
+  (v8)              (v9 → v1.0)
+```
+
+长期愿景：本地优先的 AI Skill Workspace — 用户可以安装、导入和运行面向岗位/场景的技能工作流，用 AI 完成具体工作。
 
 ### 与现有平台的区别
 

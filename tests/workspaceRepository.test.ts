@@ -134,4 +134,38 @@ describe("WorkspaceRepository", () => {
     expect(loaded?.tools[0].autoStart).toBe(true);
     await reopened.close();
   });
+
+  it("persists tool order and restores it after reopen", async () => {
+    const repository = await WorkspaceRepository.open({ dbPath });
+
+    const ws = await repository.create({
+      name: "Ordered WS",
+      description: "",
+      projectFolder: "C:\\Dev\\App",
+      commands: [],
+      urls: [],
+      files: [],
+      aiContext: "",
+      tools: [
+        { id: "ta", name: "Tool A", type: "command", target: "echo a", autoStart: false, order: 2, createdAt: "" },
+        { id: "tb", name: "Tool B", type: "command", target: "echo b", autoStart: true,  order: 1, createdAt: "" },
+        { id: "tc", name: "Tool C", type: "url",     target: "https://c", autoStart: true,  order: 3, createdAt: "" },
+      ]
+    });
+
+    // Order field is stored as-is in JSON; reload should preserve values
+    expect(ws.tools).toHaveLength(3);
+    expect(ws.tools[0].order).toBe(2);
+    expect(ws.tools[1].order).toBe(1);
+    expect(ws.tools[2].order).toBe(3);
+
+    await repository.close();
+    const reopened = await WorkspaceRepository.open({ dbPath });
+    const loaded = await reopened.get(ws.id);
+    expect(loaded?.tools).toHaveLength(3);
+    expect(loaded?.tools[0].order).toBe(2);
+    expect(loaded?.tools[1].order).toBe(1);
+    expect(loaded?.tools[2].order).toBe(3);
+    await reopened.close();
+  });
 });

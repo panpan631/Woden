@@ -141,3 +141,34 @@ button, .btn {
   scrollbar-width: thin;
   scrollbar-color: #d4d4d8 transparent;
 }
+
+/* ── Toast animations ─────────────────────────────────────────────────── */
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes toast-fade-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(12px) scale(0.97);
+  }
+}
+
+.toast-item {
+  animation: toast-slide-in 220ms ease-out both;
+}
+
+.toast-item.toast-exit {
+  animation: toast-fade-out 180ms ease-in both;
+}

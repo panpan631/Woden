@@ -45,11 +45,9 @@ function defaultProps(overrides: Partial<WorkspaceCardProps> = {}): WorkspaceCar
     launching: false,
     runningTool: null,
     onLaunch: vi.fn(),
-    onAiChat: vi.fn(),
     onEdit: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
-    onDelete: vi.fn(),
     onRunTool: vi.fn(),
     ...overrides
   };
@@ -94,17 +92,14 @@ describe("WorkspaceCard (compact layout)", () => {
     expect(aiBadges).toHaveLength(0);
   });
 
-  it("shows AI badge when aiContext is present", () => {
+  it("does NOT show AI badge even when aiContext is present (badge removed)", () => {
     const props = defaultProps({ workspace: makeWorkspace({ aiContext: "Use strict mode" }) });
     const { container } = render(<WorkspaceCard {...props} />);
-    const spans = container.querySelectorAll("span");
-    const aiBadges = Array.from(spans).filter(
-      (el) => el.textContent === "AI" && el.classList.contains("rounded-md")
-    );
-    expect(aiBadges).toHaveLength(1);
+    expect(container.textContent).not.toContain("AI");
   });
 
-  it("renders metadata badges for tools, commands, URLs, files, and path", () => {
+
+  it("renders metadata badges for tools and links only (no path/time/commands/files)", () => {
     const ws = makeWorkspace({
       tools: [makeTool("VS Code"), makeTool("Chrome")],
       urls: ["https://example.com"],
@@ -113,20 +108,25 @@ describe("WorkspaceCard (compact layout)", () => {
     const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws })} />);
     const text = container.textContent ?? "";
     expect(text).toContain("2 工具");
-    expect(text).toContain("1 命令");
     expect(text).toContain("1 链接");
-    expect(text).toContain("1 文件");
-    expect(text).toContain("TestApp");
+    // Should NOT show commands, files, or project path
+    expect(text).not.toContain("1 命令");
+    expect(text).not.toContain("1 文件");
+    expect(text).not.toContain("TestApp");
   });
 
   it("renders icon-only action buttons with correct aria-labels", () => {
     const { container } = render(<WorkspaceCard {...defaultProps()} />);
     const launchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="启动"]');
-    const aiBtn = container.querySelector<HTMLButtonElement>('button[aria-label="AI 助手"]');
     const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="编辑"]');
     expect(launchBtn).not.toBeNull();
-    expect(aiBtn).not.toBeNull();
     expect(editBtn).not.toBeNull();
+  });
+
+  it("does NOT render AI button (removed)", () => {
+    const { container } = render(<WorkspaceCard {...defaultProps()} />);
+    const aiBtn = container.querySelector<HTMLButtonElement>('button[aria-label="AI 助手"]');
+    expect(aiBtn).toBeNull();
   });
 
   it("calls onLaunch when 启动 is clicked", () => {
@@ -135,14 +135,6 @@ describe("WorkspaceCard (compact layout)", () => {
     const btn = clickButtonByLabel(container, "启动");
     expect(btn).not.toBeNull();
     expect(onLaunch).toHaveBeenCalledTimes(1);
-  });
-
-  it("calls onAiChat when AI is clicked", () => {
-    const onAiChat = vi.fn();
-    const { container } = render(<WorkspaceCard {...defaultProps({ onAiChat })} />);
-    const btn = clickButtonByLabel(container, "AI 助手");
-    expect(btn).not.toBeNull();
-    expect(onAiChat).toHaveBeenCalledTimes(1);
   });
 
   it("calls onEdit when 编辑 is clicked", () => {
@@ -334,7 +326,7 @@ describe("WorkspaceCard (compact layout)", () => {
 
   // ── Dropdown ────────────────────────────────────────────────────────────────
 
-  it("shows three-dot dropdown with export/copy/delete", () => {
+  it("shows three-dot dropdown with export/copy (no delete)", () => {
     const { container } = render(<WorkspaceCard {...defaultProps()} />);
     // Use fireEvent.click which goes through React's synthetic event system
     const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]');
@@ -343,7 +335,7 @@ describe("WorkspaceCard (compact layout)", () => {
     // After clicking, dropdown items should be visible
     expect(container.textContent).toContain("导出 JSON");
     expect(container.textContent).toContain("复制");
-    expect(container.textContent).toContain("删除");
+    expect(container.textContent).not.toContain("删除");
   });
 
   it("calls onExport from dropdown", () => {
@@ -372,17 +364,14 @@ describe("WorkspaceCard (compact layout)", () => {
     expect(onDuplicate).toHaveBeenCalledTimes(1);
   });
 
-  it("calls onDelete from dropdown", () => {
-    const onDelete = vi.fn();
-    const { container } = render(<WorkspaceCard {...defaultProps({ onDelete })} />);
+  it("does NOT show delete in card dropdown (moved to sidebar)", () => {
+    const { container } = render(<WorkspaceCard {...defaultProps()} />);
     const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]');
     expect(moreBtn).not.toBeNull();
     fireEvent.click(moreBtn!);
     const allButtons = container.querySelectorAll<HTMLButtonElement>("button");
     const deleteItem = Array.from(allButtons).find(b => b.textContent?.includes("删除"));
-    expect(deleteItem).not.toBeNull();
-    fireEvent.click(deleteItem!);
-    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(deleteItem).toBeUndefined();
   });
 
   // ── Loading state ─────────────────────────────────────────────────────────

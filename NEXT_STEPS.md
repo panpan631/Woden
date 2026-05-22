@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
-> Last updated: 2026-05-21
-> Current version: v9 Skill-Hub-v1
+> Last updated: 2026-05-22
+> Current version: v9 Workspace Runtime Stabilization
 
 ---
 
@@ -24,9 +24,24 @@
 - [x] Phase Skill-1.8 — UI体验修复
 - [x] Phase Skill-1.9 — 暗色模式 + 章节卡片 + AI对话框
 - [x] Phase Workspace-AI — 工作空间级 AI 对话
-- [x] Phase AI-Provider Enhancement — 多Provider支持（6 providers, 27 models）✅
-- [x] Phase Skill-Hub-v1 — 5 个内置技能 + Skill Hub 完整界面 ✅
-- [x] Phase Knowledge Vault × Skill Integration — 知识库与技能联动 ✅
+- [x] Phase AI-Provider Enhancement — 多Provider支持（6 providers, 27 models）
+- [x] Phase Skill-Hub-v1 — 5 个内置技能 + Skill Hub 完整界面
+- [x] Phase Knowledge Vault × Skill Integration — 知识库与技能联动
+- [x] Phase Workspace-Runtime — 工作空间运行时稳定化
+  - 6 类工具统一系统：URL / 文件 / 文件夹 / 程序 / 命令 / 脚本
+  - ToolBuilder 统一编辑界面
+  - autoStart 持久化与启动执行
+  - 卡片工具手动执行 + 展开/收起
+- [x] Phase Workspace-Dialog — 弹窗式工作空间编辑
+  - 4 步向导流程（基本信息 → 项目路径 → 资源与工具 → AI 上下文）
+  - 项目路径与 AI 上下文均为可选步
+- [x] Phase Sidebar-UI — 侧边栏与界面重构
+  - AppSidebar + WorkspaceListView 分离
+  - 编辑视图整合到卡片式布局
+- [x] Phase Runtime-Fixes — 运行时交互修复
+  - 工具启动错误反馈
+  - 无 autoStart 工具时的友好提示
+  - 空状态与加载状态处理
 
 ---
 
@@ -74,13 +89,31 @@
 - [x] 字段变更历史记录
 - [x] Knowledge Vault 引用检查
 
-### 4. Phase Foundation-Hardening — 基础加固
+### 4. Phase Runtime-Polish — 运行时体验提升
+- [ ] 工具排序 / 启动顺序控制
+- [ ] 更完善的运行时反馈（进度、状态、错误详情）
+- [ ] AI 上下文质量改进
+
+### 5. Phase Foundation-Hardening — 基础加固
 - [ ] Error handling and graceful degradation
 - [ ] Backup and restore UX（用户界面完善）
 - [ ] Local skill usage analytics
 - [ ] Database migration framework
 - [ ] Onboarding review
 - [ ] Workspace Context quality improvement
+
+### 6. 🔮 Phase Project-Awareness — 项目感知层（规划中）
+
+⚠️ 以下功能**尚未实现**，属于未来规划。
+
+- [ ] 项目目录扫描：自动发现项目中的关键文件（package.json、Makefile 等），生成项目摘要
+- [ ] 语义项目上下文：从项目文件中提取技术栈、依赖、构建命令等信息，注入 AI 上下文
+- [ ] 智能工具推荐：根据项目类型（Node / Python / Go / Rust）推荐对应的命令/脚本工具
+
+> 当前 Woden 的工作空间**不会**自动扫描项目目录或推断技术栈。`项目路径` 字段仅作为可选元数据存在，用于：
+> - 启动时在资源管理器打开文件夹
+> - 工具（脚本/命令）的执行根目录
+> - AI 对话中注入路径信息
 
 ---
 

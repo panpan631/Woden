@@ -9,6 +9,8 @@ import {
   AlertCircle,
   AlertTriangle,
   AppWindow,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Code2,
   FileText,
@@ -32,6 +34,7 @@ import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { cn } from "../lib/utils";
 import { InstalledAppsDialog } from "./InstalledAppsDialog";
+import { moveTool } from "../workspaceForm";
 
 // ── Type configuration ────────────────────────────────────────────────────────
 
@@ -363,11 +366,13 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
     if (draftType === "url" && !/^https?:\/\//i.test(target)) {
       target = `https://${target}`;
     }
+    const order = tools.length;
     const tool: WorkspaceTool = {
       id:        `tool_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name,
       type:      draftType,
       target,
+      order,
       createdAt: new Date().toISOString()
     };
     onToolsChange([...tools, tool]);
@@ -385,6 +390,14 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
     onToolsChange(
       tools.map((t) => (t.id === id ? { ...t, autoStart: !t.autoStart } : t))
     );
+  }
+
+  function moveToolUp(index: number) {
+    onToolsChange(moveTool(tools, index, "up"));
+  }
+
+  function moveToolDown(index: number) {
+    onToolsChange(moveTool(tools, index, "down"));
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -525,9 +538,11 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
         </div>
       ) : (
         <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
-          {tools.map((tool) => {
+          {tools.map((tool, i) => {
             const toolCfg = TYPE_CONFIG[tool.type] ?? TYPE_CONFIG.command;
             const Icon    = toolCfg.icon;
+            const isFirst = i === 0;
+            const isLast  = i === tools.length - 1;
             return (
               <li key={tool.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-100">
@@ -555,15 +570,37 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
                     {tool.target}
                   </p>
                 </div>
-                <Button
-                  variant="icon"
-                  size="icon"
-                  onClick={() => removeTool(tool.id)}
-                  className="h-7 w-7 shrink-0 text-zinc-400 hover:text-red-600"
-                  title="删除工具"
-                >
-                  <X size={13} />
-                </Button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <Button
+                    variant="icon"
+                    size="icon"
+                    onClick={() => moveToolUp(i)}
+                    disabled={isFirst}
+                    className="h-7 w-7 text-zinc-400 hover:text-zinc-700 disabled:opacity-25 disabled:cursor-not-allowed"
+                    title="上移"
+                  >
+                    <ArrowUp size={12} />
+                  </Button>
+                  <Button
+                    variant="icon"
+                    size="icon"
+                    onClick={() => moveToolDown(i)}
+                    disabled={isLast}
+                    className="h-7 w-7 text-zinc-400 hover:text-zinc-700 disabled:opacity-25 disabled:cursor-not-allowed"
+                    title="下移"
+                  >
+                    <ArrowDown size={12} />
+                  </Button>
+                  <Button
+                    variant="icon"
+                    size="icon"
+                    onClick={() => removeTool(tool.id)}
+                    className="h-7 w-7 text-zinc-400 hover:text-red-600"
+                    title="删除工具"
+                  >
+                    <X size={13} />
+                  </Button>
+                </div>
               </li>
             );
           })}

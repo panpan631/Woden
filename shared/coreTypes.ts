@@ -26,6 +26,8 @@ export interface WorkspaceTool {
   args?: string[];
   /** When true, this tool runs automatically when the workspace is launched. */
   autoStart?: boolean;
+  /** Deterministic display/execution order. Lower = earlier. */
+  order?: number;
   createdAt: string;
 }
 

@@ -134,12 +134,8 @@ export function WorkspaceFormDialog({
             }
           }}
           onInteractOutside={(e) => {
-            // Prevent close by interacting outside when dirty
-            if (isDirty()) {
-              e.preventDefault();
-              const confirmed = window.confirm("当前修改尚未保存，确定关闭吗？");
-              if (confirmed) onOpenChange(false);
-            }
+            // Never allow closing by clicking outside the dialog
+            e.preventDefault();
           }}
           className={cn(
             "fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2",
@@ -148,12 +144,12 @@ export function WorkspaceFormDialog({
             "rounded-2xl border border-zinc-200 bg-white shadow-lg",
             "outline-none"
           )}
-          style={{ maxHeight: "80vh" }}
+          style={{ maxHeight: "88vh" }}
           aria-describedby={undefined}
         >
           {/* ── Header ── */}
-          <div className="shrink-0 border-b border-zinc-200 px-8 py-5">
-            <div className="mb-5 flex items-start justify-between">
+          <div className="shrink-0 border-b border-zinc-200 px-8 py-3">
+            <div className="mb-3 flex items-start justify-between">
               <div>
                 <Dialog.Title className="text-base font-semibold text-zinc-950">
                   {mode === "create"
@@ -179,7 +175,7 @@ export function WorkspaceFormDialog({
           </div>
 
           {/* ── Step content ── */}
-          <div className="min-h-0 flex-1 overflow-auto px-8 py-8">
+          <div className="min-h-0 flex-1 overflow-auto px-8 py-5">
             {step === 1 && <Step1 {...stepProps} nameError={nameError} />}
             {step === 2 && <Step2 {...stepProps} />}
             {step === 3 && <Step3 {...stepProps} />}

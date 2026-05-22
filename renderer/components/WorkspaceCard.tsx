@@ -6,22 +6,19 @@ import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Bot,
-  Clock,
   Copy,
   Edit3,
   FileDown,
   MoreHorizontal,
   Play,
   RefreshCw,
-  Trash2,
   Wrench,
-  FolderOpen,
 } from "lucide-react";
 import { ToolIcon } from "./ToolBuilder";
 import type { Workspace } from "../../shared/types";
 import { Card } from "./ui/card";
 import { cn } from "../lib/utils";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -30,36 +27,11 @@ export interface WorkspaceCardProps {
   launching: boolean;
   runningTool: string | null;
   onLaunch: () => void;
-  onAiChat: () => void;
   onEdit: () => void;
+  onAiChat?: () => void;
   onExport: () => void;
   onDuplicate: () => void;
-  onDelete: () => void;
   onRunTool: (id: string) => void;
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const date = new Date(dateStr).getTime();
-  const diffMs = now - date;
-  const diffMin = Math.floor(diffMs / 60000);
-  const diffHour = Math.floor(diffMs / 3600000);
-  const diffDay = Math.floor(diffMs / 86400000);
-
-  if (diffMin < 1) return "刚刚";
-  if (diffMin < 60) return `${diffMin} 分钟前`;
-  if (diffHour < 24) return `${diffHour} 小时前`;
-  if (diffDay < 7) return `${diffDay} 天前`;
-  return new Date(date).toLocaleDateString("zh-CN");
-}
-
-function truncatePath(p: string): string {
-  if (p.length <= 40) return p;
-  const parts = p.replace(/\\/g, "/").split("/");
-  if (parts.length <= 3) return p;
-  return `${parts[0]}/…/${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
 }
 
 // ── Three-dot dropdown ────────────────────────────────────────────────────────
@@ -67,11 +39,9 @@ function truncatePath(p: string): string {
 function DropdownMenu({
   onExport,
   onDuplicate,
-  onDelete,
 }: {
   onExport: () => void;
   onDuplicate: () => void;
-  onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -107,8 +77,6 @@ function DropdownMenu({
         >
           <DropdownItem icon={FileDown} label="导出 JSON" onClick={(e) => { e.stopPropagation(); setOpen(false); onExport(); }} />
           <DropdownItem icon={Copy} label="复制" onClick={(e) => { e.stopPropagation(); setOpen(false); onDuplicate(); }} />
-          <div className="border-t border-[var(--color-border)]" />
-          <DropdownItem icon={Trash2} label="删除" danger onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }} />
         </div>
       )}
     </div>
@@ -150,20 +118,23 @@ export function WorkspaceCard({
   launching,
   runningTool,
   onLaunch,
-  onAiChat,
   onEdit,
+  onAiChat,
   onExport,
   onDuplicate,
-  onDelete,
   onRunTool,
 }: WorkspaceCardProps) {
-  const hasTools = ws.tools.length > 0;
-  const toolOverflow = hasTools ? Math.max(0, ws.tools.length - 3) : 0;
+  const sortedTools = useMemo(
+    () => [...ws.tools].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [ws.tools]
+  );
+  const hasTools = sortedTools.length > 0;
+  const toolOverflow = hasTools ? Math.max(0, sortedTools.length - 3) : 0;
   const [isExpanded, setIsExpanded] = useState(false);
   const visibleTools = hasTools
     ? isExpanded
-      ? ws.tools
-      : ws.tools.slice(0, toolOverflow > 0 ? 3 : ws.tools.length)
+      ? sortedTools
+      : sortedTools.slice(0, toolOverflow > 0 ? 3 : sortedTools.length)
     : [];
 
   return (
@@ -171,37 +142,26 @@ export function WorkspaceCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
+      className="h-full"
     >
       <Card
         role="article"
         aria-label={`工作空间：${ws.name}`}
         className={cn(
-          "group relative transition-all duration-200 p-4",
+          "flex flex-col h-full transition-all duration-200 p-4",
           "hover:shadow-md",
           "focus-within:ring-2 focus-within:ring-[var(--color-accent)]/30 focus-within:ring-offset-1",
           "border border-[var(--color-border)]"
         )}
         style={{ borderRadius: 16, backgroundColor: "var(--color-card)" }}
       >
-        {/* ══ Header Row: Name + AI badge | meta | actions ══ */}
+        {/* ══ Header Row: Name | actions ══ */}
         <div className="flex items-center gap-3">
-          {/* Name + AI badge + meta */}
+          {/* Name */}
           <div className="min-w-0 flex-1 flex items-center gap-2">
             <h3 className="truncate text-base font-medium text-[var(--color-text-primary)] leading-tight">
               {ws.name}
             </h3>
-            {ws.aiContext && (
-              <span
-                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]"
-                style={{ backgroundColor: "var(--color-hover)" }}
-              >
-                AI
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 shrink-0 text-[11px] text-[var(--color-text-muted)]">
-              <Clock size={10} />
-              {formatRelativeTime(ws.updatedAt)}
-            </span>
           </div>
 
           {/* Action buttons */}
@@ -227,18 +187,6 @@ export function WorkspaceCard({
             </button>
             <button
               type="button"
-              onClick={onAiChat}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors border",
-                "border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-hover)]"
-              )}
-              aria-label="AI 助手"
-            >
-              <Bot size={13} />
-              AI
-            </button>
-            <button
-              type="button"
               onClick={onEdit}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
@@ -249,22 +197,23 @@ export function WorkspaceCard({
               <Edit3 size={13} />
               编辑
             </button>
-            <button
-              type="button"
-              onClick={onDelete}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
-                "text-[var(--color-text-muted)] hover:bg-red-50 hover:text-red-600"
-              )}
-              aria-label="删除"
-            >
-              <Trash2 size={13} />
-              删除
-            </button>
+            {onAiChat && (
+              <button
+                type="button"
+                onClick={onAiChat}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
+                  "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
+                )}
+                aria-label="AI"
+              >
+                <Bot size={13} />
+                AI
+              </button>
+            )}
             <DropdownMenu
               onExport={onExport}
               onDuplicate={onDuplicate}
-              onDelete={onDelete}
             />
           </div>
         </div>
@@ -276,34 +225,22 @@ export function WorkspaceCard({
           </p>
         )}
 
-        {/* ══ Third Row: Metadata badges ══ */}
+        {/* ══ Third Row: Metadata badges — AI, tools, links only ══ */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {ws.tools.length > 0 && (
+          {sortedTools.length > 0 && (
             <MetaBadge>
               <Wrench size={10} />
-              {ws.tools.length} 工具
+              {sortedTools.length} 工具
             </MetaBadge>
-          )}
-          {ws.commands.length > 0 && (
-            <MetaBadge>{ws.commands.length} 命令</MetaBadge>
           )}
           {ws.urls.length > 0 && (
             <MetaBadge>{ws.urls.length} 链接</MetaBadge>
           )}
-          {ws.files.length > 0 && (
-            <MetaBadge>{ws.files.length} 文件</MetaBadge>
-          )}
-          {ws.projectFolder ? (
-            <MetaBadge title={ws.projectFolder} className="max-w-[180px] font-mono">
-              <FolderOpen size={10} />
-              {truncatePath(ws.projectFolder)}
-            </MetaBadge>
-          ) : null}
         </div>
 
         {/* ══ Fourth Row: Tool chips ══ */}
         {hasTools && (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <div className="mt-2 flex flex-wrap items-center gap-1 max-h-[4.5rem] overflow-hidden">
             {launching && (
               <span
                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] animate-pulse"
@@ -373,6 +310,9 @@ export function WorkspaceCard({
             )}
           </div>
         )}
+
+        {/* Spacer to push content to top when card is taller */}
+        <div className="flex-1 min-h-0" />
       </Card>
     </motion.div>
   );

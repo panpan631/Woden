@@ -175,4 +175,30 @@ describe("launchWorkspace", () => {
     expect(result.errors[0]).toContain("坏工具");
     expect(result.errors[0]).toContain("文件不存在");
   });
+
+  it("launches autoStart tools in sorted order (by order field)", async () => {
+    const toolCalls: string[] = [];
+    const wsOrdered: Workspace = {
+      ...workspace,
+      tools: [
+        { id: "t3", name: "Third",   type: "app", target: "3.exe", autoStart: true, order: 3, createdAt: "" },
+        { id: "t1", name: "First",    type: "app", target: "1.exe", autoStart: true, order: 1, createdAt: "" },
+        { id: "t2", name: "Second",   type: "app", target: "2.exe", autoStart: true, order: 2, createdAt: "" },
+        { id: "nx", name: "Skipped",  type: "app", target: "x.exe", autoStart: false, order: 0, createdAt: "" },
+      ]
+    };
+
+    const result = await launchWorkspace(wsOrdered, {
+      openPath: vi.fn(async () => ""),
+      openExternal: vi.fn(async () => {}),
+      spawnCommand: vi.fn(async (command) => ({ command, exitCode: 0 })),
+      runTool: vi.fn(async (tool: WorkspaceTool) => {
+        toolCalls.push(tool.name);
+        return { success: true, output: "" };
+      })
+    });
+
+    expect(result.success).toBe(true);
+    expect(toolCalls).toEqual(["First", "Second", "Third"]);
+  });
 });

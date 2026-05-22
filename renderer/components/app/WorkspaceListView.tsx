@@ -3,21 +3,22 @@ import { FolderKanban, Plus, RefreshCw } from "lucide-react";
 import type { Workspace } from "../../../shared/types";
 import { WorkspaceCard } from "../WorkspaceCard";
 import { Button } from "../ui/button";
+import { useEffect, useRef } from "react";
 
 export interface WorkspaceListViewProps {
   workspaces: Workspace[];
   filteredWorkspaces: Workspace[];
   query: string;
+  selectedWorkspaceId: number | null;
   launchingId: number | null;
   runningTool: string | null;
   onRefresh: () => void;
   onStartCreate: () => void;
   onLaunch: (workspace: Workspace) => void;
-  onAiChat: (workspace: Workspace) => void;
   onEdit: (workspace: Workspace) => void;
+  onAiChat?: (workspace: Workspace) => void;
   onExport: (workspace: Workspace) => void;
   onDuplicate: (workspace: Workspace) => void;
-  onDelete: (workspace: Workspace) => void;
   onRunTool: (workspace: Workspace, toolId: string) => void;
 }
 
@@ -25,18 +26,25 @@ export function WorkspaceListView({
   workspaces,
   filteredWorkspaces,
   query,
+  selectedWorkspaceId,
   launchingId,
   runningTool,
   onRefresh,
   onStartCreate,
   onLaunch,
-  onAiChat,
   onEdit,
+  onAiChat,
   onExport,
   onDuplicate,
-  onDelete,
   onRunTool,
 }: WorkspaceListViewProps) {
+  const selectedCardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selectedWorkspaceId !== null && selectedCardRef.current) {
+      selectedCardRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [selectedWorkspaceId]);
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Page header */}
@@ -100,19 +108,22 @@ export function WorkspaceListView({
             }}
           >
             {filteredWorkspaces.map((ws) => (
-              <WorkspaceCard
+              <div
                 key={ws.id}
-                workspace={ws}
-                launching={launchingId === ws.id}
-                runningTool={runningTool}
-                onLaunch={() => onLaunch(ws)}
-                onAiChat={() => onAiChat(ws)}
-                onEdit={() => onEdit(ws)}
-                onExport={() => onExport(ws)}
-                onDuplicate={() => onDuplicate(ws)}
-                onDelete={() => onDelete(ws)}
-                onRunTool={(id) => onRunTool(ws, id)}
-              />
+                ref={ws.id === selectedWorkspaceId ? selectedCardRef : undefined}
+              >
+                <WorkspaceCard
+                  workspace={ws}
+                  launching={launchingId === ws.id}
+                  runningTool={runningTool}
+                  onLaunch={() => onLaunch(ws)}
+                  onEdit={() => onEdit(ws)}
+                  onAiChat={onAiChat ? () => onAiChat(ws) : undefined}
+                  onExport={() => onExport(ws)}
+                  onDuplicate={() => onDuplicate(ws)}
+                  onRunTool={(id) => onRunTool(ws, id)}
+                />
+              </div>
             ))}
           </motion.div>
         )}

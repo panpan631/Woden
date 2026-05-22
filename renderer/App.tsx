@@ -16,20 +16,15 @@ import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
 import { WorkspaceFormDialog } from "./components/app/WorkspaceFormDialog";
-import { AppNoticeBanner } from "./components/app/AppNoticeBanner";
 import { AppEditFooter } from "./components/app/AppEditFooter";
 import { WorkspaceListView } from "./components/app/WorkspaceListView";
 import { AppSidebar } from "./components/app/AppSidebar";
 import { AppUpdateBanner, type UpdateNotificationState } from "./components/app/AppUpdateBanner";
+import { ToastContainer, type ToastMessage, type ToastTone } from "./components/app/ToastContainer";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type ViewMode = "list" | "settings" | "vault" | "skills";
-
-interface Notice {
-  tone: "success" | "error";
-  message: string;
-}
 
 // ── App ───────────────────────────────────────────────────────────────────────
 
@@ -57,7 +52,7 @@ export function App() {
     try {
       await window.workspace.onboarding?.complete();
     } catch {
-      showNotice("error", "无法完成新手引导设置");
+      pushToast("error", "无法完成新手引导设置");
     }
     setShowOnboarding(false);
   }
@@ -77,6 +72,7 @@ export function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<ViewMode>("list");
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formDialogOpen, setFormDialogOpen] = useState(false);
   const [formDialogMode, setFormDialogMode] = useState<"create" | "edit">("create");
@@ -85,7 +81,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [launchingId, setLaunchingId] = useState<number | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [importingJson, setImportingJson] = useState(false);
   const [runningTool, setRunningTool] = useState<string | null>(null);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<Workspace | null>(null);
@@ -117,7 +113,7 @@ export function App() {
   async function loadWorkspaces() {
     // Defensive guard: check that workspace API exists
     if (!window.workspace || typeof window.workspace.list !== "function") {
-      showNotice("error", "工作空间 API 未就绪");
+      pushToast("error", "工作空间 API 未就绪");
       setLoading(false);
       setWorkspaces([]);
       return;
@@ -126,7 +122,7 @@ export function App() {
     try {
       setWorkspaces(await window.workspace.list());
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "加载工作空间失败");
+      pushToast("error", err instanceof Error ? err.message : "加载工作空间失败");
     } finally {
       setLoading(false);
     }
@@ -149,11 +145,21 @@ export function App() {
     void checkUpdate();
   }, []);
 
-  // ── Notice helpers ────────────────────────────────────────────────────────
+  // ── Toast helpers ────────────────────────────────────────────────────────
 
-  function showNotice(tone: "success" | "error", message: string) {
-    setNotice({ tone, message });
-    if (tone === "success") setTimeout(() => setNotice(null), 4000);
+  const toastIdRef = useRef(0);
+
+  function pushToast(tone: ToastTone, title: string, subtitle?: string) {
+    const id = ++toastIdRef.current;
+    setToasts((prev) => [...prev, { id, tone, title, subtitle }]);
+    const dismissDelay = tone === "error" ? 6000 : 3000;
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, dismissDelay);
+  }
+
+  function dismissToast(id: number) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }
 
   // ── Navigation ────────────────────────────────────────────────────────────
@@ -163,7 +169,6 @@ export function App() {
     setEditingId(null);
     const next = emptyFormState();
     setFormDraft(next);
-    setNotice(null);
     setFormDialogOpen(true);
   }
 
@@ -171,7 +176,6 @@ export function App() {
     setFormDialogMode("edit");
     setEditingId(ws.id);
     setFormDraft(workspaceToFormState(ws));
-    setNotice(null);
     setFormDialogOpen(true);
   }
 
@@ -194,12 +198,15 @@ export function App() {
   function openSettings() {
     setMode("settings");
     setSettingsSubPage("main");
-    setNotice(null);
   }
 
   function goHome() {
     setMode("list");
-    setNotice(null);
+  }
+
+  function handleSelectWorkspace(ws: Workspace) {
+    setMode("list");
+    setSelectedWorkspaceId(ws.id);
   }
 
   // ── CRUD ──────────────────────────────────────────────────────────────────
@@ -207,13 +214,13 @@ export function App() {
   async function saveWorkspace() {
     const input = formStateToInput(formStateRef.current);
     if (!input.name) {
-      showNotice("error", "工作空间名称不能为空");
+      pushToast("error", "工作空间名称不能为空");
       return;
     }
 
     // Defensive guard: check that workspace create/update API exists
     if (!window.workspace || typeof window.workspace.create !== "function") {
-      showNotice("error", "保存工作空间失败，请检查输入后重试。");
+      pushToast("error", "保存工作空间失败，请检查输入后重试。");
       return;
     }
 
@@ -221,19 +228,34 @@ export function App() {
     try {
       if (formDialogMode === "edit" && editingId !== null) {
         await window.workspace.update(editingId, input);
-        showNotice("success", "工作空间已更新");
+        pushToast("success", "工作空间已更新");
       } else {
         await window.workspace.create(input);
-        showNotice("success", "工作空间已创建");
+        pushToast("success", "工作空间已创建");
       }
       setFormDialogOpen(false);
       setEditingId(null);
       setFormDraft(emptyFormState());
       await loadWorkspaces();
     } catch (err) {
-      showNotice("error", "保存工作空间失败，请检查输入后重试。");
+        pushToast("error", "保存工作空间失败，请检查输入后重试。");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function renameWorkspace(id: number, newName: string) {
+    try {
+      const workspace = workspaces.find((ws) => ws.id === id);
+      if (!workspace) {
+        throw new Error(`Workspace ${id} not found`);
+      }
+      const trimmedName = newName.trim();
+      await window.workspace.update(id, { ...workspace, name: trimmedName });
+      pushToast("success", `已重命名为「${trimmedName}」`);
+      await loadWorkspaces();
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "重命名失败");
     }
   }
 
@@ -243,12 +265,12 @@ export function App() {
     setDeletingWorkspaceId(ws.id);
     try {
       await window.workspace.delete(ws.id);
-      showNotice("success", `「${ws.name}」已删除`);
+      pushToast("success", `「${ws.name}」已删除`);
       if (editingId === ws.id) cancelForm();
       setWorkspaceToDelete(null);
       await loadWorkspaces();
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "删除失败");
+      pushToast("error", err instanceof Error ? err.message : "删除失败");
     } finally {
       setDeletingWorkspaceId(null);
     }
@@ -261,29 +283,28 @@ export function App() {
 
     // Check if no autoStart tools — show friendly feedback early
     if (autoStartTools.length === 0 && ws.urls.length === 0 && ws.files.length === 0 && ws.commands.length === 0) {
-      showNotice("error", "没有设置自动运行的工具。");
+      pushToast("info", "没有设置自动运行的工具");
       setLaunchingId(null);
       return;
     }
 
-    showNotice("success", "正在启动…");
-
     try {
       const result: LaunchResult = await window.workspace.launch(ws.id);
 
+      const launchedCount = autoStartTools.length;
+
       if (result.success) {
-        showNotice("success", "已启动");
+        pushToast("success", `${ws.name} 已启动`, launchedCount > 0 ? `已执行 ${launchedCount} 个工具` : undefined);
       } else if (result.errors.length > 0) {
-        // Log all errors to console for developers
         console.error(`[launchWorkspace] ${ws.name} (id=${ws.id}):`, result.errors);
-        showNotice("error", `部分工具启动失败\n${result.errors.join("\n")}`);
+        pushToast("error", "部分工具启动失败", result.errors.join("；"));
       } else {
-        showNotice("success", "已启动");
+        pushToast("success", `${ws.name} 已启动`);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[launchWorkspace] ${ws.name} (id=${ws.id}):`, msg);
-      showNotice("error", "启动失败，请检查工具配置。");
+      pushToast("error", "启动失败，请检查工具配置");
     } finally {
       setLaunchingId(null);
     }
@@ -302,19 +323,19 @@ export function App() {
         aiContext: ws.aiContext,
         tools: ws.tools
       });
-      showNotice("success", `「${ws.name}」已复制`);
+      pushToast("success", `「${ws.name}」已复制`);
       await loadWorkspaces();
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "复制失败");
+      pushToast("error", err instanceof Error ? err.message : "复制失败");
     }
   }
 
   async function exportWorkspace(ws: Workspace) {
     try {
       const result = await window.workspace.exportWorkspace(ws.id);
-      if (!result.canceled) showNotice("success", `已导出到：${result.filePath ?? ""}`);
+      if (!result.canceled) pushToast("success", `已导出到：${result.filePath ?? ""}`);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "导出失败");
+      pushToast("error", err instanceof Error ? err.message : "导出失败");
     }
   }
 
@@ -323,11 +344,11 @@ export function App() {
     try {
       const ws = await window.workspace.importWorkspace();
       if (ws) {
-        showNotice("success", `「${ws.name}」导入成功`);
+        pushToast("success", `「${ws.name}」导入成功`);
         await loadWorkspaces();
       }
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "导入失败");
+      pushToast("error", err instanceof Error ? err.message : "导入失败");
     } finally {
       setImportingJson(false);
     }
@@ -340,14 +361,14 @@ export function App() {
     const displayName = tool?.name ?? toolId;
     try {
       const result = await window.workspace.runTool(ws.id, toolId);
-      showNotice(
+      pushToast(
         result.success ? "success" : "error",
         result.success
-          ? `工具「${displayName}」已执行：${result.output.slice(0, 100)}`
+          ? `已启动：${displayName}`
           : `工具「${displayName}」失败：${result.output.slice(0, 100)}`
       );
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "工具执行失败");
+      pushToast("error", err instanceof Error ? err.message : "工具执行失败");
     } finally {
       setRunningTool(null);
     }
@@ -384,10 +405,16 @@ export function App() {
         loading={loading}
         filteredWorkspaces={filteredWorkspaces}
         editingId={editingId}
+        selectedWorkspaceId={selectedWorkspaceId}
         mode={mode}
         isWorkspaceView={isWorkspaceView}
+        launchingId={launchingId}
         onStartCreate={startCreate}
-        onSelectWorkspace={startEdit}
+        onLaunchWorkspace={(ws) => void launchWorkspace(ws)}
+        onEditWorkspace={startEdit}
+        onRenameWorkspace={(id, newName) => void renameWorkspace(id, newName)}
+        onDeleteWorkspace={setWorkspaceToDelete}
+        onSelectWorkspace={handleSelectWorkspace}
         onGoHome={goHome}
         onOpenVault={() => setMode("vault")}
         onOpenSkills={() => setMode("skills")}
@@ -413,14 +440,6 @@ export function App() {
         />
       )}
 
-      {/* Notice banner */}
-      {notice && mode !== "settings" && (
-        <AppNoticeBanner
-          notice={notice}
-          onDismiss={() => setNotice(null)}
-        />
-      )}
-
         {/* Routed content */}
         {mode === "settings" ? (
           settingsSubPage === "aiProviders"
@@ -435,16 +454,16 @@ export function App() {
             workspaces={workspaces}
             filteredWorkspaces={filteredWorkspaces}
             query={query}
+            selectedWorkspaceId={selectedWorkspaceId}
             launchingId={launchingId}
             runningTool={runningTool}
             onRefresh={() => void loadWorkspaces()}
             onStartCreate={startCreate}
             onLaunch={(ws) => void launchWorkspace(ws)}
-            onAiChat={openAiChat}
             onEdit={startEdit}
+            onAiChat={(ws) => openAiChat(ws)}
             onExport={(ws) => void exportWorkspace(ws)}
             onDuplicate={(ws) => void duplicateWorkspace(ws)}
-            onDelete={setWorkspaceToDelete}
             onRunTool={(ws, toolId) => void runTool(ws, toolId)}
           />
         )}
@@ -478,6 +497,9 @@ export function App() {
         onOpenChange={(open) => { if (!open) setWorkspaceToDelete(null); }}
         onConfirmDelete={() => void confirmDeleteWorkspace()}
       />
+
+      {/* ── Toast notifications ── */}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }

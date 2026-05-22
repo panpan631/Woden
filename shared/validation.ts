@@ -61,11 +61,17 @@ function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
       ? (item["type"] as WorkspaceToolType)
       : "command";
 
+    const order =
+      typeof item["order"] === "number" && Number.isFinite(item["order"])
+        ? item["order"]
+        : index;
+
     return {
       id: item["id"].trim() || legacyId(index, name),
       name,
       type,
       target: item["target"].trim(),
+      order,
       args: Array.isArray(item["args"])
         ? (item["args"] as unknown[]).filter((a): a is string => typeof a === "string")
         : undefined,
@@ -99,12 +105,17 @@ function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
 /**
  * Normalise an array of raw tool values.
  * Exported so the repository can reuse it instead of duplicating the logic.
+ *
+ * Order: if a tool already has an explicit `order`, it is preserved.
+ * Otherwise, the array index is assigned, so existing tools maintain
+ * their current relative order without a migration.
  */
 export function normalizeTools(value: unknown): WorkspaceTool[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((raw, i) => {
     const tool = normalizeTool(raw, i);
-    return tool ? [tool] : [];
+    if (!tool) return [];
+    return [tool];
   });
 }
 
