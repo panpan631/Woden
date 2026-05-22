@@ -166,7 +166,7 @@ describe("WorkspaceCard (compact layout)", () => {
     expect(container.textContent).not.toContain("更多");
   });
 
-  it("shows first 3 chips and '+N 更多' when > 4 tools", () => {
+  it("shows first 3 chips and '+N 更多' button when > 4 tools", () => {
     const ws = makeWorkspace({
       tools: [
         makeTool("VS Code"),
@@ -184,6 +184,139 @@ describe("WorkspaceCard (compact layout)", () => {
     expect(container.textContent).not.toContain("Sublime");
     expect(container.textContent).not.toContain("WebStorm");
     expect(container.textContent).toContain("+3 更多");
+    // "+N 更多" should be a button, not a static span
+    const moreBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("+3 更多")
+    );
+    expect(moreBtn).not.toBeNull();
+    expect(moreBtn!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("clicking '+N 更多' expands to show all tools", () => {
+    const ws = makeWorkspace({
+      tools: [
+        makeTool("VS Code"),
+        makeTool("Chrome"),
+        makeTool("Terminal"),
+        makeTool("Sublime"),
+        makeTool("WebStorm"),
+        makeTool("IntelliJ")
+      ]
+    });
+    const onRunTool = vi.fn();
+    const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws, onRunTool })} />);
+    // Initially hidden
+    expect(container.textContent).not.toContain("Sublime");
+
+    // Click "+N 更多"
+    const moreBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("+3 更多")
+    );
+    expect(moreBtn).not.toBeNull();
+    fireEvent.click(moreBtn!);
+
+    // Now all tools should be visible
+    expect(container.textContent).toContain("Sublime");
+    expect(container.textContent).toContain("WebStorm");
+    expect(container.textContent).toContain("IntelliJ");
+    // "+N 更多" should be gone, "收起" should appear
+    expect(container.textContent).toContain("收起");
+    const moreBtnsAfter = Array.from(container.querySelectorAll("button")).filter(
+      (b) => b.textContent?.includes("+3 更多")
+    );
+    expect(moreBtnsAfter).toHaveLength(0);
+    // onRunTool should NOT have been called
+    expect(onRunTool).not.toHaveBeenCalled();
+  });
+
+  it("clicking '收起' collapses back to limited tool tags", () => {
+    const ws = makeWorkspace({
+      tools: [
+        makeTool("VS Code"),
+        makeTool("Chrome"),
+        makeTool("Terminal"),
+        makeTool("Sublime"),
+        makeTool("WebStorm"),
+        makeTool("IntelliJ")
+      ]
+    });
+    const onRunTool = vi.fn();
+    const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws, onRunTool })} />);
+
+    // Expand first
+    const moreBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("+3 更多")
+    );
+    fireEvent.click(moreBtn!);
+    expect(container.textContent).toContain("Sublime");
+
+    // Now collapse
+    const collapseBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("收起")
+    );
+    expect(collapseBtn).not.toBeNull();
+    fireEvent.click(collapseBtn!);
+
+    // Should be collapsed again
+    expect(container.textContent).not.toContain("Sublime");
+    expect(container.textContent).not.toContain("WebStorm");
+    expect(container.textContent).not.toContain("IntelliJ");
+    expect(container.textContent).toContain("VS Code");
+    expect(container.textContent).toContain("Chrome");
+    expect(container.textContent).toContain("Terminal");
+    // onRunTool should NOT have been called
+    expect(onRunTool).not.toHaveBeenCalled();
+  });
+
+  it("tool tags are still clickable when expanded", () => {
+    const ws = makeWorkspace({
+      tools: [
+        makeTool("VS Code"),
+        makeTool("Chrome"),
+        makeTool("Terminal"),
+        makeTool("Sublime"),
+        makeTool("WebStorm"),
+        makeTool("IntelliJ")
+      ]
+    });
+    const onRunTool = vi.fn();
+    const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws, onRunTool })} />);
+
+    // Expand
+    const moreBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("+3 更多")
+    );
+    fireEvent.click(moreBtn!);
+
+    // Click a tool that was previously hidden
+    const sublimeBtn = container.querySelector<HTMLButtonElement>('button[title*="Sublime"]');
+    expect(sublimeBtn).not.toBeNull();
+    fireEvent.click(sublimeBtn!);
+    expect(onRunTool).toHaveBeenCalledWith("Sublime");
+    expect(onRunTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("'收起' button has aria-expanded true", () => {
+    const ws = makeWorkspace({
+      tools: [
+        makeTool("VS Code"),
+        makeTool("Chrome"),
+        makeTool("Terminal"),
+        makeTool("Sublime"),
+      ]
+    });
+    const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws })} />);
+
+    const moreBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("+1 更多")
+    );
+    fireEvent.click(moreBtn!);
+
+    const collapseBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("收起")
+    );
+    expect(collapseBtn).not.toBeNull();
+    expect(collapseBtn!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("calls onRunTool when a tool chip is clicked", () => {

@@ -159,7 +159,12 @@ export function WorkspaceCard({
 }: WorkspaceCardProps) {
   const hasTools = ws.tools.length > 0;
   const toolOverflow = hasTools ? Math.max(0, ws.tools.length - 3) : 0;
-  const visibleTools = hasTools ? ws.tools.slice(0, toolOverflow > 0 ? 3 : ws.tools.length) : [];
+  const [isExpanded, setIsExpanded] = useState(false);
+  const visibleTools = hasTools
+    ? isExpanded
+      ? ws.tools
+      : ws.tools.slice(0, toolOverflow > 0 ? 3 : ws.tools.length)
+    : [];
 
   return (
     <motion.div
@@ -338,13 +343,33 @@ export function WorkspaceCard({
                 </button>
               );
             })}
-            {toolOverflow > 0 && (
-              <span
-                className="inline-flex items-center rounded-lg border border-dashed border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] cursor-default"
+            {toolOverflow > 0 && !isExpanded && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsExpanded(true);
+                }}
+                aria-expanded={false}
+                className="inline-flex items-center rounded-lg border border-dashed border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] cursor-pointer"
                 style={{ backgroundColor: "var(--color-card)" }}
               >
                 +{toolOverflow} 更多
-              </span>
+              </button>
+            )}
+            {isExpanded && toolOverflow > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsExpanded(false);
+                }}
+                aria-expanded={true}
+                className="inline-flex items-center rounded-lg border border-dashed border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] cursor-pointer"
+                style={{ backgroundColor: "var(--color-card)" }}
+              >
+                收起
+              </button>
             )}
           </div>
         )}
