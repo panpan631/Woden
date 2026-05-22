@@ -9,6 +9,7 @@ import { runMigrations } from "./migrationRunner";
 interface WorkspaceRow {
   id: number;
   name: string;
+  pinned: number | null;
   description: string | null;
   projectFolder: string | null;
   openProjectFolderOnLaunch: number | null;
@@ -68,6 +69,7 @@ function rowToWorkspace(row: WorkspaceRow): Workspace {
   return {
     id: Number(row.id),
     name: row.name,
+    pinned: row.pinned === 1,
     description: row.description ?? "",
     projectFolder: row.projectFolder ?? "",
     openProjectFolderOnLaunch: row.openProjectFolderOnLaunch === 1,
@@ -120,11 +122,12 @@ export class WorkspaceRepository {
 
     this.db.run(
       `INSERT INTO workspaces
-        (name, description, projectFolder, openProjectFolderOnLaunch,
+        (name, pinned, description, projectFolder, openProjectFolderOnLaunch,
          commands, urls, files, aiContext, tools, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.name,
+        data.pinned ? 1 : 0,
         data.description,
         data.projectFolder,
         data.openProjectFolderOnLaunch ? 1 : 0,
@@ -156,11 +159,12 @@ export class WorkspaceRepository {
 
     this.db.run(
       `UPDATE workspaces
-       SET name = ?, description = ?, projectFolder = ?, openProjectFolderOnLaunch = ?,
+       SET name = ?, pinned = ?, description = ?, projectFolder = ?, openProjectFolderOnLaunch = ?,
            commands = ?, urls = ?, files = ?, aiContext = ?, tools = ?, updatedAt = ?
        WHERE id = ?`,
       [
         data.name,
+        data.pinned ? 1 : 0,
         data.description,
         data.projectFolder,
         data.openProjectFolderOnLaunch ? 1 : 0,
@@ -192,12 +196,13 @@ export class WorkspaceRepository {
   async upsertFromBackup(ws: Workspace): Promise<void> {
     this.db.run(
       `INSERT OR REPLACE INTO workspaces
-        (id, name, description, projectFolder, openProjectFolderOnLaunch,
+        (id, name, pinned, description, projectFolder, openProjectFolderOnLaunch,
          commands, urls, files, aiContext, tools, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ws.id,
         ws.name,
+        ws.pinned ? 1 : 0,
         ws.description,
         ws.projectFolder,
         ws.openProjectFolderOnLaunch ? 1 : 0,
@@ -224,6 +229,7 @@ export class WorkspaceRepository {
       CREATE TABLE IF NOT EXISTS workspaces (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        pinned INTEGER NOT NULL DEFAULT 0,
         description TEXT NOT NULL DEFAULT '',
         projectFolder TEXT NOT NULL DEFAULT '',
         commands TEXT NOT NULL DEFAULT '[]',
@@ -245,6 +251,12 @@ export class WorkspaceRepository {
     try {
       this.db.run(
         "ALTER TABLE workspaces ADD COLUMN tools TEXT NOT NULL DEFAULT '[]'"
+      );
+    } catch { /* already exists */ }
+
+    try {
+      this.db.run(
+        "ALTER TABLE workspaces ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
       );
     } catch { /* already exists */ }
 

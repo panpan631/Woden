@@ -22,6 +22,7 @@ describe("WorkspaceRepository", () => {
 
     const created = await repository.create({
       name: "Docs Redesign",
+      pinned: true,
       description: "Docs site project",
       projectFolder: "C:\\Projects\\Docs",
       commands: ["npm run dev"],
@@ -31,6 +32,7 @@ describe("WorkspaceRepository", () => {
     });
 
     expect(created.id).toBeGreaterThan(0);
+    expect(created.pinned).toBe(true);
     expect(created.commands).toEqual(["npm run dev"]);
     expect(created.createdAt).toEqual(created.updatedAt);
 
@@ -42,14 +44,17 @@ describe("WorkspaceRepository", () => {
 
     const loaded = await reopened.get(created.id);
     expect(loaded?.urls).toEqual(["https://example.com/docs"]);
+    expect(loaded?.pinned).toBe(true);
 
     const updated = await reopened.update(created.id, {
       ...created,
+      pinned: false,
       name: "Docs Refresh",
       commands: ["npm run dev", "npm test"]
     });
 
     expect(updated.name).toBe("Docs Refresh");
+    expect(updated.pinned).toBe(false);
     expect(updated.commands).toEqual(["npm run dev", "npm test"]);
     expect(updated.updatedAt >= updated.createdAt).toBe(true);
 

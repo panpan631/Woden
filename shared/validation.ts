@@ -130,6 +130,7 @@ export function validateWorkspaceInput(input: RawWorkspaceInput): WorkspaceInput
 
   return {
     name,
+    pinned: typeof input.pinned === "boolean" ? input.pinned : false,
     description: normalizeText(input.description),
     projectFolder: normalizeText(input.projectFolder),
     openProjectFolderOnLaunch:

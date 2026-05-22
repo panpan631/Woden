@@ -35,6 +35,7 @@ export interface WorkspaceTool {
 
 export interface WorkspaceInput {
   name: string;
+  pinned?: boolean;
   description: string;
   /** Root folder of the project. Used for launching, tool cwd, and AI context. */
   projectFolder: string;

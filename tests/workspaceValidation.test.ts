@@ -26,6 +26,7 @@ describe("validateWorkspaceInput", () => {
 
     expect(result).toEqual({
       name: "Client Portal",
+      pinned: false,
       description: "",
       projectFolder: "C:\\Projects\\ClientPortal",
       openProjectFolderOnLaunch: false,
@@ -35,6 +36,18 @@ describe("validateWorkspaceInput", () => {
       aiContext: "",
       tools: []
     });
+  });
+
+  it("preserves pinned when provided", () => {
+    const result = validateWorkspaceInput({
+      name: "Pinned Workspace",
+      pinned: true,
+      commands: [],
+      urls: [],
+      files: []
+    });
+
+    expect(result.pinned).toBe(true);
   });
 
   it("rejects non-array resources", () => {

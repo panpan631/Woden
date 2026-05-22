@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "../renderer/components/app/AppSidebar";
 import type { Workspace } from "../shared/types";
 
@@ -21,14 +21,14 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
   };
 }
 
-function openRenameInput(ws: Workspace, onRename: ReturnType<typeof vi.fn>) {
-  const onRenameWorkspace = onRename as (id: number, newName: string) => void;
+function openRenameInput(workspace: Workspace, onRename: ReturnType<typeof vi.fn>) {
+  const onRenameWorkspace = onRename as (id: number, newName: string) => Promise<void>;
   render(
     <AppSidebar
       loading={false}
-      filteredWorkspaces={[ws]}
+      filteredWorkspaces={[workspace]}
       editingId={null}
-      selectedWorkspaceId={ws.id}
+      selectedWorkspaceId={workspace.id}
       mode="list"
       isWorkspaceView={true}
       launchingId={null}
@@ -36,6 +36,7 @@ function openRenameInput(ws: Workspace, onRename: ReturnType<typeof vi.fn>) {
       onLaunchWorkspace={() => {}}
       onEditWorkspace={() => {}}
       onRenameWorkspace={onRenameWorkspace}
+      onTogglePinned={() => {}}
       onDeleteWorkspace={() => {}}
       onSelectWorkspace={() => {}}
       onGoHome={() => {}}
@@ -46,32 +47,32 @@ function openRenameInput(ws: Workspace, onRename: ReturnType<typeof vi.fn>) {
     />
   );
 
-  // Multiple text nodes may exist (button accessible name + span).
-  // Pick the first; we only need its parent button.
-  const nameSpan = screen.getAllByText(ws.name)[0];
+  const nameSpan = screen.getAllByText(workspace.name)[0];
   const workspaceRow = nameSpan.closest("button")!;
   fireEvent.mouseEnter(workspaceRow.parentElement as Element);
 
-  // Open the "more" menu and click rename
-  const moreButton = workspaceRow.querySelector('[aria-label="工作空间更多操作"]')!;
+  const moreButton = workspaceRow.parentElement?.querySelector('[aria-label="工作空间更多操作"]')!;
   fireEvent.click(moreButton);
   fireEvent.click(screen.getByText("重命名"));
 
-  const input = screen.getByDisplayValue(ws.name);
+  const input = screen.getByDisplayValue(workspace.name);
   return { input, onRenameWorkspace };
 }
 
-/** Get the workspace row button after exiting inline rename (no input present). */
 function getWorkspaceRowButton(name: string) {
   const buttons = screen.getAllByRole("button", { name: new RegExp(name) });
   return buttons[0];
 }
 
 describe("AppSidebar rename", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it("saves on Enter with trimmed value", async () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "  New Name  " } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -83,12 +84,15 @@ describe("AppSidebar rename", () => {
   });
 
   it("saves on blur (click outside)", async () => {
-    const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const onRenameWorkspace = vi.fn().mockResolvedValue(undefined);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
+    fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "BlurSaved" } });
-    fireEvent.blur(input);
+    await act(() => {
+      fireEvent.blur(input);
+    });
 
     await waitFor(() => {
       expect(onRenameWorkspace).toHaveBeenCalledTimes(1);
@@ -98,34 +102,32 @@ describe("AppSidebar rename", () => {
 
   it("cancels on Escape and restores old value", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "EscapedName" } });
     fireEvent.keyDown(input, { key: "Escape" });
 
-    // Input should be gone (editing mode exited), original name displayed
     expect(getWorkspaceRowButton("Old Name")).toBeDefined();
     expect(onRenameWorkspace).not.toHaveBeenCalled();
   });
 
   it("rejects empty name (Enter)", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "   " } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onRenameWorkspace).not.toHaveBeenCalled();
-    // Should exit editing mode and show original name
     expect(getWorkspaceRowButton("Old Name")).toBeDefined();
   });
 
   it("rejects empty name (blur)", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "   " } });
     fireEvent.blur(input);
@@ -136,8 +138,8 @@ describe("AppSidebar rename", () => {
 
   it("does nothing when name is unchanged", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "Old Name" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -148,8 +150,8 @@ describe("AppSidebar rename", () => {
 
   it("does nothing when trimmed name equals original", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
     fireEvent.change(input, { target: { value: "  Old Name  " } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -160,18 +162,13 @@ describe("AppSidebar rename", () => {
 
   it("enforces max length of 32 characters", () => {
     const onRenameWorkspace = vi.fn();
-    const ws = makeWorkspace();
-    const { input } = openRenameInput(ws, onRenameWorkspace);
+    const workspace = makeWorkspace();
+    const { input } = openRenameInput(workspace, onRenameWorkspace);
 
-    // Input should have maxLength=32 attribute
     expect((input as HTMLInputElement).maxLength).toBe(32);
 
-    // Typing a 32-character name should work
     const exactName = "A".repeat(32);
     fireEvent.change(input, { target: { value: exactName } });
     expect((input as HTMLInputElement).value).toBe(exactName);
-
-    // The browser enforces maxLength on user input; jsdom fireEvent bypasses it.
-    // The maxLength attr is our contract – the browser handles the rest.
   });
 });

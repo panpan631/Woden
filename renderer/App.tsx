@@ -108,6 +108,12 @@ export function App() {
       : workspaces;
   }, [query, workspaces]);
 
+  const sidebarWorkspaces = useMemo(() => {
+    const pinned = filteredWorkspaces.filter((workspace) => workspace.pinned);
+    const unpinned = filteredWorkspaces.filter((workspace) => !workspace.pinned);
+    return [...pinned, ...unpinned];
+  }, [filteredWorkspaces]);
+
   // ── Data loading ──────────────────────────────────────────────────────────
 
   async function loadWorkspaces() {
@@ -227,7 +233,8 @@ export function App() {
     setSaving(true);
     try {
       if (formDialogMode === "edit" && editingId !== null) {
-        await window.workspace.update(editingId, input);
+        const existing = workspaces.find((workspace) => workspace.id === editingId);
+        await window.workspace.update(editingId, existing ? { ...existing, ...input } : input);
         pushToast("success", "工作空间已更新");
       } else {
         await window.workspace.create(input);
@@ -256,6 +263,20 @@ export function App() {
       await loadWorkspaces();
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "重命名失败");
+    }
+  }
+
+  async function toggleWorkspacePinned(workspace: Workspace) {
+    try {
+      const nextPinned = !workspace.pinned;
+      await window.workspace.update(workspace.id, {
+        ...workspace,
+        pinned: nextPinned,
+      });
+      pushToast("success", nextPinned ? "宸茶涓虹疆椤?" : "宸插彇娑堢疆椤?");
+      await loadWorkspaces();
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "鏇存柊缃《鐘舵€佸け璐?");
     }
   }
 
@@ -403,7 +424,7 @@ export function App() {
       {/* ── Sidebar ── */}
       <AppSidebar
         loading={loading}
-        filteredWorkspaces={filteredWorkspaces}
+        filteredWorkspaces={sidebarWorkspaces}
         editingId={editingId}
         selectedWorkspaceId={selectedWorkspaceId}
         mode={mode}
@@ -412,7 +433,8 @@ export function App() {
         onStartCreate={startCreate}
         onLaunchWorkspace={(ws) => void launchWorkspace(ws)}
         onEditWorkspace={startEdit}
-        onRenameWorkspace={(id, newName) => void renameWorkspace(id, newName)}
+        onRenameWorkspace={(id, newName) => renameWorkspace(id, newName)}
+        onTogglePinned={(workspace) => void toggleWorkspacePinned(workspace)}
         onDeleteWorkspace={setWorkspaceToDelete}
         onSelectWorkspace={handleSelectWorkspace}
         onGoHome={goHome}

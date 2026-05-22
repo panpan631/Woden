@@ -5,13 +5,14 @@ import {
   Lightbulb,
   MoreHorizontal,
   Pencil,
+  Pin,
   Plus,
   Settings,
   Trash2,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "../../../shared/types";
 import { cn } from "../../lib/utils";
-import { useEffect, useRef, useState } from "react";
 
 export interface AppSidebarProps {
   loading: boolean;
@@ -24,7 +25,8 @@ export interface AppSidebarProps {
   onStartCreate: () => void;
   onLaunchWorkspace: (workspace: Workspace) => void;
   onEditWorkspace: (workspace: Workspace) => void;
-  onRenameWorkspace: (id: number, newName: string) => void;
+  onRenameWorkspace: (id: number, newName: string) => Promise<void>;
+  onTogglePinned: (workspace: Workspace) => Promise<void> | void;
   onDeleteWorkspace: (workspace: Workspace) => void;
   onSelectWorkspace: (workspace: Workspace) => void;
   onGoHome: () => void;
@@ -33,8 +35,6 @@ export interface AppSidebarProps {
   onOpenAiWorkspace: () => void;
   onOpenSettings: () => void;
 }
-
-// ── SidebarNavItem ────────────────────────────────────────────────────────────
 
 function SidebarNavItem({
   icon: Icon,
@@ -54,8 +54,7 @@ function SidebarNavItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
-        "h-9",
+        "flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
         active
           ? "bg-[var(--sidebar-active-bg)] text-[var(--color-text-primary)]"
           : muted
@@ -69,14 +68,13 @@ function SidebarNavItem({
   );
 }
 
-// ── WorkspaceNavItem ──────────────────────────────────────────────────────────
-
 function WorkspaceNavItem({
   workspace,
   active,
   selected,
   onSelect,
   onRename,
+  onTogglePinned,
   onDelete,
 }: {
   workspace: Workspace;
@@ -84,9 +82,10 @@ function WorkspaceNavItem({
   selected: boolean;
   onSelect: () => void;
   onRename: (newName: string) => Promise<void>;
+  onTogglePinned: () => Promise<void> | void;
   onDelete: () => void;
 }) {
-  const MAX_NAME_LENGTH = 32;
+  const maxNameLength = 32;
   const [menuOpen, setMenuOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -94,12 +93,13 @@ function WorkspaceNavItem({
   const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef("");
+  const originalNameRef = useRef(workspace.name);
   const savingRef = useRef(false);
 
   useEffect(() => {
     if (!menuOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+    function handleClick(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setMenuOpen(false);
       }
     }
@@ -119,15 +119,14 @@ function WorkspaceNavItem({
     setEditing(true);
     setEditValue(workspace.name);
     valueRef.current = workspace.name;
+    originalNameRef.current = workspace.name;
   }
 
   async function confirmRename() {
     if (savingRef.current) return;
 
-    const raw = valueRef.current;
-    const trimmed = raw.trim();
-
-    if (!trimmed || trimmed === workspace.name) {
+    const trimmed = valueRef.current.trim();
+    if (!trimmed || trimmed === originalNameRef.current) {
       setEditing(false);
       return;
     }
@@ -142,33 +141,33 @@ function WorkspaceNavItem({
   }
 
   function cancelRename() {
-    setEditValue(workspace.name);
-    valueRef.current = workspace.name;
+    setEditValue(originalNameRef.current);
+    valueRef.current = originalNameRef.current;
     setEditing(false);
   }
 
   return (
     <div
-      className="relative"
+      className="relative w-full min-w-0"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
       {editing ? (
-        <div className="flex items-center gap-1 px-3 py-1.5">
+        <div className="w-full min-w-0 rounded-md bg-[var(--color-hover)] px-3 py-1.5">
           <input
             ref={inputRef}
             type="text"
             value={editValue}
-            maxLength={MAX_NAME_LENGTH}
-            onChange={(e) => {
-              setEditValue(e.target.value);
-              valueRef.current = e.target.value;
+            maxLength={maxNameLength}
+            onChange={(event) => {
+              setEditValue(event.target.value);
+              valueRef.current = event.target.value;
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
                 void confirmRename();
-              } else if (e.key === "Escape") {
+              } else if (event.key === "Escape") {
                 cancelRename();
               }
             }}
@@ -177,15 +176,13 @@ function WorkspaceNavItem({
                 void confirmRename();
               }
             }}
-            className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-sm text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]"
+            className="block w-full min-w-0 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-sm text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]"
           />
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={onSelect}
+        <div
           className={cn(
-            "group flex w-full items-center gap-1 rounded-md px-3 py-1.5 text-left transition-colors",
+            "w-full min-w-0 rounded-md transition-colors",
             active
               ? "bg-[var(--sidebar-active-bg)]"
               : selected
@@ -193,34 +190,66 @@ function WorkspaceNavItem({
                 : "hover:bg-[var(--color-hover)]"
           )}
         >
-          <span className="truncate flex-1 text-sm font-medium text-[var(--color-text-primary)]">
-            {workspace.name}
-          </span>
-          {hovered && (
+          <div className="flex w-full min-w-0 items-center px-3 py-1.5">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuOpen((prev) => !prev);
-              }}
-              aria-label="工作空间更多操作"
-              className="shrink-0 rounded p-0.5 text-[var(--color-text-muted)] hover:bg-[var(--sidebar-active-bg)] hover:text-[var(--color-text-primary)]"
+              onClick={onSelect}
+              className="flex w-full min-w-0 items-center justify-between text-left"
             >
-              <MoreHorizontal size={14} />
+              <span className="flex min-w-0 flex-1 items-center overflow-hidden">
+                <span className="block w-full truncate whitespace-nowrap overflow-hidden text-ellipsis text-sm font-medium text-[var(--color-text-primary)]">
+                  {workspace.name}
+                </span>
+                {workspace.pinned ? (
+                  <Pin
+                    size={12}
+                    className="ml-1 shrink-0 text-[var(--color-text-muted)]"
+                    aria-label="已置顶"
+                  />
+                ) : null}
+              </span>
             </button>
-          )}
-        </button>
+            <div className="ml-2 shrink-0">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setMenuOpen((prev) => !prev);
+                }}
+                aria-label="工作空间更多操作"
+                className={cn(
+                  "rounded p-0.5 text-[var(--color-text-muted)] transition-opacity hover:bg-[var(--sidebar-active-bg)] hover:text-[var(--color-text-primary)]",
+                  hovered || menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
+                )}
+              >
+                <MoreHorizontal size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
-      {menuOpen && (
+      {menuOpen ? (
         <div
           ref={menuRef}
           className="absolute right-0 top-full z-[100] mt-1 w-36 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] py-1 shadow-lg"
         >
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuOpen(false);
+              void onTogglePinned();
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-hover)]"
+          >
+            <Pin size={13} className="text-[var(--color-text-muted)]" />
+            {workspace.pinned ? "取消置顶" : "置顶"}
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
               handleRenameClick();
             }}
             className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-hover)]"
@@ -230,8 +259,8 @@ function WorkspaceNavItem({
           </button>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
+            onClick={(event) => {
+              event.stopPropagation();
               setMenuOpen(false);
               onDelete();
             }}
@@ -241,12 +270,10 @@ function WorkspaceNavItem({
             删除
           </button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
-
-// ── AppSidebar ────────────────────────────────────────────────────────────────
 
 export function AppSidebar({
   loading,
@@ -260,6 +287,7 @@ export function AppSidebar({
   onLaunchWorkspace,
   onEditWorkspace,
   onRenameWorkspace,
+  onTogglePinned,
   onDeleteWorkspace,
   onSelectWorkspace,
   onGoHome,
@@ -273,14 +301,12 @@ export function AppSidebar({
       className="flex w-64 shrink-0 flex-col bg-[var(--color-bg)]"
       style={{ borderRightColor: "var(--color-border)", borderRightWidth: 1 }}
     >
-      {/* Header */}
       <div className="flex h-14 items-center justify-center px-4">
         <p className="text-xl font-bold tracking-tight text-[var(--color-text-primary)]">
           Woden
         </p>
       </div>
 
-      {/* New workspace button — ghost full-width, spaced below header */}
       <div className="px-3 pb-3 pt-4">
         <button
           type="button"
@@ -292,7 +318,6 @@ export function AppSidebar({
         </button>
       </div>
 
-      {/* Workspace list — vertical scroll only, single-line ellipsis */}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-2">
         {loading ? (
           <p className="px-1 py-2 text-xs text-[var(--color-text-muted)]">
@@ -300,22 +325,22 @@ export function AppSidebar({
           </p>
         ) : filteredWorkspaces.length === 0 ? null : (
           <div className="grid gap-0.5">
-            {filteredWorkspaces.map((ws) => (
+            {filteredWorkspaces.map((workspace) => (
               <WorkspaceNavItem
-                key={ws.id}
-                workspace={ws}
-                active={ws.id === editingId && (mode === "edit" || mode === "create")}
-                selected={ws.id === selectedWorkspaceId}
-                onSelect={() => onSelectWorkspace(ws)}
-                onRename={async (newName) => { onRenameWorkspace(ws.id, newName); }}
-                onDelete={() => onDeleteWorkspace(ws)}
+                key={workspace.id}
+                workspace={workspace}
+                active={workspace.id === editingId && (mode === "edit" || mode === "create")}
+                selected={workspace.id === selectedWorkspaceId}
+                onSelect={() => onSelectWorkspace(workspace)}
+                onRename={(newName) => onRenameWorkspace(workspace.id, newName)}
+                onTogglePinned={() => onTogglePinned(workspace)}
+                onDelete={() => onDeleteWorkspace(workspace)}
               />
             ))}
           </div>
         )}
       </div>
 
-      {/* Bottom nav */}
       <div
         className="flex flex-col pb-2"
         style={{ borderTopColor: "var(--color-border)", borderTopWidth: 1 }}
