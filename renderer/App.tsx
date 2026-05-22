@@ -81,6 +81,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [launchingId, setLaunchingId] = useState<number | null>(null);
+  const launchingRef = useRef(new Set<number>());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [importingJson, setImportingJson] = useState(false);
   const [runningTool, setRunningTool] = useState<string | null>(null);
@@ -157,7 +158,16 @@ export function App() {
 
   function pushToast(tone: ToastTone, title: string, subtitle?: string) {
     const id = ++toastIdRef.current;
-    setToasts((prev) => [...prev, { id, tone, title, subtitle }]);
+    setToasts((prev) => {
+      const dupIndex = prev.findIndex((t) => t.tone === tone && t.title === title);
+      if (dupIndex !== -1) {
+        // Replace existing duplicate toast — restarts timer, avoids stacking
+        const updated = [...prev];
+        updated[dupIndex] = { id, tone, title, subtitle };
+        return updated;
+      }
+      return [...prev, { id, tone, title, subtitle }];
+    });
     const dismissDelay = tone === "error" ? 6000 : 3000;
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -298,6 +308,11 @@ export function App() {
   }
 
   async function launchWorkspace(ws: Workspace) {
+    // Synchronous deduplicate guard: prevent re-entrant launch before React re-renders
+    if (launchingRef.current.has(ws.id)) {
+      return;
+    }
+    launchingRef.current.add(ws.id);
     setLaunchingId(ws.id);
 
     const autoStartTools = (ws.tools || []).filter((t) => t.autoStart === true);
@@ -305,6 +320,7 @@ export function App() {
     // Check if no autoStart tools — show friendly feedback early
     if (autoStartTools.length === 0 && ws.urls.length === 0 && ws.files.length === 0 && ws.commands.length === 0) {
       pushToast("info", "没有设置自动运行的工具");
+      launchingRef.current.delete(ws.id);
       setLaunchingId(null);
       return;
     }
@@ -327,6 +343,7 @@ export function App() {
       console.error(`[launchWorkspace] ${ws.name} (id=${ws.id}):`, msg);
       pushToast("error", "启动失败，请检查工具配置");
     } finally {
+      launchingRef.current.delete(ws.id);
       setLaunchingId(null);
     }
   }
