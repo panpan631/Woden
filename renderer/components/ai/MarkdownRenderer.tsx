@@ -71,27 +71,27 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     },
     // Heading styles
     h1({ children }) {
-      return <h1 className="mb-2 mt-4 text-lg font-bold text-zinc-900">{children}</h1>;
+      return <h1 className="mb-3 mt-6 text-lg font-semibold text-zinc-900 first:mt-0">{children}</h1>;
     },
     h2({ children }) {
-      return <h2 className="mb-2 mt-3 text-base font-bold text-zinc-900">{children}</h2>;
+      return <h2 className="mb-2 mt-5 text-base font-semibold text-zinc-900 first:mt-0">{children}</h2>;
     },
     h3({ children }) {
-      return <h3 className="mb-1 mt-3 text-sm font-semibold text-zinc-900">{children}</h3>;
+      return <h3 className="mb-2 mt-4 text-sm font-semibold text-zinc-900 first:mt-0">{children}</h3>;
     },
     // List styles
     ul({ children }) {
-      return <ul className="mb-2 list-disc pl-5 text-sm text-zinc-800">{children}</ul>;
+      return <ul className="mb-3 list-disc pl-5 text-sm text-zinc-800 space-y-0.5">{children}</ul>;
     },
     ol({ children }) {
-      return <ol className="mb-2 list-decimal pl-5 text-sm text-zinc-800">{children}</ol>;
+      return <ol className="mb-3 list-decimal pl-5 text-sm text-zinc-800 space-y-0.5">{children}</ol>;
     },
     li({ children }) {
-      return <li className="mb-0.5 leading-relaxed">{children}</li>;
+      return <li className="leading-relaxed">{children}</li>;
     },
     // Paragraph
     p({ children }) {
-      return <p className="mb-2 text-sm leading-relaxed text-zinc-800 last:mb-0">{children}</p>;
+      return <p className="mb-3 text-sm leading-relaxed text-zinc-800 last:mb-0">{children}</p>;
     },
     // Links
     a({ href, children }) {
@@ -109,7 +109,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     // Blockquote
     blockquote({ children }) {
       return (
-        <blockquote className="my-2 border-l-4 border-zinc-300 pl-4 italic text-zinc-600">
+        <blockquote className="my-3 border-l-3 border-zinc-300 pl-4 italic text-zinc-600 text-sm leading-relaxed">
           {children}
         </blockquote>
       );
@@ -133,7 +133,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     },
     // Horizontal rule
     hr() {
-      return <hr className="my-3 border-zinc-200" />;
+      return <hr className="my-4 border-zinc-200" />;
     },
     // Strong/em
     strong({ children }) {

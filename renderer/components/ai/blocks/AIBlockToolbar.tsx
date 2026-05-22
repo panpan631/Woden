@@ -96,7 +96,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
   return (
     <div
       className={cn(
-        "flex items-center gap-0.5 rounded-md border border-zinc-200 bg-white shadow-sm px-0.5 py-0.5",
+        "flex items-center gap-1",
         "transition-opacity duration-150",
       )}
       role="toolbar"

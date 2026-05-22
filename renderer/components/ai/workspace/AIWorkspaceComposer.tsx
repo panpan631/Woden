@@ -6,7 +6,7 @@
  */
 
 import { Send, Square, Paperclip, X } from "lucide-react";
-import { Button } from "../../ui/button";
+import { useRef, useCallback, useState, useEffect } from "react";
 import { cn } from "../../../lib/utils";
 import type { Attachment } from "./types";
 import type { SlashCommand } from "./slash/slashCommands";
@@ -51,8 +51,79 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
     onRemoveAttachment,
   } = props;
 
-  const busy = sending || streaming;
   const canSend = composerValue.trim().length > 0 || attachments.length > 0;
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  // Close context menu on any click outside
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handler = () => closeContextMenu();
+    window.addEventListener("click", handler);
+    return () => window.removeEventListener("click", handler);
+  }, [contextMenu, closeContextMenu]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const handleContextAction = useCallback(
+    (action: "cut" | "copy" | "paste" | "selectAll") => {
+      const el = textareaRef.current;
+      if (!el) return;
+
+      switch (action) {
+        case "cut":
+          navigator.clipboard.writeText(el.value.substring(el.selectionStart, el.selectionEnd));
+          document.execCommand("delete");
+          break;
+        case "copy":
+          navigator.clipboard.writeText(el.value.substring(el.selectionStart, el.selectionEnd));
+          break;
+        case "paste":
+          navigator.clipboard.readText().then((text) => {
+            if (text) {
+              const start = el.selectionStart;
+              const end = el.selectionEnd;
+              const newVal = el.value.substring(0, start) + text + el.value.substring(end);
+              onComposerChange(newVal);
+              // Restore cursor position after React re-renders
+              requestAnimationFrame(() => {
+                const pos = start + text.length;
+                el.setSelectionRange(pos, pos);
+                el.focus();
+              });
+            }
+          });
+          break;
+        case "selectAll":
+          el.select();
+          el.focus();
+          break;
+      }
+      closeContextMenu();
+    },
+    [closeContextMenu, onComposerChange]
+  );
+
+  const hasSelection = typeof document !== "undefined"
+    ? (() => {
+        const el = textareaRef.current;
+        return el ? el.selectionStart !== el.selectionEnd : false;
+      })()
+    : false;
+
+  const contextMenuItems = [
+    { label: "剪切", action: "cut" as const, disabled: !hasSelection },
+    { label: "复制", action: "copy" as const, disabled: !hasSelection },
+    { label: "粘贴", action: "paste" as const, disabled: false },
+    { label: "全选", action: "selectAll" as const, disabled: !composerValue },
+  ];
 
   return (
     <div
@@ -100,29 +171,22 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
       )}
 
       {/* Input row */}
-      <div className="flex items-end gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)]/20 transition-colors">
-        <div className="flex flex-col items-center">
-          <button
-            type="button"
-            onClick={onPickFiles}
-            className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
-            title="添加附件"
-          >
-            <Paperclip size={16} />
-          </button>
-          {!canAcceptImages && (
-            <span className="text-[9px] text-[var(--text-secondary)] mt-0.5 leading-tight text-center">
-              当前模型不支持图片
-            </span>
-          )}
-        </div>
+      <div className="flex items-end gap-2 py-2">
+        <button
+          type="button"
+          onClick={onPickFiles}
+          className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
+          title="添加附件"
+        >
+          <Paperclip size={16} />
+        </button>
         <textarea
           value={composerValue}
           onChange={(e) => onComposerChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
           rows={1}
-          className="flex-1 resize-none text-sm bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[#9ca3af] min-h-[24px] max-h-[120px]"
+          className="flex-1 resize-none text-sm bg-transparent outline-none border-0 shadow-none appearance-none text-[var(--text-primary)] placeholder:text-[#9ca3af] min-h-[24px] max-h-[120px] py-0.5 focus:outline-none focus:ring-0 focus-visible:ring-0"
           style={{ fieldSizing: "content" }}
         />
         {streaming ? (
@@ -131,6 +195,7 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
             onClick={onStopGeneration}
             className="shrink-0 rounded-lg bg-red-500 p-1.5 text-white hover:bg-red-600 transition-colors"
             title="停止生成"
+            aria-label="停止生成"
           >
             <Square size={16} />
           </button>
@@ -139,16 +204,14 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
             type="button"
             onClick={onSend}
             disabled={!canSend || sending}
-            className="shrink-0 rounded-lg bg-[var(--button-primary-bg)] p-1.5 text-[var(--button-primary-text)] hover:bg-[#1f2937] disabled:bg-[#d1d5db] disabled:cursor-not-allowed transition-colors"
+            className="shrink-0 rounded-lg p-1.5 transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] disabled:text-[#d1d5db] disabled:cursor-not-allowed disabled:hover:bg-transparent"
             title="发送"
+            aria-label="发送消息"
           >
             <Send size={16} />
           </button>
         )}
       </div>
-      <p className="mt-1.5 text-[10px] text-[var(--text-secondary)] text-center">
-        AI 回复仅供参考，请验证重要信息
-      </p>
     </div>
   );
 }

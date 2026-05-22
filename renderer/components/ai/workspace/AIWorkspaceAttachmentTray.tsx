@@ -74,62 +74,34 @@ export function AIWorkspaceAttachmentTray({
   if (attachments.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap gap-2 px-4 pb-2">
+    <div className="flex flex-wrap gap-1.5 px-4 py-2">
       {attachments.map((att, idx) => {
         const statusBadge = getStatusBadge(att.status, att.error);
-        const hasThumbnail =
-          att.category === "image" && att.base64Data && att.mimeType;
 
         return (
           <div
             key={idx}
-            className="flex items-start gap-2 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] px-2.5 py-1.5 text-xs text-[var(--sidebar-text)] max-w-[220px]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sidebar-hover)] text-[var(--sidebar-text)] text-[11px] px-2.5 py-1 max-w-[200px]"
           >
-            {/* Image thumbnail */}
-            {hasThumbnail && (
-              <img
-                src={`data:${att.mimeType};base64,${att.base64Data}`}
-                alt={att.name}
-                className="w-12 h-12 rounded object-cover shrink-0"
-              />
+            <span className="shrink-0 opacity-60">{getCategoryIcon(att.category)}</span>
+            <span className="max-w-[100px] truncate">{att.name}</span>
+            {att.sizeBytes != null && (
+              <span className="text-[10px] text-[var(--text-secondary)] shrink-0">
+                {formatFileSize(att.sizeBytes)}
+              </span>
             )}
-
-            <div className="flex-1 min-w-0">
-              {/* File info row */}
-              <div className="flex items-center gap-1.5">
-                <span className="shrink-0">{getCategoryIcon(att.category)}</span>
-                <span className="max-w-[100px] truncate font-medium">
-                  {att.name}
-                </span>
-                {att.sizeBytes != null && (
-                  <span className="text-[10px] text-[var(--text-secondary)] shrink-0">
-                    {formatFileSize(att.sizeBytes)}
-                  </span>
-                )}
-              </div>
-
-              {/* Status badge */}
-              {statusBadge && (
-                <div className={`mt-0.5 text-[10px] ${statusBadge.className}`}>
-                  {statusBadge.text}
-                </div>
-              )}
-
-              {/* Error message */}
-              {att.error && att.status !== "failed" && (
-                <div className="mt-0.5 text-[10px] text-red-500 truncate">
-                  {att.error}
-                </div>
-              )}
-            </div>
-
-            {/* Remove button */}
+            {statusBadge && (
+              <span className={`text-[10px] shrink-0 ${statusBadge.className}`}>
+                {statusBadge.text}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => onRemove(idx)}
-              className="shrink-0 text-[var(--text-secondary)] hover:text-red-500 mt-0.5"
+              className="shrink-0 text-[var(--text-secondary)] hover:text-red-500 ml-0.5"
+              aria-label={`移除 ${att.name}`}
             >
-              <X size={12} />
+              <X size={11} />
             </button>
           </div>
         );

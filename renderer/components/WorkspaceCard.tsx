@@ -261,7 +261,7 @@ export function WorkspaceCard({
                     e.stopPropagation();
                     onRunTool(tool.id);
                   }}
-                  disabled={!!runningTool}
+                  disabled={runningTool !== null}
                   title={`${tool.type}：${tool.target}`}
                   className={cn(
                     "inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5",

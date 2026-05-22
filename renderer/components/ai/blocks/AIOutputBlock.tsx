@@ -23,21 +23,11 @@ export interface AIOutputBlockProps {
 }
 
 /**
- * Type icon and label mapping for block type badges.
- */
-const BLOCK_TYPE_LABELS: Record<string, string> = {
-  heading: "标题",
-  paragraph: "段落",
-  code: "代码",
-  list: "列表",
-  blockquote: "引用",
-  other: "其他",
-};
-
-/**
  * AIOutputBlock — single content block in a completed assistant message.
  *
- * Shows a small type badge, the rendered markdown, and a hover toolbar.
+ * Renders the markdown content, with a lightweight footer toolbar
+ * (copy, bookmark, save, save as skill candidate) that appears on hover
+ * below the content — never overlapping the answer text.
  */
 const AIOutputBlock: FC<AIOutputBlockProps> = ({
   block,
@@ -45,22 +35,9 @@ const AIOutputBlock: FC<AIOutputBlockProps> = ({
   onToggleBookmark,
 }) => {
   const [showToolbar, setShowToolbar] = useState(false);
-  const [focused, setFocused] = useState(false);
 
   const handleMouseEnter = useCallback(() => setShowToolbar(true), []);
-  const handleMouseLeave = useCallback(() => {
-    if (!focused) setShowToolbar(false);
-  }, [focused]);
-  const handleFocus = useCallback(() => {
-    setFocused(true);
-    setShowToolbar(true);
-  }, []);
-  const handleBlur = useCallback(() => {
-    setFocused(false);
-    setShowToolbar(false);
-  }, []);
-
-  const typeLabel = BLOCK_TYPE_LABELS[block.type] || block.type;
+  const handleMouseLeave = useCallback(() => setShowToolbar(false), []);
 
   // For code blocks, encode as a fenced markdown block so MarkdownRenderer
   // can syntax-highlight it.
@@ -70,42 +47,33 @@ const AIOutputBlock: FC<AIOutputBlockProps> = ({
 
   return (
     <div
-      className={cn(
-        "group relative rounded-md border border-transparent transition-colors duration-150",
-        showToolbar && "border-zinc-200 bg-zinc-50/60",
-      )}
+      className="group relative"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      tabIndex={0}
       role="region"
-      aria-label={`${typeLabel} block`}
+      aria-label="assistant content block"
     >
-      {/* Type badge + toolbar row */}
+      {/* Content area */}
+      <div className="pb-1">
+        <MarkdownRenderer content={resolvedContent} />
+      </div>
+
+      {/* Footer toolbar — below content, never overlaps */}
       <div
         className={cn(
-          "flex items-center justify-between px-2 py-1",
+          "flex items-center py-0.5",
           "transition-opacity duration-150",
           showToolbar ? "opacity-100" : "opacity-0",
         )}
         aria-hidden={!showToolbar}
       >
-        <span className="text-[10px] uppercase tracking-wide text-zinc-400 select-none">
-          {typeLabel}
-        </span>
         <AIBlockToolbar
           blockId={block.id}
           blockContent={block.content}
-          blockType={typeLabel}
+          blockType={block.type}
           bookmarked={bookmarked}
           onToggleBookmark={onToggleBookmark}
         />
-      </div>
-
-      {/* Content area */}
-      <div className="px-3 pb-2 pt-0">
-        <MarkdownRenderer content={resolvedContent} />
       </div>
     </div>
   );
