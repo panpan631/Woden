@@ -3,6 +3,7 @@ import { CheckCircle2, Download, RefreshCw, Upload, XCircle, Sun, Type, Keyboard
 import type { BackupResult, ImportMode, ImportOptions, ImportPreview } from "../shared/backupTypes";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
+import { AIConfigPanel } from "./components/AIConfigPanel";
 
 /**
  * Return a readable label for an ISO exportedAt date string.
@@ -191,6 +192,8 @@ export function SettingsPage({
 
       <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
         <div className="grid max-w-2xl gap-5">
+          {/* ── AI 配置 ──────────────────────────────────────────────── */}
+          <AIConfigPanel onOpenAiProviders={onOpenAiProviders} />
           {/* ── 应用设置 ────────────────────────────────────────────────── */}
           <Card className="border-[var(--content-border)]">
             <CardHeader>

@@ -2,14 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Shallow-light design tokens ─────────────────────────────────────────── */
 :root {
+  /* Core palette */
+  --color-bg: #ffffff;
+  --color-card: #f5f5f5;
+  --color-border: #e5e7eb;
+  --color-text-primary: #111827;
+  --color-text-muted: #6b7280;
+  --color-hover: #f3f4f6;
+  --color-accent: #6366f1;
+  --sidebar-active-bg: #e5e7eb;
+
+  /* Semantic aliases (backward-compatible) */
+  --bg-app: var(--color-bg);
+  --main-bg: var(--color-bg);
+  --content-bg: var(--color-bg);
+  --sidebar-bg: var(--color-bg);
+  --sidebar-border: var(--color-border);
+  --sidebar-text: var(--color-text-primary);
+  --sidebar-text-secondary: var(--color-text-muted);
+  --sidebar-hover: var(--color-hover);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-muted);
+  --content-border: var(--color-border);
+
+  /* Button tokens */
+  --btn-primary-bg: #111827;
+  --btn-primary-text: #ffffff;
+  --btn-primary-border: #111827;
+  --btn-primary-hover: #1f2937;
+  --btn-secondary-bg: #ffffff;
+  --btn-secondary-text: var(--color-text-primary);
+  --btn-secondary-border: var(--color-border);
+  --btn-secondary-hover: var(--color-hover);
+  --btn-ghost-bg: transparent;
+  --btn-ghost-text: var(--color-text-muted);
+  --btn-ghost-hover: var(--color-hover);
+
+  /* Legacy button tokens (used by ui/button.tsx) */
+  --button-primary-bg: var(--btn-primary-bg);
+  --button-primary-text: var(--btn-primary-text);
+
+  /* Radius & timing */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --transition-fast: 150ms ease;
+
   color-scheme: light;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   background: var(--bg-app);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-
 
 * {
   box-sizing: border-box;
@@ -71,8 +117,7 @@ button, .btn {
   background-color: var(--btn-ghost-hover);
 }
 
-
-/* Thin, unobtrusive scrollbar (Webkit) */
+/* ── Scrollbar (Webkit) ─────────────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

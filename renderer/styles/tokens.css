@@ -17,6 +17,7 @@
   --sidebar-hover: #f3f4f6;
   --sidebar-active: #e5e7eb;
   --sidebar-text: #374151;
+  --sidebar-text-secondary: #6b7280;
   --sidebar-text-active: #111827;
 
   /* 内容区 */
@@ -163,6 +164,7 @@
   --sidebar-hover: #35373c;
   --sidebar-active: #404249;
   --sidebar-text: #949ba4;
+  --sidebar-text-secondary: #5c6069;
   --sidebar-text-active: #dbdee1;
 
   /* 内容区 */

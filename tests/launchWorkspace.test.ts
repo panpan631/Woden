@@ -96,7 +96,7 @@ describe("launchWorkspace", () => {
     ]);
   });
 
-  it("launches local tools after commands", async () => {
+  it("launches autoStart tools after commands", async () => {
     const toolCalls: string[] = [];
     const wsWithTools: Workspace = {
       ...workspace,
@@ -106,6 +106,7 @@ describe("launchWorkspace", () => {
           name: "百度网盘",
           type: "app",
           target: "C:\\Program Files\\BaiduNetdisk\\BaiduNetdisk.exe",
+          autoStart: true,
           createdAt: ""
         },
         {
@@ -113,6 +114,7 @@ describe("launchWorkspace", () => {
           name: "VSCode",
           type: "app",
           target: "C:\\Program Files\\VSCode\\Code.exe",
+          autoStart: true,
           createdAt: ""
         }
       ]
@@ -133,7 +135,7 @@ describe("launchWorkspace", () => {
     expect(toolCalls).toEqual(["百度网盘", "VSCode"]);
   });
 
-  it("collects tool errors without halting launch", async () => {
+  it("collects autoStart tool errors without halting launch", async () => {
     const wsWithFailingTool: Workspace = {
       ...workspace,
       tools: [
@@ -142,6 +144,7 @@ describe("launchWorkspace", () => {
           name: "坏工具",
           type: "app",
           target: "C:\\DoesNotExist.exe",
+          autoStart: true,
           createdAt: ""
         },
         {
@@ -149,6 +152,7 @@ describe("launchWorkspace", () => {
           name: "好工具",
           type: "url",
           target: "https://example.com/tool",
+          autoStart: true,
           createdAt: ""
         }
       ]

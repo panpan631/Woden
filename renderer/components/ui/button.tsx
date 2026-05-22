@@ -5,11 +5,11 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "icon";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-[var(--button-primary-bg)] text-[var(--button-primary-text)] hover:bg-[#1f2937]",
-  secondary: "border border-[var(--content-border)] bg-white text-[var(--sidebar-text)] shadow-sm hover:bg-[var(--sidebar-hover)]",
-  ghost: "text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]",
+  primary: "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]",
+  secondary: "border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-primary)] shadow-sm hover:bg-[var(--color-hover)]",
+  ghost: "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]",
   danger: "text-red-600 hover:bg-red-50",
-  icon: "h-9 w-9 p-0 text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
+  icon: "h-9 w-9 p-0 text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
 };
 
 const sizes: Record<ButtonSize, string> = {

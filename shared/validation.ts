@@ -69,6 +69,10 @@ function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
       args: Array.isArray(item["args"])
         ? (item["args"] as unknown[]).filter((a): a is string => typeof a === "string")
         : undefined,
+      autoStart:
+        typeof item["autoStart"] === "boolean"
+          ? item["autoStart"]
+          : undefined,
       createdAt:
         typeof item["createdAt"] === "string"
           ? item["createdAt"]

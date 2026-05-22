@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { LaunchResult, Workspace } from "../shared/types";
 import {
@@ -23,7 +23,7 @@ import { AppUpdateBanner, type UpdateNotificationState } from "./components/app/
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills" | "aiProviders";
+export type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills";
 
 interface Notice {
   tone: "success" | "error";
@@ -78,6 +78,7 @@ export function App() {
   const [mode, setMode] = useState<ViewMode>("list");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formState, setFormState] = useState<WorkspaceFormState>(emptyFormState());
+  const formStateRef = useRef<WorkspaceFormState>(emptyFormState());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [launchingId, setLaunchingId] = useState<number | null>(null);
@@ -90,6 +91,12 @@ export function App() {
     info: null,
     dismissed: false,
   });
+  const [settingsSubPage, setSettingsSubPage] = useState<"main" | "aiProviders">("main");
+
+  function setFormDraft(next: WorkspaceFormState) {
+    formStateRef.current = next;
+    setFormState(next);
+  }
 
   const filteredWorkspaces = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -151,21 +158,22 @@ export function App() {
   function startCreate() {
     setMode("create");
     setEditingId(null);
-    setFormState(emptyFormState());
+    const next = emptyFormState();
+    setFormDraft(next);
     setNotice(null);
   }
 
   function startEdit(ws: Workspace) {
     setMode("edit");
     setEditingId(ws.id);
-    setFormState(workspaceToFormState(ws));
+    setFormDraft(workspaceToFormState(ws));
     setNotice(null);
   }
 
   function cancelForm() {
     setMode("list");
     setEditingId(null);
-    setFormState(emptyFormState());
+    setFormDraft(emptyFormState());
   }
 
   function openAiChat(ws: Workspace) {
@@ -180,11 +188,7 @@ export function App() {
 
   function openSettings() {
     setMode("settings");
-    setNotice(null);
-  }
-
-  function openAiProviders() {
-    setMode("aiProviders");
+    setSettingsSubPage("main");
     setNotice(null);
   }
 
@@ -196,9 +200,15 @@ export function App() {
   // ── CRUD ──────────────────────────────────────────────────────────────────
 
   async function saveWorkspace() {
-    const input = formStateToInput(formState);
+    const input = formStateToInput(formStateRef.current);
     if (!input.name) {
       showNotice("error", "工作空间名称不能为空");
+      return;
+    }
+
+    // Defensive guard: check that workspace create/update API exists
+    if (!window.workspace || typeof window.workspace.create !== "function") {
+      showNotice("error", "保存工作空间失败，请检查输入后重试。");
       return;
     }
 
@@ -213,10 +223,10 @@ export function App() {
       }
       setMode("list");
       setEditingId(null);
-      setFormState(emptyFormState());
+      setFormDraft(emptyFormState());
       await loadWorkspaces();
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "保存失败");
+      showNotice("error", "保存工作空间失败，请检查输入后重试。");
     } finally {
       setSaving(false);
     }
@@ -241,14 +251,34 @@ export function App() {
 
   async function launchWorkspace(ws: Workspace) {
     setLaunchingId(ws.id);
+
+    const autoStartTools = (ws.tools || []).filter((t) => t.autoStart === true);
+
+    // Check if no autoStart tools — show friendly feedback early
+    if (autoStartTools.length === 0 && ws.urls.length === 0 && ws.files.length === 0 && ws.commands.length === 0) {
+      showNotice("error", "没有设置自动运行的工具。");
+      setLaunchingId(null);
+      return;
+    }
+
+    showNotice("success", "正在启动…");
+
     try {
       const result: LaunchResult = await window.workspace.launch(ws.id);
-      showNotice(
-        result.success ? "success" : "error",
-        result.success ? `「${ws.name}」已启动` : result.errors.join("\n")
-      );
+
+      if (result.success) {
+        showNotice("success", "已启动");
+      } else if (result.errors.length > 0) {
+        // Log all errors to console for developers
+        console.error(`[launchWorkspace] ${ws.name} (id=${ws.id}):`, result.errors);
+        showNotice("error", `部分工具启动失败\n${result.errors.join("\n")}`);
+      } else {
+        showNotice("success", "已启动");
+      }
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "启动失败");
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[launchWorkspace] ${ws.name} (id=${ws.id}):`, msg);
+      showNotice("error", "启动失败，请检查工具配置。");
     } finally {
       setLaunchingId(null);
     }
@@ -357,7 +387,6 @@ export function App() {
         onOpenVault={() => setMode("vault")}
         onOpenSkills={() => setMode("skills")}
         onOpenAiWorkspace={openAiWorkspaceNoWs}
-        onOpenAiProviders={openAiProviders}
         onOpenSettings={openSettings}
       />
 
@@ -389,9 +418,9 @@ export function App() {
 
         {/* Routed content */}
         {mode === "settings" ? (
-          <SettingsPage onBack={goHome} onOpenAiProviders={openAiProviders} />
-        ) : mode === "aiProviders" ? (
-          <AIProviderPage onBack={goHome} />
+          settingsSubPage === "aiProviders"
+            ? <AIProviderPage onBack={() => setSettingsSubPage("main")} />
+            : <SettingsPage onBack={goHome} onOpenAiProviders={() => setSettingsSubPage("aiProviders")} />
         ) : mode === "vault" ? (
           <KnowledgeVaultPage onBack={goHome} />
         ) : mode === "skills" ? (
@@ -403,7 +432,7 @@ export function App() {
             value={formState}
             saving={saving}
             onCancel={cancelForm}
-            onChange={setFormState}
+            onChange={setFormDraft}
             onSubmit={() => void saveWorkspace()}
           />
         ) : (

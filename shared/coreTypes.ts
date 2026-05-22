@@ -24,6 +24,8 @@ export interface WorkspaceTool {
   /** path (app/file/folder/script) | URL (url) | shell command string (command) */
   target: string;
   args?: string[];
+  /** When true, this tool runs automatically when the workspace is launched. */
+  autoStart?: boolean;
   createdAt: string;
 }
 

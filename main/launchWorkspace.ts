@@ -110,9 +110,10 @@ export async function launchWorkspace(
     }
   }
 
-  // ── 5. Run all local tools ─────────────────────────────────────────────────
-  if (workspace.tools && workspace.tools.length > 0) {
-    for (const tool of workspace.tools) {
+  // ── 5. Run autoStart tools only ───────────────────────────────────────────
+  const autoStartTools = (workspace.tools || []).filter((t) => t.autoStart === true);
+  if (autoStartTools.length > 0) {
+    for (const tool of autoStartTools) {
       try {
         const result = await dependencies.runTool(tool);
         if (!result.success) {

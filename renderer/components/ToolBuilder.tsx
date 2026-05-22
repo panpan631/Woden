@@ -21,6 +21,7 @@ import {
   Terminal,
   X
 } from "lucide-react";
+import { Checkbox } from "./ui/checkbox";
 import type {
   ToolTargetValidationResult,
   WorkspaceTool,
@@ -380,6 +381,12 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
     onToolsChange(tools.filter((t) => t.id !== id));
   }
 
+  function toggleAutoStart(id: string) {
+    onToolsChange(
+      tools.map((t) => (t.id === id ? { ...t, autoStart: !t.autoStart } : t))
+    );
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") { e.preventDefault(); addTool(); }
   }
@@ -532,8 +539,19 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
                     <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
                       {toolCfg.label}
                     </span>
+                    <label
+                      className="ml-auto flex cursor-pointer items-center gap-1.5 shrink-0"
+                      title="打开工作空间时自动运行"
+                    >
+                      <Checkbox
+                        checked={tool.autoStart ?? false}
+                        onChange={() => toggleAutoStart(tool.id)}
+                        className="h-3.5 w-3.5"
+                      />
+                      <span className="text-[10px] text-zinc-400">自动运行</span>
+                    </label>
                   </div>
-                  <p className="truncate font-mono text-xs text-zinc-500" title={tool.target}>
+                  <p className="mt-1 truncate font-mono text-xs text-zinc-500" title={tool.target}>
                     {tool.target}
                   </p>
                 </div>

@@ -89,7 +89,7 @@ describe("WorkspaceCard (compact layout)", () => {
     const { container } = render(<WorkspaceCard {...defaultProps()} />);
     const spans = container.querySelectorAll("span");
     const aiBadges = Array.from(spans).filter(
-      (el) => el.textContent === "AI" && el.classList.contains("bg-blue-50")
+      (el) => el.textContent === "AI" && el.classList.contains("rounded-md")
     );
     expect(aiBadges).toHaveLength(0);
   });
@@ -99,7 +99,7 @@ describe("WorkspaceCard (compact layout)", () => {
     const { container } = render(<WorkspaceCard {...props} />);
     const spans = container.querySelectorAll("span");
     const aiBadges = Array.from(spans).filter(
-      (el) => el.textContent === "AI" && el.classList.contains("bg-blue-50")
+      (el) => el.textContent === "AI" && el.classList.contains("rounded-md")
     );
     expect(aiBadges).toHaveLength(1);
   });

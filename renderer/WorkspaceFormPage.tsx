@@ -23,12 +23,11 @@ import { cn } from "./lib/utils";
 const STEPS = [
   { id: 1 as const, title: "基本信息",  hint: "名称与描述" },
   { id: 2 as const, title: "项目路径",  hint: "文件夹与启动" },
-  { id: 3 as const, title: "启动资源",  hint: "链接、文件与命令" },
-  { id: 4 as const, title: "本地工具",  hint: "卡片快捷运行" },
-  { id: 5 as const, title: "AI 上下文", hint: "项目背景知识" },
+  { id: 3 as const, title: "资源与工具", hint: "快捷运行与自动启动" },
+  { id: 4 as const, title: "AI 上下文", hint: "项目背景知识" },
 ];
 
-type StepId = 1 | 2 | 3 | 4 | 5;
+type StepId = 1 | 2 | 3 | 4;
 
 // ── Wizard stepper ────────────────────────────────────────────────────────────
 
@@ -241,7 +240,7 @@ function Step2({
           </ul>
         </div>
 
-        <Field label="文件夹路径" hint="可手动输入或点击「浏览」选择">
+        <Field label="文件夹路径" hint="可选，可手动输入或点击「浏览」选择。留空不会影响保存。">
           <div className="flex gap-2">
             <Input
               value={value.projectFolder}
@@ -274,110 +273,9 @@ function Step2({
   );
 }
 
-// ── Step 3: 启动资源 ──────────────────────────────────────────────────────────
+// ── Step 3: 资源与工具 ────────────────────────────────────────────────────────
 
 function Step3({
-  value,
-  onChange
-}: {
-  value: WorkspaceFormState;
-  onChange: (next: WorkspaceFormState) => void;
-}) {
-  const [newUrl, setNewUrl] = useState("");
-
-  function set<K extends keyof WorkspaceFormState>(field: K, val: WorkspaceFormState[K]) {
-    onChange({ ...value, [field]: val });
-  }
-
-  function addUrl() {
-    let next = newUrl.trim();
-    if (!next) return;
-    if (!/^https?:\/\//i.test(next)) next = `https://${next}`;
-    set("urls", [...value.urls, next]);
-    setNewUrl("");
-  }
-
-  async function pickFiles() {
-    const picked = await window.workspace.pickFiles();
-    if (picked.length > 0) {
-      const existing = new Set(value.files);
-      set("files", [...value.files, ...picked.filter((f) => !existing.has(f))]);
-    }
-  }
-
-  return (
-    <div className="max-w-2xl">
-      <StepHeading title="启动资源" desc="点击「启动」时将自动打开这里配置的链接、文件和 shell 命令。" />
-      <div className="grid gap-7">
-
-        {/* 链接 */}
-        <div className="grid gap-2.5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">链接</p>
-          <div className="flex gap-2">
-            <Input
-              value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addUrl();
-                }
-              }}
-              placeholder="github.com/… 或完整 URL，按回车添加"
-            />
-            <Button onClick={addUrl}>
-              <Plus size={14} />
-              添加
-            </Button>
-          </div>
-          <ItemList
-            items={value.urls}
-            onRemove={(i) => set("urls", value.urls.filter((_, idx) => idx !== i))}
-            empty="暂无链接，添加后将在启动时自动打开"
-          />
-        </div>
-
-        {/* 文件 */}
-        <div className="grid gap-2.5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">文件</p>
-          <Button onClick={() => void pickFiles()} className="w-fit">
-            <FilePlus size={14} />
-            选择文件
-          </Button>
-          <ItemList
-            items={value.files}
-            onRemove={(i) => set("files", value.files.filter((_, idx) => idx !== i))}
-            empty="暂无文件"
-            rtlPath
-          />
-        </div>
-
-        {/* Shell 命令 */}
-        <div className="grid gap-2.5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
-            Shell 命令
-          </p>
-          <Field
-            label=""
-            hint="每行一条，启动时按顺序执行"
-          >
-            <Textarea
-              value={value.commands}
-              onChange={(e) => set("commands", e.target.value)}
-              placeholder={"npm run dev\ncode ."}
-              rows={4}
-              className="font-mono text-xs"
-            />
-          </Field>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Step 4: 本地工具 ──────────────────────────────────────────────────────────
-
-function Step4({
   value,
   onChange
 }: {
@@ -387,8 +285,8 @@ function Step4({
   return (
     <div className="max-w-2xl">
       <StepHeading
-        title="本地工具"
-        desc="配置常用操作，在工作空间卡片上一键运行——打开程序、网址、运行命令等。"
+        title="资源与工具"
+        desc="配置常用操作（命令、程序、文件、文件夹、链接），在工作空间卡片上一键运行。勾选「自动运行」可在启动工作空间时自动执行。"
       />
       <ToolBuilder
         tools={value.tools}
@@ -398,9 +296,9 @@ function Step4({
   );
 }
 
-// ── Step 5: AI 上下文 ─────────────────────────────────────────────────────────
+// ── Step 4: AI 上下文 ─────────────────────────────────────────────────────────
 
-function Step5({
+function Step4({
   value,
   onChange
 }: {
@@ -464,7 +362,7 @@ export function WorkspaceFormPage({
   }, [value.name, nameError]);
 
   const isFirst = step === 1;
-  const isLast  = step === 5;
+  const isLast  = step === 4;
 
   function goTo(target: StepId) {
     if (target < step) setStep(target); // only allow going back via stepper
@@ -516,7 +414,6 @@ export function WorkspaceFormPage({
         {step === 2 && <Step2 {...stepProps} />}
         {step === 3 && <Step3 {...stepProps} />}
         {step === 4 && <Step4 {...stepProps} />}
-        {step === 5 && <Step5 {...stepProps} />}
       </div>
 
       {/* ── Footer nav ── */}

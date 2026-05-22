@@ -101,4 +101,37 @@ describe("WorkspaceRepository", () => {
     expect(loaded?.tools[1].target).toBe("npm test");
     await reopened.close();
   });
+
+  it("persists autoStart on new-format tools", async () => {
+    const repository = await WorkspaceRepository.open({ dbPath });
+
+    const ws = await repository.create({
+      name: "AutoStart WS",
+      description: "",
+      projectFolder: "C:\\Dev\\App",
+      commands: [],
+      urls: [],
+      files: [],
+      aiContext: "",
+      tools: [
+        {
+          id: "tool_1",
+          name: "Dev Server",
+          type: "command",
+          target: "npm run dev",
+          autoStart: true,
+          createdAt: "2026-05-22T00:00:00.000Z"
+        }
+      ]
+    });
+
+    expect(ws.tools).toHaveLength(1);
+    expect(ws.tools[0].autoStart).toBe(true);
+
+    await repository.close();
+    const reopened = await WorkspaceRepository.open({ dbPath });
+    const loaded = await reopened.get(ws.id);
+    expect(loaded?.tools[0].autoStart).toBe(true);
+    await reopened.close();
+  });
 });

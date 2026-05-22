@@ -1,12 +1,5 @@
 /**
- * WorkspaceCard — compact high-density layout (Linear / Raycast / Cursor style).
- *
- * Header row:     Icon | Name + AI badge | Action buttons (启动 / AI / 编辑 / ⋮)
- * Second row:     Description (single-line, ellipsis)
- * Third row:      Compact metadata badges (工具, 路径, 时间)
- * Fourth row:     Tool chips (first 3, then "+N 更多")
- *
- * Export / Copy / Delete moved to three-dot dropdown.
+ * WorkspaceCard — compact high-density layout using shallow-light design tokens.
  */
 
 import { useRef, useState } from "react";
@@ -17,18 +10,15 @@ import {
   Copy,
   Edit3,
   FileDown,
-  FolderKanban,
   MoreHorizontal,
   Play,
   RefreshCw,
   Trash2,
   Wrench,
-  FolderOpen
+  FolderOpen,
 } from "lucide-react";
 import { ToolIcon } from "./ToolBuilder";
 import type { Workspace } from "../../shared/types";
-import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { cn } from "../lib/utils";
 import { useEffect } from "react";
@@ -77,7 +67,7 @@ function truncatePath(p: string): string {
 function DropdownMenu({
   onExport,
   onDuplicate,
-  onDelete
+  onDelete,
 }: {
   onExport: () => void;
   onDuplicate: () => void;
@@ -99,27 +89,25 @@ function DropdownMenu({
 
   return (
     <div ref={ref} className="relative z-[9999]">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 w-7 rounded-lg p-0 text-zinc-400 hover:text-zinc-700"
-        onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
+      <button
+        type="button"
+        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)] transition-colors"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
         aria-label="更多操作"
       >
-        <MoreHorizontal size={14} />
-      </Button>
+        <MoreHorizontal size={16} />
+      </button>
       {open && (
         <div
-          className={cn(
-            "absolute right-0 top-full mt-2 w-36 rounded-xl",
-            "border border-zinc-200 bg-white shadow-lg",
-            "dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-2xl"
-          )}
+          className="absolute right-0 top-full mt-2 w-36 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg"
           style={{ zIndex: 9999 }}
         >
           <DropdownItem icon={FileDown} label="导出 JSON" onClick={(e) => { e.stopPropagation(); setOpen(false); onExport(); }} />
           <DropdownItem icon={Copy} label="复制" onClick={(e) => { e.stopPropagation(); setOpen(false); onDuplicate(); }} />
-          <div className="border-t border-zinc-100 dark:border-zinc-700" />
+          <div className="border-t border-[var(--color-border)]" />
           <DropdownItem icon={Trash2} label="删除" danger onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }} />
         </div>
       )}
@@ -131,7 +119,7 @@ function DropdownItem({
   icon: Icon,
   label,
   danger,
-  onClick
+  onClick,
 }: {
   icon: React.ElementType;
   label: string;
@@ -145,8 +133,8 @@ function DropdownItem({
       className={cn(
         "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors",
         danger
-          ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
-          : "text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-700/50"
+          ? "text-red-600 hover:bg-red-50"
+          : "text-[var(--color-text-primary)] hover:bg-[var(--color-hover)]"
       )}
     >
       <Icon size={13} />
@@ -167,7 +155,7 @@ export function WorkspaceCard({
   onExport,
   onDuplicate,
   onDelete,
-  onRunTool
+  onRunTool,
 }: WorkspaceCardProps) {
   const hasTools = ws.tools.length > 0;
   const toolOverflow = hasTools ? Math.max(0, ws.tools.length - 3) : 0;
@@ -184,51 +172,90 @@ export function WorkspaceCard({
         aria-label={`工作空间：${ws.name}`}
         className={cn(
           "group relative transition-all duration-200 p-4",
-          "hover:shadow-md hover:border-zinc-300",
-          "focus-within:ring-2 focus-within:ring-zinc-400 focus-within:ring-offset-1"
+          "hover:shadow-md",
+          "focus-within:ring-2 focus-within:ring-[var(--color-accent)]/30 focus-within:ring-offset-1",
+          "border border-[var(--color-border)]"
         )}
-        style={{ borderRadius: 16 }}
+        style={{ borderRadius: 16, backgroundColor: "var(--color-card)" }}
       >
-        {/* ══ Header Row: Icon | Name + AI badge | Actions ══ */}
+        {/* ══ Header Row: Name + AI badge | meta | actions ══ */}
         <div className="flex items-center gap-3">
-          {/* Icon 32x32 */}
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-zinc-100 to-zinc-50 ring-1 ring-zinc-200/60">
-            <FolderKanban size={16} className="text-zinc-500" />
-          </div>
-
-          {/* Name + AI badge */}
+          {/* Name + AI badge + meta */}
           <div className="min-w-0 flex-1 flex items-center gap-2">
-            <h3 className="truncate text-sm font-semibold text-zinc-900 leading-tight">
+            <h3 className="truncate text-base font-medium text-[var(--color-text-primary)] leading-tight">
               {ws.name}
             </h3>
             {ws.aiContext && (
-              <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 ring-1 ring-blue-200/50">
+              <span
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]"
+                style={{ backgroundColor: "var(--color-hover)" }}
+              >
                 AI
               </span>
             )}
+            <span className="inline-flex items-center gap-1 shrink-0 text-[11px] text-[var(--color-text-muted)]">
+              <Clock size={10} />
+              {formatRelativeTime(ws.updatedAt)}
+            </span>
           </div>
 
           {/* Action buttons */}
-          <div className="flex shrink-0 items-center gap-1">
-            <CompactBtn
-              variant="primary"
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
               onClick={onLaunch}
               disabled={launching}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors border",
+                "border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-primary)]",
+                "hover:bg-[var(--btn-primary-bg)] hover:text-[var(--btn-primary-text)] hover:border-[var(--btn-primary-bg)]",
+                "disabled:opacity-50 disabled:cursor-not-allowed"
+              )}
               aria-label="启动"
             >
-              {launching
-                ? <RefreshCw size={12} className="animate-spin" />
-                : <Play size={12} />}
+              {launching ? (
+                <RefreshCw size={13} className="animate-spin" />
+              ) : (
+                <Play size={13} />
+              )}
               启动
-            </CompactBtn>
-            <CompactBtn onClick={onAiChat} aria-label="AI 助手">
-              <Bot size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={onAiChat}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors border",
+                "border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-hover)]"
+              )}
+              aria-label="AI 助手"
+            >
+              <Bot size={13} />
               AI
-            </CompactBtn>
-            <CompactBtn variant="ghost" onClick={onEdit} aria-label="编辑">
-              <Edit3 size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={onEdit}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
+                "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
+              )}
+              aria-label="编辑"
+            >
+              <Edit3 size={13} />
               编辑
-            </CompactBtn>
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
+                "text-[var(--color-text-muted)] hover:bg-red-50 hover:text-red-600"
+              )}
+              aria-label="删除"
+            >
+              <Trash2 size={13} />
+              删除
+            </button>
             <DropdownMenu
               onExport={onExport}
               onDuplicate={onDuplicate}
@@ -237,15 +264,15 @@ export function WorkspaceCard({
           </div>
         </div>
 
-        {/* ══ Second Row: Description ══ */}
+        {/* ══ Second Row: Description (line‑clamped) ══ */}
         {ws.description && (
-          <p className="mt-1.5 truncate text-xs text-zinc-500 leading-relaxed pl-11">
+          <p className="mt-1.5 text-xs text-[var(--color-text-muted)] leading-relaxed line-clamp-2">
             {ws.description}
           </p>
         )}
 
         {/* ══ Third Row: Metadata badges ══ */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-11">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {ws.tools.length > 0 && (
             <MetaBadge>
               <Wrench size={10} />
@@ -253,19 +280,13 @@ export function WorkspaceCard({
             </MetaBadge>
           )}
           {ws.commands.length > 0 && (
-            <MetaBadge>
-              {ws.commands.length} 命令
-            </MetaBadge>
+            <MetaBadge>{ws.commands.length} 命令</MetaBadge>
           )}
           {ws.urls.length > 0 && (
-            <MetaBadge>
-              {ws.urls.length} 链接
-            </MetaBadge>
+            <MetaBadge>{ws.urls.length} 链接</MetaBadge>
           )}
           {ws.files.length > 0 && (
-            <MetaBadge>
-              {ws.files.length} 文件
-            </MetaBadge>
+            <MetaBadge>{ws.files.length} 文件</MetaBadge>
           )}
           {ws.projectFolder ? (
             <MetaBadge title={ws.projectFolder} className="max-w-[180px] font-mono">
@@ -273,15 +294,20 @@ export function WorkspaceCard({
               {truncatePath(ws.projectFolder)}
             </MetaBadge>
           ) : null}
-          <MetaBadge className="text-zinc-400">
-            <Clock size={10} />
-            {formatRelativeTime(ws.updatedAt)}
-          </MetaBadge>
         </div>
 
         {/* ══ Fourth Row: Tool chips ══ */}
         {hasTools && (
-          <div className="mt-2 flex flex-wrap items-center gap-1 pl-11">
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {launching && (
+              <span
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] animate-pulse"
+                style={{ backgroundColor: "var(--color-card)" }}
+              >
+                <RefreshCw size={10} className="animate-spin shrink-0" />
+                正在启动工具…
+              </span>
+            )}
             {visibleTools.map((tool) => {
               const key = `${ws.id}:${tool.id}`;
               const busy = runningTool === key;
@@ -289,26 +315,34 @@ export function WorkspaceCard({
                 <button
                   key={tool.id}
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); onRunTool(tool.id); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRunTool(tool.id);
+                  }}
                   disabled={!!runningTool}
                   title={`${tool.type}：${tool.target}`}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-0.5",
-                    "text-[11px] text-zinc-600 transition-all",
-                    "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700",
+                    "inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5",
+                    "text-[11px] text-[var(--color-text-primary)] transition-all",
+                    "hover:bg-[var(--color-hover)]",
                     "disabled:opacity-50 disabled:cursor-not-allowed",
                     "max-w-[120px]"
                   )}
                 >
-                  {busy
-                    ? <RefreshCw size={8} className="animate-spin shrink-0" />
-                    : <ToolIcon type={tool.type} size={8} />}
+                  {busy ? (
+                    <RefreshCw size={10} className="animate-spin shrink-0" />
+                  ) : (
+                    <ToolIcon type={tool.type} size={10} />
+                  )}
                   <span className="truncate">{tool.name}</span>
                 </button>
               );
             })}
             {toolOverflow > 0 && (
-              <span className="inline-flex items-center rounded-lg border border-dashed border-zinc-300 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-500 cursor-default">
+              <span
+                className="inline-flex items-center rounded-lg border border-dashed border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] cursor-default"
+                style={{ backgroundColor: "var(--color-card)" }}
+              >
                 +{toolOverflow} 更多
               </span>
             )}
@@ -321,36 +355,10 @@ export function WorkspaceCard({
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function CompactBtn({
-  children,
-  variant = "secondary",
-  className,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost";
-}) {
-  return (
-    <Button
-      variant={variant}
-      size="sm"
-      className={cn(
-        "h-7 gap-1 rounded-lg px-2 text-[11px] font-medium",
-        variant === "primary" && "bg-blue-600 text-white hover:bg-blue-700",
-        variant === "secondary" && "border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
-        variant === "ghost" && "text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </Button>
-  );
-}
-
 function MetaBadge({
   children,
   className,
-  title
+  title,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -360,10 +368,11 @@ function MetaBadge({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5",
-        "text-[11px] font-medium text-zinc-500 leading-none",
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5",
+        "text-[11px] font-medium leading-none",
         className
       )}
+      style={{ backgroundColor: "var(--color-card)", color: "var(--color-text-muted)" }}
     >
       {children}
     </span>

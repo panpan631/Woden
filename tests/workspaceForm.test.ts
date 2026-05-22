@@ -30,7 +30,16 @@ describe("workspace form helpers", () => {
       urls: ["https://example.com"],
       files: ["C:\\Projects\\Launcher\\README.md"],
       aiContext: "Stored for future AI chat.",
-      tools: [],
+      tools: [
+        {
+          id: "tool_1",
+          name: "Dev Server",
+          type: "command",
+          target: "npm run dev",
+          autoStart: true,
+          createdAt: "2026-05-17T00:00:00.000Z"
+        }
+      ],
       createdAt: "2026-05-17T00:00:00.000Z",
       updatedAt: "2026-05-17T00:00:00.000Z"
     };
@@ -47,7 +56,16 @@ describe("workspace form helpers", () => {
       urls: ["https://example.com"],
       files: ["C:\\Projects\\Launcher\\README.md"],
       aiContext: "Stored for future AI chat.",
-      tools: []
+      tools: [
+        {
+          id: "tool_1",
+          name: "Dev Server",
+          type: "command",
+          target: "npm run dev",
+          autoStart: true,
+          createdAt: "2026-05-17T00:00:00.000Z"
+        }
+      ]
     });
   });
 });
