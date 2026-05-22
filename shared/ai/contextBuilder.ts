@@ -106,14 +106,26 @@ function buildAiContextSection(aiContext: string): string {
 
 function buildVaultSection(items: VaultItem[]): string {
   if (items.length === 0) return "";
-  const lines = items.map((item) => {
-    const tagStr = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
+
+  const lines: string[] = [];
+  lines.push("【知识库上下文】");
+  lines.push("以下是当前工作空间可能相关的资料，仅作为背景参考。");
+  lines.push("注意：不要过度信任知识库内容，仅将其作为辅助参考。");
+
+  items.slice(0, 5).forEach((item, i) => {
+    const typeLabel =
+      item.type === "note" ? "笔记" :
+      item.type === "file" ? "文件" :
+      item.type === "url"  ? "链接" : item.type;
     const excerpt = item.extractedText
-      ? `\n  摘要：${item.extractedText.slice(0, 200)}`
-      : "";
-    return `- ${item.title}（${item.type}）${tagStr}${excerpt}`;
+      ? item.extractedText.slice(0, 500)
+      : "(无摘要)";
+    lines.push(`${i + 1}. 标题：${item.title}`);
+    lines.push(`   类型：${typeLabel}`);
+    lines.push(`   摘要：${excerpt}`);
   });
-  return `**相关知识库文档（${items.length} 篇）：**\n${lines.join("\n")}`;
+
+  return lines.join("\n");
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────

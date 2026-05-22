@@ -9,6 +9,7 @@ import { app, dialog, ipcMain } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
 import type {
   ChatMessage,
+  VaultItem,
   WorkspaceInput,
   WorkspaceToolType,
 } from "../shared/types";
@@ -286,7 +287,20 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
     async (_event, workspaceId: number, options?: { includeVaultDocuments?: boolean; maxTokens?: number }) => {
       const workspace = await repository.get(workspaceId);
       if (!workspace) throw new Error(`Workspace ${workspaceId} not found`);
-      const vaultItems = options?.includeVaultDocuments ? await vaultRepo.list() : undefined;
+
+      let vaultItems: VaultItem[] | undefined;
+
+      if (options?.includeVaultDocuments) {
+        // First, search vault by workspace name, capped at 5 items
+        const searchResults = await vaultRepo.search({ query: workspace.name, limit: 5 });
+        if (searchResults.length > 0) {
+          vaultItems = searchResults.map((r) => r.item);
+        } else {
+          // Fallback: most recent 5 vault items
+          vaultItems = (await vaultRepo.list()).slice(0, 5);
+        }
+      }
+
       return buildWorkspaceContext(workspace, { ...options, vaultItems });
     }
   );

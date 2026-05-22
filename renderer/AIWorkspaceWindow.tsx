@@ -105,7 +105,7 @@ export function AIWorkspaceWindow() {
 
   // Phase AI-Chat-Enhanced Sprint 6: Context toggles
   const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(true)
-  const [includeVaultContext, setIncludeVaultContext] = useState(false)
+  const [includeVaultContext, setIncludeVaultContext] = useState(true)
   const [includeHistoryContext, setIncludeHistoryContext] = useState(true)
 
   // Phase 2-D-3: Model switching

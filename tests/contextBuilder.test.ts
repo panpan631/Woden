@@ -111,8 +111,14 @@ describe("buildWorkspaceContext()", () => {
     const vaultItems = makeVaultItems();
     const result = buildWorkspaceContext(ws, { vaultItems });
 
+    expect(result.prompt).toContain("【知识库上下文】");
+    expect(result.prompt).toContain("仅作为背景参考");
+    expect(result.prompt).toContain("不要过度信任");
     expect(result.prompt).toContain("Electron 最佳实践");
     expect(result.prompt).toContain("DeepSeek API 文档");
+    // Verify numbered format
+    expect(result.prompt).toContain("1. 标题：Electron 最佳实践");
+    expect(result.prompt).toContain("2. 标题：DeepSeek API 文档");
   });
 
   it("omits Knowledge Vault section when vaultItems is empty", () => {
@@ -209,6 +215,74 @@ describe("buildWorkspaceContext()", () => {
     const result = buildWorkspaceContext(ws, { vaultItems: items });
     expect(result.prompt).toContain("Test Doc");
     expect(result.prompt).toContain("This is a test document.");
+    // Verify new format header present
+    expect(result.prompt).toContain("【知识库上下文】");
+    expect(result.prompt).toContain("1. 标题：Test Doc");
+  });
+
+  it("caps vault item excerpt at 500 characters", () => {
+    const ws = makeWorkspace();
+    const longText = "A".repeat(1000);
+    const items: VaultItem[] = [
+      {
+        id: "v4",
+        title: "Long Doc",
+        type: "note",
+        pathOrUrl: "",
+        tags: [],
+        extractedText: longText,
+        createdAt: "",
+        updatedAt: ""
+      }
+    ];
+
+    const result = buildWorkspaceContext(ws, { vaultItems: items });
+    // The full 1000 chars should NOT appear
+    expect(result.prompt).not.toContain(longText);
+    // The truncated 500 chars SHOULD appear
+    expect(result.prompt).toContain("A".repeat(500));
+  });
+
+  it("uses Chinese type labels in vault section", () => {
+    const ws = makeWorkspace();
+    const items: VaultItem[] = [
+      {
+        id: "v5",
+        title: "My Note",
+        type: "note",
+        pathOrUrl: "",
+        tags: [],
+        extractedText: "Content",
+        createdAt: "",
+        updatedAt: ""
+      }
+    ];
+
+    const result = buildWorkspaceContext(ws, { vaultItems: items });
+    expect(result.prompt).toContain("类型：笔记");
+  });
+
+  it("caps vault items to max 5 in buildVaultSection", () => {
+    const ws = makeWorkspace();
+    const items: VaultItem[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `v${i}`,
+      title: `Item ${i + 1}`,
+      type: "note" as const,
+      pathOrUrl: "",
+      tags: [],
+      extractedText: `Content ${i + 1}`,
+      createdAt: "",
+      updatedAt: ""
+    }));
+
+    const result = buildWorkspaceContext(ws, { vaultItems: items });
+    // Items 1-5 should appear
+    expect(result.prompt).toContain("1. 标题：Item 1");
+    expect(result.prompt).toContain("5. 标题：Item 5");
+    // Items 6-8 should NOT appear
+    expect(result.prompt).not.toContain("6. 标题：Item 6");
+    expect(result.prompt).not.toContain("7. 标题：Item 7");
+    expect(result.prompt).not.toContain("8. 标题：Item 8");
   });
 
   it("handles URLs with filenames by showing display name", () => {
