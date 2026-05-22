@@ -54,6 +54,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [noteEditorTitle, setNoteEditorTitle] = useState("");
   const [noteEditorContent, setNoteEditorContent] = useState("");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
@@ -192,11 +193,13 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         setItems((prev) => [item, ...prev]);
         setSelectedItem(item);
         setHasUnsavedChanges(false);
+        setSaveError(null);
+        setNoteEditorOpen(false);
       }
     } catch (err) {
       console.error("Save note failed:", err);
+      setSaveError("笔记保存失败，请重试。");
     }
-    setNoteEditorOpen(false);
   }
 
   async function handleUpdateNote(id: string, title: string, content: string) {
@@ -213,10 +216,12 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         );
       }
       setHasUnsavedChanges(false);
+      setSaveError(null);
+      setNoteEditorOpen(false);
     } catch (err) {
       console.error("Update note failed:", err);
+      setSaveError("笔记保存失败，请重试。");
     }
-    setNoteEditorOpen(false);
   }
 
   // ── Re-parse file ─────────────────────────────────────────────────────────
@@ -657,14 +662,28 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         initialTitle={noteEditorTitle}
         initialContent={noteEditorContent}
         onSave={(title, content) => {
+          setSaveError(null);
           if (selectedItem?.type === "note") {
             void handleUpdateNote(selectedItem.id, title, content);
           } else {
             void handleSaveNewNote(title, content);
           }
         }}
-        onClose={() => setNoteEditorOpen(false)}
+        onClose={() => { setNoteEditorOpen(false); setSaveError(null); }}
       />
+
+      {/* Save error toast */}
+      {saveError && (
+        <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-sm font-medium text-red-700 shadow-lg">
+          <span>{saveError}</span>
+          <button
+            onClick={() => setSaveError(null)}
+            className="ml-3 text-red-400 hover:text-red-600"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <TagEditorDialog
         open={showTagEditor}
