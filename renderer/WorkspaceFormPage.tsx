@@ -20,18 +20,18 @@ import { cn } from "./lib/utils";
 
 // ── Step definitions ──────────────────────────────────────────────────────────
 
-const STEPS = [
+export const STEPS = [
   { id: 1 as const, title: "基本信息",  hint: "名称与描述" },
   { id: 2 as const, title: "项目路径",  hint: "文件夹与启动" },
   { id: 3 as const, title: "资源与工具", hint: "快捷运行与自动启动" },
   { id: 4 as const, title: "AI 上下文", hint: "项目背景知识" },
 ];
 
-type StepId = 1 | 2 | 3 | 4;
+export type StepId = 1 | 2 | 3 | 4;
 
 // ── Wizard stepper ────────────────────────────────────────────────────────────
 
-function WizardStepper({
+export function WizardStepper({
   current,
   onNavigate
 }: {
@@ -156,7 +156,7 @@ function StepHeading({ title, desc }: { title: string; desc: string }) {
 
 // ── Step 1: 基本信息 ──────────────────────────────────────────────────────────
 
-function Step1({
+export function Step1({
   value,
   onChange,
   nameError
@@ -210,7 +210,7 @@ function Step1({
 
 // ── Step 2: 项目路径 ──────────────────────────────────────────────────────────
 
-function Step2({
+export function Step2({
   value,
   onChange
 }: {
@@ -275,7 +275,7 @@ function Step2({
 
 // ── Step 3: 资源与工具 ────────────────────────────────────────────────────────
 
-function Step3({
+export function Step3({
   value,
   onChange
 }: {
@@ -298,7 +298,7 @@ function Step3({
 
 // ── Step 4: AI 上下文 ─────────────────────────────────────────────────────────
 
-function Step4({
+export function Step4({
   value,
   onChange
 }: {

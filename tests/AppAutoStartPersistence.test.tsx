@@ -73,6 +73,15 @@ describe("App autoStart persistence", () => {
         aiWorkspace: { open: vi.fn() },
       },
     });
+
+    // getComputedStyle is defined on jsdom's prototype (not own property),
+    // so { ...window } loses it. Restore a stub for Radix Dialog internals.
+    if (!(window as any).getComputedStyle) {
+      (window as any).getComputedStyle = () => ({
+        getPropertyValue: () => "",
+        length: 0,
+      }) as any;
+    }
   });
 
   it("persists tool autoStart through save, list reload, launch, and edit reopen", async () => {

@@ -15,6 +15,7 @@ import { AIProviderPage } from "./AIProviderPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
+import { WorkspaceFormDialog } from "./components/app/WorkspaceFormDialog";
 import { AppNoticeBanner } from "./components/app/AppNoticeBanner";
 import { AppEditFooter } from "./components/app/AppEditFooter";
 import { WorkspaceListView } from "./components/app/WorkspaceListView";
@@ -23,7 +24,7 @@ import { AppUpdateBanner, type UpdateNotificationState } from "./components/app/
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type ViewMode = "list" | "create" | "edit" | "settings" | "vault" | "skills";
+export type ViewMode = "list" | "settings" | "vault" | "skills";
 
 interface Notice {
   tone: "success" | "error";
@@ -77,6 +78,8 @@ export function App() {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<ViewMode>("list");
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [formDialogOpen, setFormDialogOpen] = useState(false);
+  const [formDialogMode, setFormDialogMode] = useState<"create" | "edit">("create");
   const [formState, setFormState] = useState<WorkspaceFormState>(emptyFormState());
   const formStateRef = useRef<WorkspaceFormState>(emptyFormState());
   const [loading, setLoading] = useState(true);
@@ -156,22 +159,24 @@ export function App() {
   // ── Navigation ────────────────────────────────────────────────────────────
 
   function startCreate() {
-    setMode("create");
+    setFormDialogMode("create");
     setEditingId(null);
     const next = emptyFormState();
     setFormDraft(next);
     setNotice(null);
+    setFormDialogOpen(true);
   }
 
   function startEdit(ws: Workspace) {
-    setMode("edit");
+    setFormDialogMode("edit");
     setEditingId(ws.id);
     setFormDraft(workspaceToFormState(ws));
     setNotice(null);
+    setFormDialogOpen(true);
   }
 
   function cancelForm() {
-    setMode("list");
+    setFormDialogOpen(false);
     setEditingId(null);
     setFormDraft(emptyFormState());
   }
@@ -214,14 +219,14 @@ export function App() {
 
     setSaving(true);
     try {
-      if (mode === "edit" && editingId !== null) {
+      if (formDialogMode === "edit" && editingId !== null) {
         await window.workspace.update(editingId, input);
         showNotice("success", "工作空间已更新");
       } else {
         await window.workspace.create(input);
         showNotice("success", "工作空间已创建");
       }
-      setMode("list");
+      setFormDialogOpen(false);
       setEditingId(null);
       setFormDraft(emptyFormState());
       await loadWorkspaces();
@@ -353,7 +358,7 @@ export function App() {
   const selectedWorkspace =
     editingId !== null ? workspaces.find((w) => w.id === editingId) ?? null : null;
 
-  const isWorkspaceView = mode === "list" || mode === "create" || mode === "edit";
+  const isWorkspaceView = mode === "list";
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -425,16 +430,6 @@ export function App() {
           <KnowledgeVaultPage onBack={goHome} />
         ) : mode === "skills" ? (
           <SkillsPage />
-        ) : mode === "create" || mode === "edit" ? (
-          <WorkspaceFormPage
-            key={`${mode}-${editingId ?? "new"}`}
-            mode={mode}
-            value={formState}
-            saving={saving}
-            onCancel={cancelForm}
-            onChange={setFormDraft}
-            onSubmit={() => void saveWorkspace()}
-          />
         ) : (
           <WorkspaceListView
             workspaces={workspaces}
@@ -455,11 +450,26 @@ export function App() {
         )}
 
         {/* Edit timestamps footer */}
-        <AppEditFooter
-          mode={mode === "edit" ? "edit" : "create"}
-          workspace={selectedWorkspace}
-        />
+        {editingId !== null && (
+          <AppEditFooter
+            mode="edit"
+            workspace={selectedWorkspace}
+          />
+        )}
       </div>
+
+      {/* ── Workspace form dialog (create / edit) ── */}
+      <WorkspaceFormDialog
+        open={formDialogOpen}
+        mode={formDialogMode}
+        value={formState}
+        saving={saving}
+        onOpenChange={(open) => {
+          if (!open) cancelForm();
+        }}
+        onChange={setFormDraft}
+        onSubmit={() => void saveWorkspace()}
+      />
 
       {/* ── Delete confirmation dialog ── */}
       <DeleteWorkspaceDialog

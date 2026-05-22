@@ -1,13 +1,27 @@
 // @ts-nocheck — vitest/esbuild handles this file; tsc doesn't need to validate it.
 /**
- * Vitest setup – mock framer-motion for jsdom compatibility.
+ * Vitest setup – jsdom polyfills + mock Radix scroll deps + mock framer-motion.
+ *
+ * Radix Dialog uses react-remove-scroll / react-remove-scroll-bar which
+ * call window.getComputedStyle at component render time. vi.mock intercepts
+ * them before any component tree resolves them.
  *
  * framer-motion's <motion.div> relies on the Web Animations API which
- * is not available in jsdom. We replace it with a plain <div> to avoid
- * animation side-effects while preserving the component tree.
+ * is not available in jsdom. We replace it with a plain <div>.
  */
 
 import { vi } from "vitest";
+
+// ── Radix Dialog scroll deps ────────────────────────────────────────────
+// These must be top-level vi.mock calls (hoisted by vitest) so they
+// intercept before any test imports the actual module.
+vi.mock("react-remove-scroll-bar", () => ({
+  RemoveScrollBar: ({ children }: { children?: React.ReactNode }) => children,
+}));
+
+vi.mock("react-remove-scroll", () => ({
+  RemoveScroll: ({ children }: { children?: React.ReactNode }) => children,
+}));
 
 vi.mock("framer-motion", () => {
   const React = require("react");
