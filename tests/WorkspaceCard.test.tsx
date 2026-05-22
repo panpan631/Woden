@@ -115,33 +115,53 @@ describe("WorkspaceCard (compact layout)", () => {
     expect(text).not.toContain("TestApp");
   });
 
-  it("renders icon-only action buttons with correct aria-labels", () => {
+  it("renders More menu button and no header action buttons", () => {
     const { container } = render(<WorkspaceCard {...defaultProps()} />);
+    const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]');
+    expect(moreBtn).not.toBeNull();
+    // Header action buttons removed — launch/edit/AI buttons no longer exist
     const launchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="启动"]');
     const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="编辑"]');
-    expect(launchBtn).not.toBeNull();
-    expect(editBtn).not.toBeNull();
+    expect(launchBtn).toBeNull();
+    expect(editBtn).toBeNull();
   });
 
-  it("does NOT render AI button (removed)", () => {
+  it("does NOT render AI button in header (removed)", () => {
     const { container } = render(<WorkspaceCard {...defaultProps()} />);
     const aiBtn = container.querySelector<HTMLButtonElement>('button[aria-label="AI 助手"]');
     expect(aiBtn).toBeNull();
   });
 
-  it("calls onLaunch when 启动 is clicked", () => {
+  it("calls onLaunch when card is clicked (whole-card launch)", () => {
     const onLaunch = vi.fn();
     const { container } = render(<WorkspaceCard {...defaultProps({ onLaunch })} />);
-    const btn = clickButtonByLabel(container, "启动");
-    expect(btn).not.toBeNull();
+    const card = container.querySelector('[role="button"]');
+    expect(card).not.toBeNull();
+    fireEvent.click(card!);
     expect(onLaunch).toHaveBeenCalledTimes(1);
   });
 
-  it("calls onEdit when 编辑 is clicked", () => {
+  it("does NOT call onLaunch when card is clicked while launching", () => {
+    const onLaunch = vi.fn();
+    const { container } = render(<WorkspaceCard {...defaultProps({ onLaunch, launching: true })} />);
+    const card = container.querySelector('[role="button"]');
+    expect(card).not.toBeNull();
+    fireEvent.click(card!);
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
+  it("calls onEdit from More menu dropdown", () => {
     const onEdit = vi.fn();
     const { container } = render(<WorkspaceCard {...defaultProps({ onEdit })} />);
-    const btn = clickButtonByLabel(container, "编辑");
-    expect(btn).not.toBeNull();
+    // Open the More menu
+    const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]');
+    expect(moreBtn).not.toBeNull();
+    fireEvent.click(moreBtn!);
+    // Click "编辑" in the dropdown
+    const allButtons = container.querySelectorAll<HTMLButtonElement>("button");
+    const editItem = Array.from(allButtons).find(b => b.textContent?.includes("编辑"));
+    expect(editItem).not.toBeNull();
+    fireEvent.click(editItem!);
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
@@ -376,11 +396,17 @@ describe("WorkspaceCard (compact layout)", () => {
 
   // ── Loading state ─────────────────────────────────────────────────────────
 
-  it("shows spinner on launch button when launching", () => {
+  it("shows spinner next to workspace name when launching", () => {
     const { container } = render(<WorkspaceCard {...defaultProps({ launching: true })} />);
-    const btn = container.querySelector<HTMLButtonElement>('button[aria-label="启动"]');
-    expect(btn).not.toBeNull();
-    expect(btn!.querySelector(".animate-spin")).toBeTruthy();
+    // Launch button removed from header — spinner now appears next to name
+    const card = container.querySelector('[role="button"]');
+    expect(card).not.toBeNull();
+    // Card has cursor-not-allowed and opacity-70 when launching
+    expect(card!.className).toContain("cursor-not-allowed");
+    expect(card!.className).toContain("opacity-70");
+    // Spinner should be visible in the header row
+    const spinners = container.querySelectorAll(".animate-spin");
+    expect(spinners.length).toBeGreaterThan(0);
   });
 
   // ── Structure ───────────────────────────────────────────────────────────────
@@ -390,7 +416,7 @@ describe("WorkspaceCard (compact layout)", () => {
       tools: [makeTool("VS Code"), makeTool("Chrome"), makeTool("Terminal")]
     });
     const { container } = render(<WorkspaceCard {...defaultProps({ workspace: ws })} />);
-    const card = container.querySelector('[role="article"]');
+    const card = container.querySelector('[role="button"]');
     expect(card).toBeTruthy();
     const allText = card?.textContent ?? "";
     expect(allText).toContain("测试工作空间");

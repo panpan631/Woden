@@ -47,7 +47,11 @@ describe("App autoStart persistence", () => {
       errors: []
     }));
 
+    // Preserve getComputedStyle from real window before spreading
+    // (spreading loses prototype properties like getComputedStyle in jsdom)
+    const realGetComputedStyle = window.getComputedStyle;
     vi.stubGlobal("window", {
+      getComputedStyle: realGetComputedStyle,
       ...window,
       location: { ...window.location, hash: "" },
       workspace: {
@@ -82,14 +86,21 @@ describe("App autoStart persistence", () => {
         length: 0,
       }) as any;
     }
+
   });
 
   it("persists tool autoStart through save, list reload, launch, and edit reopen", async () => {
     render(<App />);
 
-    await screen.findByRole("button", { name: "编辑" });
+    // Select workspace in sidebar, then open card More menu > 编辑
+    // (old "编辑工作空间" button was removed — now in three-dot dropdown)
+    await screen.findByRole("button", { name: (n) => n === "Demo Workspace" });
+    fireEvent.click(screen.getByRole("button", { name: (n) => n === "Demo Workspace" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByText("编辑"));
+
+    await screen.findByRole("button", { name: /下一步/i });
     fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
     fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
 
@@ -110,14 +121,20 @@ describe("App autoStart persistence", () => {
     const savedInput = update.mock.calls[0][1] as WorkspaceInput;
     expect(savedInput.tools[0].autoStart).toBe(true);
 
-    await screen.findByRole("button", { name: "启动" });
+    // Card click now launches workspace (card has aria-label="工作空间：Demo Workspace")
+    // Use exact name match to avoid sidebar button with just "Demo Workspace"
+    await screen.findByRole("button", { name: (n) => n.startsWith("工作空间：") });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "启动" }));
+      fireEvent.click(screen.getByRole("button", { name: (n) => n.startsWith("工作空间：") }));
     });
     expect(launch).toHaveBeenCalledWith(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    // Reopen edit wizard via More menu
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByText("编辑"));
+
+    await screen.findByRole("button", { name: /下一步/i });
     fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
     fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
 

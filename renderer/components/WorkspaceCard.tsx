@@ -10,7 +10,6 @@ import {
   Edit3,
   FileDown,
   MoreHorizontal,
-  Play,
   RefreshCw,
   Wrench,
 } from "lucide-react";
@@ -37,9 +36,13 @@ export interface WorkspaceCardProps {
 // ── Three-dot dropdown ────────────────────────────────────────────────────────
 
 function DropdownMenu({
+  onEdit,
+  onAiChat,
   onExport,
   onDuplicate,
 }: {
+  onEdit: () => void;
+  onAiChat?: () => void;
   onExport: () => void;
   onDuplicate: () => void;
 }) {
@@ -61,7 +64,7 @@ function DropdownMenu({
     <div ref={ref} className="relative z-[9999]">
       <button
         type="button"
-        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)] transition-colors"
+        className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors text-[#bbbbbb] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)] !p-0"
         onClick={(e) => {
           e.stopPropagation();
           setOpen(!open);
@@ -75,6 +78,26 @@ function DropdownMenu({
           className="absolute right-0 top-full mt-2 w-36 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg"
           style={{ zIndex: 9999 }}
         >
+          {onAiChat && (
+            <DropdownItem
+              icon={Bot}
+              label="AI 对话"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                onAiChat();
+              }}
+            />
+          )}
+          <DropdownItem
+            icon={Edit3}
+            label="编辑"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onEdit();
+            }}
+          />
           <DropdownItem icon={FileDown} label="导出 JSON" onClick={(e) => { e.stopPropagation(); setOpen(false); onExport(); }} />
           <DropdownItem icon={Copy} label="复制" onClick={(e) => { e.stopPropagation(); setOpen(false); onDuplicate(); }} />
         </div>
@@ -142,76 +165,48 @@ export function WorkspaceCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      className="h-full"
+      className=""
     >
       <Card
-        role="article"
+        role="button"
+        tabIndex={0}
         aria-label={`工作空间：${ws.name}`}
+        onClick={() => {
+          if (!launching) onLaunch();
+        }}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === " ") && !launching) {
+            e.preventDefault();
+            onLaunch();
+          }
+        }}
         className={cn(
-          "flex flex-col h-full transition-all duration-200 p-4",
+          "flex flex-col transition-all duration-200 p-4",
+          "group",
+          launching ? "cursor-not-allowed opacity-70" : "cursor-pointer",
           "hover:shadow-md",
           "focus-within:ring-2 focus-within:ring-[var(--color-accent)]/30 focus-within:ring-offset-1",
           "border border-[var(--color-border)]"
         )}
         style={{ borderRadius: 16, backgroundColor: "var(--color-card)" }}
       >
-        {/* ══ Header Row: Name | actions ══ */}
+        {/* ══ Header Row: Name | More menu ══ */}
         <div className="flex items-center gap-3">
           {/* Name */}
           <div className="min-w-0 flex-1 flex items-center gap-2">
             <h3 className="truncate text-base font-medium text-[var(--color-text-primary)] leading-tight">
               {ws.name}
             </h3>
+            {launching && (
+              <RefreshCw size={13} className="animate-spin shrink-0 text-[var(--color-text-muted)]" />
+            )}
           </div>
 
-          {/* Action buttons */}
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={onLaunch}
-              disabled={launching}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors border",
-                "border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-primary)]",
-                "hover:bg-[var(--btn-primary-bg)] hover:text-[var(--btn-primary-text)] hover:border-[var(--btn-primary-bg)]",
-                "disabled:opacity-50 disabled:cursor-not-allowed"
-              )}
-              aria-label="启动"
-            >
-              {launching ? (
-                <RefreshCw size={13} className="animate-spin" />
-              ) : (
-                <Play size={13} />
-              )}
-              启动
-            </button>
-            <button
-              type="button"
-              onClick={onEdit}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
-                "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
-              )}
-              aria-label="编辑"
-            >
-              <Edit3 size={13} />
-              编辑
-            </button>
-            {onAiChat && (
-              <button
-                type="button"
-                onClick={onAiChat}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1 h-7 rounded-lg px-2 text-xs font-medium transition-colors",
-                  "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
-                )}
-                aria-label="AI"
-              >
-                <Bot size={13} />
-                AI
-              </button>
-            )}
+          {/* More menu */}
+          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu
+              onEdit={onEdit}
+              onAiChat={onAiChat}
               onExport={onExport}
               onDuplicate={onDuplicate}
             />

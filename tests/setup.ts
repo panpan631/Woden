@@ -12,6 +12,9 @@
 
 import { vi } from "vitest";
 
+// jsdom does not implement scrollIntoView
+HTMLElement.prototype.scrollIntoView ??= vi.fn() as unknown as () => void;
+
 // ── Radix Dialog scroll deps ────────────────────────────────────────────
 // These must be top-level vi.mock calls (hoisted by vitest) so they
 // intercept before any test imports the actual module.

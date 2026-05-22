@@ -102,7 +102,7 @@ export function WorkspaceListView({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.15 }}
-            className="grid gap-3"
+            className="grid gap-3 items-start"
             style={{
               gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))"
             }}
