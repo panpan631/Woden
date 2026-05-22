@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { RefreshCw, Send, ClipboardCopy, Check, Sparkles } from "lucide-react";
 import type { FormStep } from "../../../shared/skills/types";
 import { MarkdownRenderer } from "../ai/MarkdownRenderer";
@@ -43,6 +43,7 @@ export function ChapterChat({
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const buildSystemPrompt = useCallback(() => {
     const fieldsContent = step.fields
@@ -97,7 +98,10 @@ export function ChapterChat({
     : null;
 
   return (
-    <div className="mt-6 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] flex flex-col overflow-hidden">
+    <div
+      ref={rootRef}
+      className="mt-6 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] flex flex-col overflow-hidden relative"
+    >
       {/* Conversation history — matching Workspace message list style */}
       {history.length > 0 && (
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 max-h-[320px]">

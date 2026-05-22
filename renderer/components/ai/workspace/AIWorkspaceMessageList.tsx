@@ -123,7 +123,7 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
 
   return (
     <div className="flex-1 overflow-y-auto py-6">
-      <div className="mx-auto max-w-[720px] px-6">
+      <div className="w-full px-12">
         {messages.length === 0 && !streaming ? (
           <div className="flex h-full items-center justify-center min-h-[60vh]">
             <div className="text-center max-w-sm">
@@ -170,10 +170,9 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
               >
                 <div
                   className={cn(
-                    "max-w-[85%]",
                     msg.role === "user"
-                      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
-                      : "text-[var(--text-primary)]"
+                      ? "max-w-[620px] bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
+                      : "max-w-[760px] text-[var(--text-primary)]"
                   )}
                 >
                   {msg.role === "user" ? (
@@ -221,7 +220,7 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
             {/* Streaming message */}
             {streaming && streamingContent && (
               <div className="flex justify-start">
-                <div className="max-w-[85%] text-[var(--text-primary)]">
+                <div className="max-w-[760px] text-[var(--text-primary)]">
                   <MarkdownRenderer content={streamingContent} />
                   <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
                 </div>
