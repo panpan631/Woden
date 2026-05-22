@@ -347,15 +347,11 @@ export function App() {
       {/* ── Sidebar ── */}
       <AppSidebar
         loading={loading}
-        query={query}
-        importingJson={importingJson}
         filteredWorkspaces={filteredWorkspaces}
         editingId={editingId}
         mode={mode}
         isWorkspaceView={isWorkspaceView}
-        onQueryChange={setQuery}
         onStartCreate={startCreate}
-        onImportWorkspace={() => void importWorkspace()}
         onSelectWorkspace={startEdit}
         onGoHome={goHome}
         onOpenVault={() => setMode("vault")}

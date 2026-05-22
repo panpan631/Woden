@@ -189,9 +189,6 @@ export function WorkspaceCard({
         )}
         style={{ borderRadius: 16 }}
       >
-        {/* ── Gradient accent bar ── */}
-        <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-zinc-300 via-zinc-400 to-zinc-300 opacity-0 transition-opacity group-hover:opacity-100" />
-
         {/* ══ Header Row: Icon | Name + AI badge | Actions ══ */}
         <div className="flex items-center gap-3">
           {/* Icon 32x32 */}
@@ -298,7 +295,7 @@ export function WorkspaceCard({
                   className={cn(
                     "inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-0.5",
                     "text-[11px] text-zinc-600 transition-all",
-                    "hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700",
+                    "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700",
                     "disabled:opacity-50 disabled:cursor-not-allowed",
                     "max-w-[120px]"
                   )}
@@ -338,7 +335,7 @@ function CompactBtn({
       size="sm"
       className={cn(
         "h-7 gap-1 rounded-lg px-2 text-[11px] font-medium",
-        variant === "primary" && "bg-zinc-900 text-white hover:bg-zinc-800",
+        variant === "primary" && "bg-blue-600 text-white hover:bg-blue-700",
         variant === "secondary" && "border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
         variant === "ghost" && "text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100",
         className

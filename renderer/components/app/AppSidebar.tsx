@@ -3,28 +3,21 @@ import {
   Bot,
   Brain,
   Cpu,
-  FileUp,
   FolderKanban,
   Plus,
-  RefreshCw,
-  Search,
   Settings,
 } from "lucide-react";
 import type { Workspace } from "../../../shared/types";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { cn } from "../../lib/utils";
+
 export interface AppSidebarProps {
   loading: boolean;
-  query: string;
-  importingJson: boolean;
   filteredWorkspaces: Workspace[];
   editingId: number | null;
   mode: "list" | "create" | "edit" | "settings" | "vault" | "skills" | "aiProviders";
   isWorkspaceView: boolean;
-  onQueryChange: (value: string) => void;
   onStartCreate: () => void;
-  onImportWorkspace: () => void;
   onSelectWorkspace: (workspace: Workspace) => void;
   onGoHome: () => void;
   onOpenVault: () => void;
@@ -36,32 +29,17 @@ export interface AppSidebarProps {
 
 // ── Sidebar helpers ───────────────────────────────────────────────────────────
 
-function SidebarActionBtn({
-  children,
-  className,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      className={cn("w-full justify-start", className)}
-      {...props}
-    >
-      {children}
-    </Button>
-  );
-}
-
 function SidebarNavItem({
   icon: Icon,
   label,
   active,
+  muted,
   onClick,
 }: {
   icon: React.ElementType;
   label: string;
   active: boolean;
+  muted?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -72,8 +50,10 @@ function SidebarNavItem({
       className={cn(
         "w-full justify-start gap-2.5",
         active
-          ? "bg-[var(--sidebar-active)] text-[var(--text-primary)] font-medium"
-          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
+          ? "bg-zinc-100 text-[var(--text-primary)] font-medium"
+          : muted
+            ? "text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
+            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)]"
       )}
     >
       <Icon size={15} style={{ color: "var(--sidebar-text-secondary)" }} />
@@ -116,15 +96,11 @@ function WorkspaceNavItem({
 
 export function AppSidebar({
   loading,
-  query,
-  importingJson,
   filteredWorkspaces,
   editingId,
   mode,
   isWorkspaceView,
-  onQueryChange,
   onStartCreate,
-  onImportWorkspace,
   onSelectWorkspace,
   onGoHome,
   onOpenVault,
@@ -139,47 +115,8 @@ export function AppSidebar({
       style={{ borderRightColor: "var(--sidebar-border)", borderRightWidth: 1 }}
     >
       {/* Brand */}
-      <div className="flex items-center gap-3 px-4 py-4" style={{ borderBottomColor: "var(--sidebar-border)", borderBottomWidth: 1 }}>
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1a1a1a] text-white">
-          <FolderKanban size={16} />
-        </div>
-        <div>
-          <p className="text-base font-bold leading-tight" style={{ color: "var(--text-primary)" }}>Woden</p>
-          <p className="text-xs" style={{ color: "var(--sidebar-text-secondary)" }}>本地项目启动器</p>
-        </div>
-      </div>
-
-      {/* Top actions */}
-      <div className="grid gap-1.5 px-3 py-3">
-        <SidebarActionBtn onClick={onStartCreate}>
-          <Plus size={13} />
-          新建工作空间
-        </SidebarActionBtn>
-        <SidebarActionBtn
-          onClick={onImportWorkspace}
-          disabled={importingJson}
-        >
-          {importingJson
-            ? <RefreshCw size={13} className="animate-spin" />
-            : <FileUp size={13} />}
-          导入 JSON
-        </SidebarActionBtn>
-
-        {/* Search */}
-        <div className="relative mt-1">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
-            style={{ color: "var(--sidebar-text-secondary)" }}
-          />
-          <Input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="搜索工作空间…"
-            className="h-8 pl-8 pr-3 text-xs"
-            style={{ backgroundColor: "var(--input-bg)", borderColor: "var(--input-border)", color: "var(--sidebar-text)" }}
-          />
-        </div>
+      <div className="flex items-center px-4 py-4" style={{ borderBottomColor: "var(--sidebar-border)", borderBottomWidth: 1 }}>
+        <p className="text-base font-bold leading-tight" style={{ color: "var(--text-primary)" }}>Woden</p>
       </div>
 
       {/* Workspace list */}
@@ -201,43 +138,65 @@ export function AppSidebar({
       </div>
 
       {/* Bottom nav */}
-      <div className="grid gap-0.5 px-3 py-3" style={{ borderTopColor: "var(--sidebar-border)", borderTopWidth: 1 }}>
-        <SidebarNavItem
-          icon={FolderKanban}
-          label="工作空间"
-          active={isWorkspaceView}
-          onClick={onGoHome}
-        />
-        <SidebarNavItem
-          icon={BookOpen}
-          label="知识库"
-          active={mode === "vault"}
-          onClick={onOpenVault}
-        />
-        <SidebarNavItem
-          icon={Brain}
-          label="技能中心"
-          active={mode === "skills"}
-          onClick={onOpenSkills}
-        />
-        <SidebarNavItem
-          icon={Bot}
-          label="AI 工作台"
-          active={false}
-          onClick={onOpenAiWorkspace}
-        />
-        <SidebarNavItem
-          icon={Cpu}
-          label="AI 配置"
-          active={mode === "aiProviders"}
-          onClick={onOpenAiProviders}
-        />
-        <SidebarNavItem
-          icon={Settings}
-          label="设置"
-          active={mode === "settings"}
-          onClick={onOpenSettings}
-        />
+      <div className="flex flex-col" style={{ borderTopColor: "var(--sidebar-border)", borderTopWidth: 1 }}>
+        {/* Group 1 – main */}
+        <div className="grid gap-0.5 px-3 pt-3 pb-1">
+          <SidebarNavItem
+            icon={FolderKanban}
+            label="工作空间"
+            active={isWorkspaceView}
+            onClick={onGoHome}
+          />
+          <SidebarNavItem
+            icon={BookOpen}
+            label="知识库"
+            active={mode === "vault"}
+            onClick={onOpenVault}
+          />
+          <SidebarNavItem
+            icon={Brain}
+            label="技能中心"
+            active={mode === "skills"}
+            onClick={onOpenSkills}
+          />
+          <SidebarNavItem
+            icon={Bot}
+            label="AI 工作台"
+            active={false}
+            onClick={onOpenAiWorkspace}
+          />
+        </div>
+
+        {/* Divider */}
+        <div className="mx-3 border-t border-[var(--sidebar-border)] opacity-60" />
+
+        {/* Group 2 – system */}
+        <div className="grid gap-0.5 px-3 pt-1 pb-1">
+          <SidebarNavItem
+            icon={Cpu}
+            label="AI 配置"
+            active={mode === "aiProviders"}
+            muted
+            onClick={onOpenAiProviders}
+          />
+          <SidebarNavItem
+            icon={Settings}
+            label="设置"
+            active={mode === "settings"}
+            muted
+            onClick={onOpenSettings}
+          />
+        </div>
+
+        {/* New workspace text button */}
+        <button
+          type="button"
+          onClick={onStartCreate}
+          className="flex items-center gap-2.5 px-3 py-2 text-xs text-[var(--sidebar-text-secondary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-primary)] rounded-md transition-colors w-full justify-start mb-2"
+        >
+          <Plus size={13} />
+          新建工作空间
+        </button>
       </div>
     </aside>
   );
