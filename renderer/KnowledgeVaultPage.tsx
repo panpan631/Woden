@@ -350,7 +350,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
           </div>
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">知识库</h2>
-            <p className="text-[11px] text-zinc-400">全局知识库 · 共 {items.length} 项</p>
+            <p className="text-[11px] text-zinc-400">保存项目资料、AI 输出、笔记和链接。</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -368,7 +368,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         {/* ── Side panel ── */}
         <div className="flex w-[360px] shrink-0 flex-col border-r border-zinc-100">
           {/* Search */}
-          <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2.5">
+          <div className="flex items-center gap-2 border-b border-zinc-100 bg-zinc-50/50 px-3 py-2.5">
             <Search size={14} className="shrink-0 text-zinc-400" />
             <input
               value={query}
@@ -392,8 +392,10 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                 key={tab}
                 onClick={() => setActiveTab(tab)}
                 className={cn(
-                  "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  activeTab === tab ? "bg-zinc-900 text-white" : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+                  "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  activeTab === tab
+                    ? "bg-zinc-100 text-zinc-900 shadow-sm"
+                    : "text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700"
                 )}
               >
                 {tab === "all" ? "全部" : typeLabel(tab)}{" "}
@@ -435,7 +437,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                 <Loader2 size={18} className="animate-spin text-zinc-400" />
               </div>
             ) : displayItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center text-xs text-zinc-400 px-4">
+              <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-zinc-400 px-6">
                 <BookOpen size={28} className="mb-3 text-zinc-200" />
                 {query ? (
                   <>
@@ -445,10 +447,14 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                 ) : (
                   <>
                     <p className="font-medium text-zinc-500">知识库为空</p>
-                    <p className="mt-1 leading-relaxed">
-                      点击「添加」来导入文件、添加网页链接或创建笔记。<br />
-                      文件解析支持 PDF、Word、TXT、CSV 等常见格式。
+                    <p className="mt-1 leading-relaxed max-w-[260px]">
+                      保存项目资料、AI 输出、网页链接和个人笔记，构建你的专属知识库。
                     </p>
+                    <div className="mt-4 flex flex-col gap-1.5 text-[11px] text-zinc-300">
+                      <span>📄 添加 PDF、Word、TXT 等文件</span>
+                      <span>🔗 保存网页链接自动抓取内容</span>
+                      <span>📝 创建笔记记录想法和发现</span>
+                    </div>
                   </>
                 )}
               </div>
@@ -469,39 +475,44 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                       onClick={() => selectItem(item)}
                       className={cn(
                         "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
-                        selectedItem?.id === item.id ? "bg-amber-50 ring-1 ring-amber-200" : "hover:bg-zinc-50"
+                        selectedItem?.id === item.id
+                          ? "bg-zinc-100"
+                          : "hover:bg-zinc-50"
                       )}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <span className="shrink-0 text-zinc-400">{typeIcon(item.type)}</span>
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-900">
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-900">
                           {query.trim() ? highlightText(item.title, query) : item.title}
                         </span>
                         {score > 0 && (
-                          <span className="shrink-0 text-[10px] font-medium text-amber-600">
+                          <span className="shrink-0 text-[10px] font-medium text-zinc-400">
                             {(score * 100).toFixed(0)}%
                           </span>
                         )}
+                        <span className="shrink-0 flex items-center gap-1 text-[10px] text-zinc-400">
+                          <Clock size={10} /> {formatDate(item.updatedAt)}
+                        </span>
                       </div>
                       {(snippet || item.extractedText) && (
-                        <p className="mt-1 truncate text-[11px] text-zinc-400">
+                        <p className="mt-1 truncate pl-[22px] text-[11px] leading-relaxed text-zinc-400">
                           {query.trim()
                             ? highlightText(snippet || truncate(item.extractedText, 120), query)
-                            : truncate(snippet || item.extractedText, 120)}
+                            : truncate(snippet || item.extractedText, 100)}
                         </p>
                       )}
-                      <div className="mt-1 flex items-center gap-2">
-                        <span className="rounded bg-zinc-100 px-1 text-[9px] text-zinc-500">
+                      <div className="mt-1.5 flex items-center gap-1.5 pl-[22px]">
+                        <Badge
+                          variant={item.type === "file" ? "blue" : item.type === "url" ? "emerald" : "violet"}
+                          className="text-[9px] px-1.5 py-0 leading-none"
+                        >
                           {typeLabel(item.type)}
-                        </span>
+                        </Badge>
                         {item.tags.length > 0 && (
                           <span className="truncate text-[9px] text-zinc-400">
-                            {item.tags.slice(0, 3).join(", ")}{item.tags.length > 3 && "…"}
+                            {item.tags.slice(0, 2).join(", ")}{item.tags.length > 2 && "…"}
                           </span>
                         )}
-                        <span className="ml-auto flex items-center gap-0.5 text-[9px] text-zinc-300">
-                          <Clock size={9} /> {formatDate(item.updatedAt)}
-                        </span>
                       </div>
                     </button>
                   );
@@ -617,10 +628,15 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center min-h-0 flex-1 text-center text-xs text-zinc-400 px-4">
+            <div className="flex flex-col items-center justify-center min-h-0 flex-1 text-center text-xs text-zinc-400 px-6">
               <BookOpen size={36} className="mb-4 text-zinc-200" />
-              <p className="font-medium text-zinc-500">选择一个条目</p>
-              <p className="mt-1">从左侧列表中选择文件、链接或笔记查看详细内容</p>
+              <p className="font-medium text-zinc-500">选择一个条目查看详情</p>
+              <p className="mt-1">从左侧列表中选择文件、链接或笔记</p>
+              <div className="mt-5 flex flex-col gap-2 text-[11px] text-zinc-300">
+                <span>浏览已保存的文件内容与摘要</span>
+                <span>查看网页抓取的文本信息</span>
+                <span>编辑和管理个人笔记</span>
+              </div>
             </div>
           )}
         </div>
