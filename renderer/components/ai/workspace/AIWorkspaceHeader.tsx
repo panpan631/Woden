@@ -4,6 +4,7 @@
  * No IPC, no internal state.
  */
 
+import { useEffect, useCallback } from "react";
 import {
   Bookmark,
   Bot,
@@ -58,6 +59,15 @@ interface AIWorkspaceHeaderProps {
   contextMenuOpen: boolean;
   onContextMenuToggle: () => void;
   contextMenuRef: React.RefObject<HTMLDivElement | null>;
+  // Knowledge Vault Reference Picker
+  vaultPickerOpen: boolean;
+  vaultItemsForPicker: VaultItem[];
+  loadingVaultPicker: boolean;
+  selectedVaultItemIds: string[];
+  vaultPickerRef: React.RefObject<HTMLDivElement | null>;
+  onCloseVaultPicker: () => void;
+  onToggleVaultItem: (itemId: string) => void;
+  onClearAllVaultItems: () => void;
 }
 
 export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
@@ -91,11 +101,52 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
     contextMenuOpen,
     onContextMenuToggle,
     contextMenuRef,
+    vaultPickerOpen,
+    vaultItemsForPicker,
+    loadingVaultPicker,
+    selectedVaultItemIds,
+    vaultPickerRef,
+    onCloseVaultPicker,
+    onToggleVaultItem,
+    onClearAllVaultItems,
   } = props;
 
   const activeTitle = activeConversationId
     ? conversations.find((c) => c.conversation.id === activeConversationId)?.conversation.title ?? label
     : label;
+
+  // Close vault picker on click outside
+  const handleClickOutside = useCallback(
+    (e: MouseEvent) => {
+      if (
+        vaultPickerRef?.current &&
+        !vaultPickerRef.current.contains(e.target as Node)
+      ) {
+        onCloseVaultPicker();
+      }
+    },
+    [vaultPickerRef, onCloseVaultPicker]
+  );
+
+  // Close vault picker on Escape key
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCloseVaultPicker();
+      }
+    },
+    [onCloseVaultPicker]
+  );
+
+  useEffect(() => {
+    if (!vaultPickerOpen) return;
+    document.addEventListener("mousedown", handleClickOutside, true);
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside, true);
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [vaultPickerOpen, handleClickOutside, handleKeyDown]);
 
   return (
     <header className="flex items-center justify-between border-b border-[var(--content-border)] bg-white px-4 py-3 shrink-0">
@@ -183,18 +234,6 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={onToggleVaultContext}
-                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
-                >
-                  <span>知识库引用</span>
-                  {includeVaultContext ? (
-                    <Check size={14} className="text-[var(--accent)]" />
-                  ) : (
-                    <span className="w-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
                   onClick={onToggleHistoryContext}
                   className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
                 >
@@ -205,6 +244,118 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
                     <span className="w-3.5" />
                   )}
                 </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Knowledge Vault Reference Picker */}
+        {activeConversationId && (
+          <div className="relative" ref={vaultPickerRef}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onToggleVaultContext}
+              className="h-7 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              title="知识库引用"
+            >
+              <FolderOpen size={13} />
+              <span className="hidden sm:inline">
+                {selectedVaultItemIds.length > 0
+                  ? `已引用 ${selectedVaultItemIds.length} 项`
+                  : "知识库引用"}
+              </span>
+            </Button>
+            {vaultPickerOpen && (
+              <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50">
+                {/* Header */}
+                <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--content-border)]">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    知识库引用
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {selectedVaultItemIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearAllVaultItems}
+                        className="text-[10px] text-[var(--accent)] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                      >
+                        清除全部
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onCloseVaultPicker}
+                      className="h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+                {/* Item list */}
+                <div className="max-h-64 overflow-y-auto py-1">
+                  {loadingVaultPicker ? (
+                    <div className="flex items-center justify-center py-6">
+                      <Loader2 size={16} className="animate-spin text-[var(--text-secondary)]" />
+                    </div>
+                  ) : vaultItemsForPicker.length === 0 ? (
+                    <p className="text-xs text-[var(--text-secondary)] px-3 py-6 text-center">
+                      知识库暂无可引用内容
+                    </p>
+                  ) : (
+                    vaultItemsForPicker.map((item) => {
+                      const isSelected = selectedVaultItemIds.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            if (!isSelected && selectedVaultItemIds.length >= 5) return;
+                            onToggleVaultItem(item.id);
+                          }}
+                          disabled={!isSelected && selectedVaultItemIds.length >= 5}
+                          className={`
+                            w-full flex items-start gap-2 text-left px-3 py-2
+                            text-xs border-b border-[var(--content-border)] last:border-b-0
+                            bg-transparent border-x-0 border-t-0 cursor-pointer
+                            transition-colors
+                            ${isSelected
+                              ? "bg-[var(--accent)]/10 hover:bg-[var(--accent)]/15"
+                              : "hover:bg-[var(--sidebar-hover)]"
+                            }
+                            ${(!isSelected && selectedVaultItemIds.length >= 5)
+                              ? "opacity-40 cursor-not-allowed"
+                              : ""
+                            }
+                          `}
+                        >
+                          <div className="flex-shrink-0 mt-0.5">
+                            {isSelected ? (
+                              <Check size={14} className="text-[var(--accent)]" />
+                            ) : (
+                              <div className="w-3.5 h-3.5 rounded border border-[var(--content-border)]" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-[var(--text-primary)] truncate">
+                              {item.title}
+                            </div>
+                            <div className="flex items-center gap-2 mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                              <span>{item.type}</span>
+                              {item.updatedAt && (
+                                <span>{new Date(item.updatedAt).toLocaleDateString("zh-CN")}</span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+                {/* Footer hint */}
+                <div className="px-3 py-1.5 border-t border-[var(--content-border)] text-[10px] text-[var(--text-secondary)]">
+                  最多选择 5 项 · 已选 {selectedVaultItemIds.length}/5
+                </div>
               </div>
             )}
           </div>

@@ -54,7 +54,6 @@ import { useAIWorkspaceExport } from "./hooks/useAIWorkspaceExport";
 import { useAIWorkspaceSearch } from "./hooks/useAIWorkspaceSearch";
 import { useAIWorkspaceContextMenu } from "./hooks/useAIWorkspaceContextMenu";
 import { useCopyFeedback } from "./hooks/useCopyFeedback";
-import { buildVaultContextSection, type VaultContextBuildResult } from "../shared/ai/contextBuilder";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -256,6 +255,8 @@ export function AIWorkspaceWindow() {
         : [...prev, itemId].slice(0, 5); // cap at 5
       return next;
     });
+    // Close picker immediately after selection/deselection
+    setVaultPickerOpen(false);
   }, []);
 
   const handleClearAllVaultItems = useCallback(() => {
@@ -445,6 +446,27 @@ export function AIWorkspaceWindow() {
       cleanupRef.current?.();
     };
   }, [workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Rebuild context when vault selection or workspace context toggle changes ─
+  useEffect(() => {
+    if (loading) return; // Skip during initial load
+    if (effectiveWorkspaceId === null) return;
+
+    if (includeWorkspaceContext) {
+      window.workspace.buildWorkspaceContext(
+        effectiveWorkspaceId,
+        selectedVaultItemIds.length > 0
+          ? { vaultItemIds: selectedVaultItemIds }
+          : undefined
+      ).then((ctx) => {
+        if (ctx?.prompt) setContext(ctx.prompt);
+      }).catch((err) => {
+        console.warn("Failed to rebuild context:", err);
+      });
+    } else {
+      setContext("");
+    }
+  }, [selectedVaultItemIds, includeWorkspaceContext]);
 
   // ── Ref for active conversation ID (for stream callback) ───────────────
 

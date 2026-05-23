@@ -111,8 +111,8 @@ describe("buildWorkspaceContext()", () => {
     const vaultItems = makeVaultItems();
     const result = buildWorkspaceContext(ws, { vaultItems });
 
-    expect(result.prompt).toContain("【知识库上下文】");
-    expect(result.prompt).toContain("仅作为背景参考");
+    expect(result.prompt).toContain("【知识库引用】");
+    expect(result.prompt).toContain("作为当前对话背景参考");
     expect(result.prompt).toContain("不要过度信任");
     expect(result.prompt).toContain("Electron 最佳实践");
     expect(result.prompt).toContain("DeepSeek API 文档");
@@ -216,7 +216,7 @@ describe("buildWorkspaceContext()", () => {
     expect(result.prompt).toContain("Test Doc");
     expect(result.prompt).toContain("This is a test document.");
     // Verify new format header present
-    expect(result.prompt).toContain("【知识库上下文】");
+    expect(result.prompt).toContain("【知识库引用】");
     expect(result.prompt).toContain("1. 标题：Test Doc");
   });
 

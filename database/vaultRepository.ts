@@ -291,6 +291,17 @@ export class VaultRepository {
     await this.persist();
   }
 
+  /** Phase AI-Chat-Enhanced Sprint 6: Batch-fetch vault items by IDs */
+  async getBatch(ids: string[]): Promise<VaultItem[]> {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = this.query<VaultRow>(
+      `SELECT * FROM vault_items WHERE id IN (${placeholders})`,
+      ids
+    );
+    return rows.map(rowToVaultItem);
+  }
+
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
