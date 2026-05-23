@@ -23,7 +23,7 @@ const mockSkills: SkillDefinition[] = [
     category: "产品",
     version: "1.0.0",
     kind: "built-in" as const,
-    icon: "🧠",
+    icon: "sparkles",
     entryFile: "pm_thinking.html",
   },
 ];
@@ -134,9 +134,10 @@ describe("SkillsPage", () => {
     expect(
       screen.getByText("产品经理全流程思考工具，覆盖构建与分析两种模式")
     ).toBeDefined();
-    // Category badge should be visible (there are multiple "产品" elements, use getAllByText)
-    const categoryElements = screen.getAllByText("产品");
-    expect(categoryElements.length).toBeGreaterThanOrEqual(1);
+    // Category badge has been removed from the card — verify it's absent
+    // ("产品" only appears in filter bar pills, which require categories from the API)
+    const categoryBadgeInCard = screen.queryAllByText("产品");
+    expect(categoryBadgeInCard.length).toBe(0);
     // The skill card should be clickable (it's a role="button" element)
     const card = screen.getByTestId("skill-card-pm_thinking");
     expect(card).toBeDefined();

@@ -17,7 +17,6 @@ export function SkillsPage() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("全部");
   const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
 
   const latestProjectBySkill = useMemo(() => {
@@ -33,16 +32,6 @@ export function SkillsPage() {
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject ? skills.find((skill) => skill.id === activeProject.skillId) ?? null : null;
-
-  const filteredSkills = useMemo(() => {
-    if (selectedCategory === "全部") return skills;
-    return skills.filter((skill) => skill.category === selectedCategory);
-  }, [selectedCategory, skills]);
-
-  /** Only show categories that currently have visible skills. */
-  const visibleCategories = useMemo(() => {
-    return categories.filter((cat) => skills.some((s) => s.category === cat.name));
-  }, [categories, skills]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -156,43 +145,16 @@ export function SkillsPage() {
           </Button>
         </div>
 
-        {/* Category filter bar – only show categories that have skills */}
-        <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-3">
-          <button
-            onClick={() => setSelectedCategory("全部")}
-            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-              selectedCategory === "全部"
-                ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-                : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
-            }`}
-          >
-            全部
-          </button>
-          {visibleCategories.map((category) => (
-            <button
-              key={category.name}
-              onClick={() => setSelectedCategory(category.name)}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                selectedCategory === category.name
-                  ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-                  : "bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:bg-[var(--sidebar-active)]"
-              }`}
-            >
-              {category.name}
-            </button>
-          ))}
-        </div>
-
         <div className="flex-1 overflow-y-auto p-6">
           {loading ? (
             <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
-          ) : filteredSkills.length === 0 ? (
+          ) : skills.length === 0 ? (
             <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
-              {skills.length === 0 ? <p>暂无已安装的技能</p> : <p>该分类下暂无技能</p>}
+              <p>暂无已安装的技能</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredSkills.map((skill) => (
+            <div className="flex flex-col gap-2">
+              {skills.map((skill) => (
                 <SkillCard
                   key={skill.id}
                   skill={skill}

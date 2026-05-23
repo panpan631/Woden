@@ -173,21 +173,95 @@ describe("SkillRepository", () => {
     expect(skill!.name).toBe("产品思考框架");
   });
 
-  // ── 3. Built-in Product Thinking skill exists after init ───────────────────
+  // ── 3. Built-in skills are NOT stored in the database ──────────────────────
 
-  it("built-in Product Thinking skill exists after init (seeded via open)", async () => {
-    // The SkillRepository.open() constructor calls seedBuiltInSkills() which
-    // attempts INSERT queries for built-in skills. If rows exist, it skips.
-    // Here we simulate the seed happening by returning seeded rows.
+  it("does NOT seed built-in skills into the database", async () => {
+    // The SkillRepository no longer seeds built-in skills.
+    // Official/built-in skill definitions live in shared/skills/builtins/,
+    // not in the database. list() returns only custom/imported skills.
 
-    // We'll just verify that open() calls the CREATE TABLE and INSERT logic
     const db = getMockDatabase();
-    expect(db.run).toHaveBeenCalledWith(
-      expect.stringContaining("CREATE TABLE IF NOT EXISTS skills")
+    db.prepare.mockImplementation((_sql: string) => {
+      const stmt = createMockStatement();
+      // No built-in rows in the skills table
+      return stmt;
+    });
+
+    const skills = await repo.list();
+    expect(skills).toEqual([]);
+
+    // Verify no INSERT for built-in skills was attempted
+    // CREATE TABLE calls are fine, but no INSERT should happen
+    const insertCalls = db.run.mock.calls.filter(
+      (call: string[]) => typeof call[0] === 'string' && call[0].includes('INSERT INTO skills')
     );
+    expect(insertCalls.length).toBe(0);
   });
 
-  // ── 4. Returns null for unknown skill id ───────────────────────────────────
+  // ── 4. Hide/unhide official skills work without DB skill row ───────────────
+
+  it("hideOfficialSkill returns true and calls INSERT INTO hidden_official_skills", async () => {
+    // Official skills are in the registry, not DB. Hiding should still work
+    // via the hidden_official_skills table.
+    const db = getMockDatabase();
+    db.run.mockClear(); // Reset only run calls for this test
+
+    const result = await repo.hideOfficialSkill("pm_thinking");
+    expect(result).toBe(true);
+
+    // Verify INSERT was issued with the correct skill_id
+    const insertCalls = db.run.mock.calls.filter(
+      (call: unknown[]) =>
+        typeof call[0] === "string" && (call[0] as string).includes("INSERT OR IGNORE INTO hidden_official_skills"),
+    );
+    expect(insertCalls.length).toBe(1);
+    // db.run(sql, [id, isoDate]) -> second arg is an array
+    const params = insertCalls[0][1] as string[];
+    expect(params[0]).toBe("pm_thinking");
+  });
+
+  it("listHiddenOfficialSkillIds returns IDs from the hidden table", async () => {
+    const db = getMockDatabase();
+    db.prepare.mockImplementation((sql: string) => {
+      const stmt = createMockStatement();
+      if (sql.includes("SELECT skill_id FROM hidden_official_skills")) {
+        stmt.setRows([
+          { skill_id: "pm_thinking" },
+          { skill_id: "another_skill" },
+        ]);
+      }
+      return stmt;
+    });
+
+    const hiddenIds = await repo.listHiddenOfficialSkillIds();
+    expect(hiddenIds).toContain("pm_thinking");
+    expect(hiddenIds).toContain("another_skill");
+    expect(hiddenIds.length).toBe(2);
+  });
+
+  it("unhideOfficialSkill calls DELETE on hidden_official_skills", async () => {
+    const db = getMockDatabase();
+    // Mock that the skill IS hidden (returns a row)
+    db.prepare.mockImplementation((sql: string) => {
+      const stmt = createMockStatement();
+      if (sql.includes("SELECT skill_id FROM hidden_official_skills WHERE skill_id = ?")) {
+        stmt.setRows([{ skill_id: "pm_thinking" }]);
+      }
+      return stmt;
+    });
+    db.run.mockClear();
+
+    const result = await repo.unhideOfficialSkill("pm_thinking");
+    expect(result).toBe(true);
+
+    const deleteCalls = db.run.mock.calls.filter(
+      (call: string[]) =>
+        typeof call[0] === "string" && call[0].includes("DELETE FROM hidden_official_skills"),
+    );
+    expect(deleteCalls.length).toBe(1);
+  });
+
+  // ── 5. Returns null for unknown skill id ───────────────────────────────────
 
   it("returns null for unknown skill id", async () => {
     const db = getMockDatabase();

@@ -3,6 +3,9 @@
  *
  * Exposes skill hub functionality to the renderer process
  * via Electron IPC invoke/handle pattern.
+ *
+ * Official/built-in skills come from the shared registry (shared/skills/builtins).
+ * Custom/imported skills are stored in the database.
  */
 
 import path from "node:path";
@@ -10,6 +13,7 @@ import { app, ipcMain, dialog } from "electron";
 import fs from "node:fs";
 import { SkillRepository } from "../../database/skillRepository";
 import type { SkillDefinition } from "../../shared/skills/types";
+import { builtInSkills } from "../../shared/skills/builtins";
 import * as skillCategoryRepository from "../../database/skillCategoryRepository";
 import type { SkillCategory } from "../../database/skillCategoryRepository";
 
@@ -33,6 +37,26 @@ const SKILL_CATEGORY_CHANNELS = {
   DELETE: "skillCategory:delete",
 } as const;
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * Map a HubSkillDefinition from the registry to the flat SkillDefinition shape
+ * used by the UI and IPC. HubSkillDefinition carries extra fields like
+ * inputSchema, promptTemplate, and outputSchema that the card list does not need.
+ */
+function hubToSkillDefinition(hub: SkillDefinition): SkillDefinition {
+  return {
+    id: hub.id,
+    name: hub.name,
+    description: hub.description,
+    category: hub.category,
+    version: hub.version ?? "1.0.0",
+    kind: hub.kind ?? "built-in",
+    icon: hub.icon,
+    entryFile: (hub as any).entryFile,
+  };
+}
+
 // ── Handler Registration ──────────────────────────────────────────────────────
 
 /**
@@ -41,18 +65,43 @@ const SKILL_CATEGORY_CHANNELS = {
  */
 export function registerSkillHandlers(skillRepo: SkillRepository): void {
   // ── List all installed skills ─────────────────────────────────────────────
+  // Official skills come from the registry; custom/imported from DB.
+  // Hidden official skills are filtered out.
   ipcMain.handle(SKILL_CHANNELS.LIST, async (): Promise<SkillDefinition[]> => {
-    return skillRepo.list();
+    const hiddenIds = await skillRepo.listHiddenOfficialSkillIds();
+    const hiddenSet = new Set(hiddenIds);
+
+    // Official skills from registry (filter out hidden)
+    const officialSkills = builtInSkills
+      .filter((s) => !hiddenSet.has(s.id))
+      .map(hubToSkillDefinition);
+
+    // Custom / imported / user skills from DB (non-built-in)
+    const dbSkills = await skillRepo.list();
+    const customSkills = dbSkills.filter((s) => s.kind !== "built-in");
+
+    return [...officialSkills, ...customSkills];
   });
 
   // ── Get single skill by id ─────────────────────────────────────────────────
+  // Check registry first, then fall back to DB for custom/imported skills.
   ipcMain.handle(SKILL_CHANNELS.GET, async (_event, id: string): Promise<SkillDefinition | null> => {
+    const registrySkill = builtInSkills.find((s) => s.id === id);
+    if (registrySkill) return hubToSkillDefinition(registrySkill);
+
     return skillRepo.get(id);
   });
 
   // ── Export skill as .wdskill file ──────────────────────────────────────────
   ipcMain.handle(SKILL_CHANNELS.EXPORT, async (_event, skillId: string): Promise<string | null> => {
-    const skill = await skillRepo.get(skillId);
+    // Resolve from registry first, then DB
+    let skill: SkillDefinition | null = null;
+    const registrySkill = builtInSkills.find((s) => s.id === skillId);
+    if (registrySkill) {
+      skill = hubToSkillDefinition(registrySkill);
+    } else {
+      skill = await skillRepo.get(skillId);
+    }
     if (!skill) return null;
 
     // Build SkillConfig JSON for export

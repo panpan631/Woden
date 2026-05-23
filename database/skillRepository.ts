@@ -10,19 +10,9 @@ import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.j
 import type { SkillDefinition } from "../shared/skills/types";
 import { runMigrations } from "./migrationRunner";
 
-// ── Built-in skills ──────────────────────────────────────────────────────────
-
-const BUILT_IN_SKILLS: SkillDefinition[] = [
-  {
-    id: "pm_thinking",
-    name: "产品思考框架",
-    description: "产品经理全流程思考工具，覆盖构建与分析两种模式",
-    category: "产品",
-    version: "1.0.0",
-    kind: "built-in",
-    icon: "🧠",
-  },
-];
+// Official/built-in skill definitions are maintained in shared/skills/builtins/.
+// This repository only persists custom/imported user skills and user state
+// (e.g. hidden_official_skills). Do not duplicate built-in definitions here.
 
 interface SkillRow {
   id: string;
@@ -86,7 +76,6 @@ export class SkillRepository {
     const repository = new SkillRepository(db, options.dbPath);
     repository.initialize();
     runMigrations(db);
-    await repository.seedBuiltInSkills();
     await repository.persist();
     return repository;
   }
@@ -163,13 +152,10 @@ export class SkillRepository {
 
   /**
    * Hide a built-in/official skill from the visible list.
-   * Returns false if the skill is not built-in or doesn't exist.
+   * Official skills live in shared/skills/builtins/, not in the database.
+   * The hidden_official_skills table only tracks which official IDs are hidden.
    */
   async hideOfficialSkill(id: string): Promise<boolean> {
-    const existing = await this.get(id);
-    if (!existing) return false;
-    if (existing.kind !== "built-in") return false;
-
     this.db.run(
       "INSERT OR IGNORE INTO hidden_official_skills (skill_id, hidden_at) VALUES (?, ?)",
       [id, new Date().toISOString()],
@@ -228,35 +214,6 @@ export class SkillRepository {
         hidden_at TEXT NOT NULL
       )
     `);
-  }
-
-  private async seedBuiltInSkills(): Promise<void> {
-    const now = new Date().toISOString();
-
-    for (const skill of BUILT_IN_SKILLS) {
-      const existing = this.query<{ id: string }>(
-        "SELECT id FROM skills WHERE id = ?",
-        [skill.id],
-      );
-      if (existing.length > 0) continue;
-
-      this.db.run(
-        `INSERT INTO skills
-          (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [
-          skill.id,
-          skill.name,
-          skill.description,
-          skill.category,
-          skill.version,
-          skill.kind,
-          skill.icon,
-          skill.entryFile ?? null,
-          now,
-        ],
-      );
-    }
   }
 
   private query<T extends object>(sql: string, params: SqlValue[] = []): T[] {

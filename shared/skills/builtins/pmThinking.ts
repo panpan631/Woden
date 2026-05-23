@@ -311,7 +311,7 @@ export const pmThinkingSkill: SkillConfig & { modes: (SkillMode & { formSteps: F
   name: '产品思考框架',
   description: '产品经理全流程思考工具，覆盖构建与分析两种模式',
   category: '产品',
-  icon: '🧠',
+  icon: 'sparkles',
   modes: [buildMode, analyzeMode],
 };
 
