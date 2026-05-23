@@ -48,6 +48,7 @@ import type { AIWorkspaceMessageListHandle } from "./components/ai/workspace/AIW
 import { AIWorkspaceComposer } from "./components/ai/workspace/AIWorkspaceComposer";
 import {
   calculateContextBudget,
+  buildHistoryBudget,
   truncateAttachmentContent,
 } from "../shared/ai/contextBudget";
 import { filterSlashCommands } from "./components/ai/workspace/slash/slashCommands";
@@ -840,15 +841,20 @@ export function AIWorkspaceWindow() {
     setInput("");
     setAttachments([]);
 
-    // Phase AI-Chat-Enhanced Sprint 6C: Cap conversation history to last 20 messages
+    // Phase Dynamic History Budget Step 1: model-aware history trimming
     const historyMessages = messages.map(
       (m): AIMessage => ({ role: m.role, content: m.content })
     );
-    const cappedHistory = includeHistoryContext
-      ? historyMessages.slice(-20)
+    const budgetedHistory = includeHistoryContext
+      ? buildHistoryBudget(
+          historyMessages,
+          context,
+          userContent,
+          currentModelOption?.contextWindow ?? null
+        )
       : [];
     const updatedMessages: AIMessage[] = [
-      ...cappedHistory,
+      ...budgetedHistory,
       { role: "user" as const, content: userContent },
     ];
 

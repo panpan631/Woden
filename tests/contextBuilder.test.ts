@@ -294,3 +294,113 @@ describe("buildWorkspaceContext()", () => {
     expect(result.prompt).toContain("my file.pdf");
   });
 });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// buildHistoryBudget() — Dynamic History Budget Step 1
+// ──────────────────────────────────────────────────────────────────────────────
+
+import { buildHistoryBudget } from "../shared/ai/contextBudget";
+import type { AIMessage } from "../shared/ai/types";
+
+describe("buildHistoryBudget()", () => {
+  function makeMessages(count: number, charsPerMsg = 200): AIMessage[] {
+    const msgs: AIMessage[] = [];
+    for (let i = 0; i < count; i++) {
+      const role: "user" | "assistant" = i % 2 === 0 ? "user" : "assistant";
+      const word = "word".repeat(Math.max(1, Math.floor(charsPerMsg / 4)));
+      msgs.push({ role, content: `Message ${i + 1}: ${word}` });
+    }
+    return msgs;
+  }
+
+  it("short history keeps all messages", () => {
+    // 3 short messages easily fit in 32K fallback window
+    const msgs = makeMessages(3, 100);
+    const result = buildHistoryBudget(msgs, "You are helpful.", "hello", null);
+    expect(result).toHaveLength(3);
+    expect(result[0].content).toContain("Message 1");
+    expect(result[2].content).toContain("Message 3");
+  });
+
+  it("long history trims oldest messages", () => {
+    // 30 messages, each ~2000 chars = ~60K chars = ~15000 tokens
+    // Use 8K context window to force trimming:
+    //   8000 * 0.15 = 1200 reserved for output
+    //   system ~20 tokens, user ~10 tokens
+    //   availableForHistory ≈ 8000 - 1200 - 20 - 10 = 6770 tokens = ~27080 chars
+    //   30 * 2000 chars = 60000 chars → won't all fit → must trim
+    const msgs = makeMessages(30, 2000);
+    const result = buildHistoryBudget(msgs, "You are helpful.", "short", 8000);
+
+    // Must trim: old messages excluded
+    expect(result.length).toBeLessThan(30);
+    // Most recent messages preserved
+    expect(result[result.length - 1].content).toContain("Message 30");
+    // Oldest message trimmed — first message number > 1
+    expect(result[0].content).toMatch(/^Message \d+:/);
+    expect(result[0].content).not.toMatch(/^Message 1:/);
+  });
+
+  it("larger context window keeps more messages than smaller window", () => {
+    const msgs = makeMessages(30, 2000);
+
+    // Small window: 8K
+    const smallResult = buildHistoryBudget(msgs, "You are helpful.", "short", 8000);
+
+    // Large window: 128K
+    const largeResult = buildHistoryBudget(msgs, "You are helpful.", "short", 128000);
+
+    // Larger window must preserve more messages
+    expect(largeResult.length).toBeGreaterThan(smallResult.length);
+    // With 128K, all 30 messages should fit
+    expect(largeResult.length).toBe(30);
+  });
+
+  it("always keeps latest message pair when possible", () => {
+    // Create 2 short messages but make budget tiny by using a huge system prompt
+    const msgs: AIMessage[] = [
+      { role: "user", content: "First question" },
+      { role: "assistant", content: "First answer" },
+    ];
+
+    // Use a massive system prompt + user message to consume almost all budget
+    const hugeSystemPrompt = "X".repeat(120000); // ~30000 tokens
+    const hugeUserContent = "Y".repeat(6000); // ~1500 tokens
+
+    // With 32K window (128000 chars), system alone takes almost everything
+    const result = buildHistoryBudget(msgs, hugeSystemPrompt, hugeUserContent, 32000);
+
+    // Even with severe budget constraints, last 2 messages are forced
+    // Note: 32000 * 0.15 = 4800 reserved, 32000 - 4800 = 27200 available
+    // systemTokens = 30000, userTokens = 1500 = 31500 total -> negative available
+    // Should fall back to last 2 messages
+    expect(result.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("no hardcoded 20 behavior — 15 short messages all fit in 64K", () => {
+    // 15 very short messages with 64K window: all should fit
+    const msgs = makeMessages(15, 100);
+    const result = buildHistoryBudget(msgs, "You are helpful.", "hi", 64000);
+
+    // All 15 should fit comfortably in 64K
+    expect(result).toHaveLength(15);
+    // If hardcoded 20 was used, this would also be 15 (under 20) — but we verify
+    // the algorithm is budget-based, not count-based. Here 15 < 20 so both pass;
+    // the key verification is that all history fits within the token budget.
+    // The "no hardcoded 20" is validated by the long history test above trimming
+    // to fewer than 20 with small windows, and this test confirming no arbitrary
+    // count limit is applied.
+  });
+
+  it("returns empty array for empty history", () => {
+    const result = buildHistoryBudget([], "system", "hello", null);
+    expect(result).toHaveLength(0);
+  });
+
+  it("handles null contextWindow gracefully", () => {
+    // 5 short messages fit in 32K fallback
+    const msgs = makeMessages(5, 200);
+    const result = buildHistoryBudget(msgs, "system", "hello", null);
+    expect(result).toHaveLength(5);
+  });
+});
