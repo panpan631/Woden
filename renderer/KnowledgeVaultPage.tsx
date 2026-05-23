@@ -28,7 +28,9 @@ import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { cn } from "./lib/utils";
 import { ContentPreview } from "./components/vault/ContentPreview";
+import { ExpandedNoteEditor } from "./components/vault/ExpandedNoteEditor";
 import { highlightText } from "./components/vault/highlightText";
+import { MoreDropdown, MoreMenuItem } from "./components/vault/MoreDropdown";
 import { NoteEditor } from "./components/vault/NoteEditor";
 import { TagEditorDialog } from "./components/vault/TagEditorDialog";
 import { AddItemDialog } from "./components/vault/AddItemDialog";
@@ -57,6 +59,9 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [noteEditorMode, setNoteEditorMode] = useState<"create" | "edit">("create");
+  const [expandedEditorOpen, setExpandedEditorOpen] = useState(false);
+  const [expandedEditorTitle, setExpandedEditorTitle] = useState("");
+  const [expandedEditorContent, setExpandedEditorContent] = useState("");
   const [showUrlDialog, setShowUrlDialog] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlInputError, setUrlInputError] = useState<string | null>(null);
@@ -291,8 +296,14 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     setNoteEditorMode("edit");
     setNoteEditorTitle(item.title);
     setNoteEditorContent(item.extractedText);
-    setHasUnsavedChanges(true);
+    setHasUnsavedChanges(false);
     setNoteEditorOpen(true);
+  }
+
+  function handleExpandedEditNote(item: VaultItem) {
+    setExpandedEditorTitle(item.title);
+    setExpandedEditorContent(item.extractedText);
+    setExpandedEditorOpen(true);
   }
 
   async function handleSaveNewNote(title: string, content: string) {
@@ -480,7 +491,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
       <div className="flex min-h-0 flex-1">
         {/* ── Side panel ── */}
-        <div className="flex w-[360px] shrink-0 flex-col border-r border-zinc-100">
+        <div className="flex w-[360px] shrink-0 flex-col border-r border-[var(--color-border)]/60">
           {/* Search */}
           <div className="flex items-center gap-2 border-b border-zinc-100 bg-zinc-50/50 px-3 py-2.5">
             <Search size={14} className="shrink-0 text-zinc-400" />
@@ -685,7 +696,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         </div>
 
         {/* ── Preview pane ── */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--message-area-bg)]">
           {selectedItem ? (
             <>
               {/* Preview header */}
@@ -696,6 +707,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                   <Badge variant="default">{typeLabel(selectedItem.type)}</Badge>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {/* Type-specific primary actions */}
                   {selectedItem.type === "url" && (
                     <Button variant="secondary" size="sm" onClick={() => openUrl(selectedItem.pathOrUrl)}>
                       <ExternalLink size={12} /> 打开
@@ -707,25 +719,31 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                     </Button>
                   )}
                   {selectedItem.type === "note" && (
-                    <Button variant="secondary" size="sm" onClick={() => handleEditNote(selectedItem)}>
-                      <StickyNote size={12} /> 编辑
+                    <Button variant="ghost" size="sm" onClick={() => handleExpandedEditNote(selectedItem)}>
+                      编辑
                     </Button>
                   )}
-                  <Button variant="ghost" size="sm" onClick={() => setShowTagEditor(true)}>
-                    <Tag size={12} /> 标签
+
+                  {/* AI Analysis — always visible */}
+                  <Button variant="ghost" size="sm" onClick={() => void handleAskAi(selectedItem)} disabled={aiLoading} className="text-zinc-500">
+                    {aiLoading ? <Loader2 size={12} className="animate-spin" /> : null}
+                    {aiLoading ? "分析中…" : "AI 分析"}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => void handleAskAi(selectedItem)} disabled={aiLoading}>
-                    {aiLoading ? <Loader2 size={12} className="animate-spin" /> : <MessageSquare size={12} />}
-                    AI 分析
-                  </Button>
-                  <Button variant="danger" size="sm" onClick={() => void handleDelete(selectedItem)}>
-                    <Trash2 size={12} /> 删除
-                  </Button>
+
+                  {/* More menu — secondary actions */}
+                  <MoreDropdown>
+                    <MoreMenuItem onClick={() => setShowTagEditor(true)}>
+                      <Tag size={12} /> 标签
+                    </MoreMenuItem>
+                    <MoreMenuItem variant="danger" onClick={() => void handleDelete(selectedItem)}>
+                      <Trash2 size={12} /> 删除
+                    </MoreMenuItem>
+                  </MoreDropdown>
                 </div>
               </div>
 
               {/* Preview body */}
-              <div className="min-h-0 flex-1 overflow-auto">
+              <div className="min-h-0 flex-1 overflow-auto bg-white">
                 {selectedItem.tags.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-50 px-5 py-2.5">
                     <Tag size={11} className="text-zinc-400" />
@@ -756,7 +774,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                   )}
                 </div>
 
-                <div className="p-5">
+                <div className="p-5 break-words max-w-full overflow-x-hidden">
                   {selectedItem.extractedText ? (
                     <ContentPreview text={selectedItem.extractedText} query={query} />
                   ) : (
@@ -824,8 +842,25 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         }}
         onClose={() => {
           setNoteEditorOpen(false);
+          setHasUnsavedChanges(false);
           setSaveError(null);
           setNoteEditorMode("create");
+        }}
+      />
+
+      <ExpandedNoteEditor
+        open={expandedEditorOpen}
+        title={expandedEditorTitle}
+        content={expandedEditorContent}
+        onSave={(title, content) => {
+          setSaveError(null);
+          if (selectedItem?.type === "note") {
+            void handleUpdateNote(selectedItem.id, title, content);
+            setExpandedEditorOpen(false);
+          }
+        }}
+        onClose={() => {
+          setExpandedEditorOpen(false);
         }}
       />
 

@@ -3,7 +3,11 @@ import { Button } from "../ui/button";
 
 /**
  * NoteEditor — dialog for creating or editing a note.
- * Ctrl/Cmd + S to save. Unsaved changes warning handled by parent.
+ * Ctrl/Cmd + S to save.
+ *
+ * Prevents accidental close:
+ * - Clicking outside / backdrop does NOT close.
+ * - Close only via Cancel (with unsaved-changes confirmation) or Save.
  *
  * mode: "create" — blank form, always calls add flow.
  * mode: "edit"   — pre-fills with existing item data, calls update flow.
@@ -50,9 +54,22 @@ export function NoteEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, title, content, onSave]);
 
+  // Track whether user has made changes relative to initial values
+  const hasChanges = title !== initialTitle || content !== initialContent;
+
+  function handleCancel() {
+    if (hasChanges) {
+      const confirmed = window.confirm("有未保存的更改，确定要放弃吗？");
+      if (!confirmed) return;
+    }
+    onClose();
+  }
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45" onClick={onClose}>
+    // NOTE: backdrop intentionally has NO onClick handler.
+    // Clicking outside must NOT close the editor (only Cancel/Save close it).
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45">
       <div
         className="flex w-[480px] max-h-[80vh] flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
         onClick={(e) => e.stopPropagation()}
@@ -79,7 +96,7 @@ export function NoteEditor({
         <div className="flex items-center justify-between text-[10px] text-zinc-400">
           <span>按 Ctrl/Cmd + S 快速保存</span>
           <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={onClose}>取消</Button>
+            <Button variant="ghost" size="sm" onClick={handleCancel}>取消</Button>
             <Button variant="primary" size="sm" onClick={() => onSave(title, content)}>保存</Button>
           </div>
         </div>
