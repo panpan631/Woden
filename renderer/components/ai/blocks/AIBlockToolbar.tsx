@@ -24,6 +24,10 @@ export interface AIBlockToolbarProps {
   blockType: string;
   bookmarked: boolean;
   onToggleBookmark: (blockId: string) => void;
+  /** Called after a successful Vault save so parent can update message-level save status */
+  onBlockSavedToVault?: (blockId: string) => void;
+  /** Whether the parent message has already been saved to Vault (survives Virtuoso remounts) */
+  saved?: boolean;
 }
 
 type VaultActionState = "idle" | "saving" | "saved";
@@ -40,6 +44,8 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
   blockType,
   bookmarked,
   onToggleBookmark,
+  onBlockSavedToVault,
+  saved = false,
 }) => {
   const { copy: handleCopyAction, isCopied } = useCopyFeedback(1500);
   const [vaultState, setVaultState] = useState<VaultActionState>("idle");
@@ -50,20 +56,42 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
   }, [blockContent, blockId, handleCopyAction]);
 
   const handleSaveToVault = useCallback(async () => {
+    // Prevent duplicate saves: check both parent-level persisted state and local transient state
+    if (saved || vaultState === "saved" || vaultState === "saving") return;
+
     try {
       setVaultState("saving");
-      const title = `${blockType} — ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-      const preview = blockContent.slice(0, 80).replace(/\n/g, " ");
-      await window.workspace.vaultAddNote(
-        `${title}: ${preview}`,
-        blockContent,
-      );
+      // Generate clean title from first meaningful line (no date, no type prefix)
+      const lines = blockContent.split("\n");
+      const cleanLine = (line: string): string =>
+        line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/^>\s*/, "")
+          .replace(/^[-*+]\s+/, "")
+          .replace(/^\d+\.\s+/, "")
+          .replace(/[*_~`]+/g, "")
+          .trim();
+      let title = "AI 输出";
+      for (const rawLine of lines) {
+        const cleaned = cleanLine(rawLine);
+        if (cleaned.length > 0) {
+          const maxLen = /^[\x00-\x7F]*$/.test(cleaned) ? 60 : 30;
+          title =
+            cleaned.length > maxLen
+              ? cleaned.slice(0, maxLen) + "…"
+              : cleaned;
+          break;
+        }
+      }
+
+      await window.workspace.vaultAddNote(title, blockContent);
       setVaultState("saved");
-      setTimeout(() => setVaultState("idle"), 2000);
+      onBlockSavedToVault?.(blockId);
+      // Note: stays "saved" permanently — no setTimeout reset
     } catch {
       setVaultState("idle");
     }
-  }, [blockContent, blockType]);
+  }, [blockContent, blockId, saved, vaultState, onBlockSavedToVault]);
 
   const handleSaveAsSkillCandidate = useCallback(async () => {
     try {
@@ -78,9 +106,9 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
     }
   }, [blockContent]);
 
-  const isAnyBusy = isCopied(blockId) || vaultState !== "idle" || skillCandidateState !== "idle";
+  const isAnyBusy = isCopied(blockId) || vaultState === "saving" || skillCandidateState !== "idle";
   const isSaving = vaultState === "saving";
-  const isSaved = vaultState === "saved";
+  const isSaved = vaultState === "saved" || saved;
   const isCopying = isCopied(blockId);
   const isSavingCandidate = skillCandidateState === "saving";
   const isSavedCandidate = skillCandidateState === "saved";
@@ -143,16 +171,16 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
       <button
         type="button"
         onClick={handleSaveToVault}
-        disabled={isAnyBusy}
+        disabled={isAnyBusy || isSaved}
         className={cn(
           "flex items-center gap-1 rounded px-2 py-1 text-xs",
           "hover:bg-zinc-100 transition-colors duration-100",
           isSaved
-            ? "text-green-600"
+            ? "text-green-600 hover:text-green-700"
             : "text-zinc-500 hover:text-zinc-700",
           "disabled:opacity-50 disabled:cursor-not-allowed",
         )}
-        title={isSaving ? "保存中…" : isSaved ? "已保存到知识库" : "保存到知识库"}
+        title={isSaving ? "保存中…" : isSaved ? "已存入知识库" : "存入知识库"}
       >
         {isSaved ? (
           <>

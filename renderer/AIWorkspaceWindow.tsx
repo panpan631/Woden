@@ -31,6 +31,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
 import type { AIConversation, AIConversationMessage, ConversationUsageSummary, VaultItem } from "../shared/types";
+import { VaultRefInfo, VaultSaveStatus } from "./components/ai/workspace/AIWorkspaceMessageList";
 import { calculateCost } from "../shared/ai/costCalculator";
 import { normalizeModel, getAvailableModels } from "../shared/ai/modelCatalog";
 import { cn } from "./lib/utils";
@@ -63,16 +64,6 @@ export function AIWorkspaceWindow() {
   const { workspaceId, label } = getUrlParams();
   const effectiveWorkspaceId: number | null =
     workspaceId > 0 ? workspaceId : null;
-
-  // ── Defensive guard: check that the AI workspace API exists ──────────
-  if (
-    !window.workspace ||
-    !window.workspace.aiWorkspace ||
-    typeof window.workspace.aiWorkspace.startStream !== "function"
-  ) {
-    return <AIWorkspaceUnavailableState />;
-  }
-  // ── End defensive guard ──────────────────────────────────────────────
 
   // ── State ────────────────────────────────────────────────────────────────
 
@@ -143,6 +134,15 @@ export function AIWorkspaceWindow() {
   const messageListRef = useRef<AIWorkspaceMessageListHandle>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+
+  // Phase Vault-References: map assistant message IDs → vault titles used when sending
+  const [responseVaultRefs, setResponseVaultRefs] = useState<Record<string, VaultRefInfo>>({});
+  const pendingVaultRefInfoRef = useRef<VaultRefInfo>({ ids: [], titles: [] });
+
+  // Phase Vault-Save: per-message save status
+  const [messageSaveStatusMap, setMessageSaveStatusMap] = useState<Map<string, VaultSaveStatus>>(
+    () => new Map(),
+  );
 
   // ── Phase AI-Chat-Enhanced Sprint 2: Slash command state ───────────────
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
@@ -434,6 +434,15 @@ export function AIWorkspaceWindow() {
               .addMessage(activeId, "assistant", finalContent, usage)
               .then((saved) => {
                 setMessages((prev) => [...prev, saved]);
+                // Phase Vault-References: map assistant message ID → VaultRefInfo used
+                const { ids, titles } = pendingVaultRefInfoRef.current;
+                if (ids.length > 0 && saved.id) {
+                  setResponseVaultRefs((prev) => ({
+                    ...prev,
+                    [saved.id]: { ids: [...ids], titles: [...titles] },
+                  }));
+                  pendingVaultRefInfoRef.current = { ids: [], titles: [] };
+                }
                 void loadConversations();
                 void loadConversationUsage(activeId);
               })
@@ -776,12 +785,125 @@ export function AIWorkspaceWindow() {
 
   // ── Send message / start streaming ─────────────────────────────────────
 
+  // Phase Vault-References: open a vault note by ID
+  // TODO: Wire to IPC when vault focus/select API is available in preload
+  const handleVaultRefClick = useCallback((_vaultItemIds: string[]) => {
+    // Placeholder: actual vault opening needs IPC additions (out of scope)
+  }, []);
+
+  // ── Save assistant message to Vault ───────────────────────────────────
+
+  /**
+   * Generate a clean Vault note title from assistant output content.
+   * - Strips markdown formatting (headers, blockquotes, list markers, inline styles)
+   * - Uses the first meaningful non-empty line
+   * - Truncates to ~30 CJK characters or ~60 ASCII characters
+   * - Falls back to "AI 输出"
+   * - Never includes dates, timestamps, conversation IDs, or UUIDs
+   */
+  function generateVaultNoteTitle(content: string): string {
+    const lines = content.split("\n");
+    const cleanLine = (line: string): string =>
+      line
+        .replace(/^#{1,6}\s+/, "")   // strip markdown headers
+        .replace(/^>\s*/, "")         // strip blockquote
+        .replace(/^[-*+]\s+/, "")     // strip unordered list markers
+        .replace(/^\d+\.\s+/, "")     // strip ordered list markers
+        .replace(/[*_~`]+/g, "")      // strip inline formatting
+        .trim();
+
+    for (const rawLine of lines) {
+      const cleaned = cleanLine(rawLine);
+      if (cleaned.length > 0) {
+        // Use byte-aware truncation: 60 ASCII chars or 30 CJK-ish wide chars
+        const maxLen = /^[\x00-\x7F]*$/.test(cleaned) ? 60 : 30;
+        return cleaned.length > maxLen
+          ? cleaned.slice(0, maxLen) + "…"
+          : cleaned;
+      }
+    }
+    return "AI 输出";
+  }
+
+  const handleSaveMessageToVault = useCallback(
+    async (messageId: string, content: string) => {
+      // Guard: if already saved or saving, skip
+      const currentStatus = messageSaveStatusMap.get(messageId);
+      if (currentStatus === "saved" || currentStatus === "saving") return;
+
+      // Mark as saving
+      setMessageSaveStatusMap((prev) => {
+        const next = new Map(prev);
+        next.set(messageId, "saving");
+        return next;
+      });
+
+      try {
+        const title = generateVaultNoteTitle(content);
+
+        // Save clean content — no metadata header prepended.
+        // Model / conversation source is stored in tags when available.
+        const saved = await window.workspace.vaultAddNote(title, content);
+
+        if (saved) {
+          // Attach model tag as metadata (best-effort, non-blocking)
+          if (selectedModel && saved.id) {
+            window.workspace.vaultUpdate(saved.id, { tags: [selectedModel] }).catch(() => {
+              // tag update is optional
+            });
+          }
+
+          setMessageSaveStatusMap((prev) => {
+            const next = new Map(prev);
+            next.set(messageId, "saved");
+            return next;
+          });
+        } else {
+          setMessageSaveStatusMap((prev) => {
+            const next = new Map(prev);
+            next.set(messageId, "failed");
+            return next;
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to save message to vault:", err);
+        setMessageSaveStatusMap((prev) => {
+          const next = new Map(prev);
+          next.set(messageId, "failed");
+          return next;
+        });
+      }
+    },
+    [messageSaveStatusMap, selectedModel],
+  );
+
+  // ── Handle block-level save — update parent message status ────────────
+  const handleBlockSavedToVault = useCallback(
+    (messageId: string) => {
+      setMessageSaveStatusMap((prev) => {
+        // Only update if not already explicitly saved
+        if (prev.get(messageId) === "saved") return prev;
+        const next = new Map(prev);
+        next.set(messageId, "saved");
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleSend = useCallback(async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text && attachments.length === 0) return;
     if (streaming) return;
 
     setError(null);
+
+    // Phase Vault-References: snapshot vault IDs + titles at send time
+    // so the pending assistant response can show which references were used
+    pendingVaultRefInfoRef.current = {
+      ids: [...selectedVaultItemIds],
+      titles: [...selectedVaultItemTitles],
+    };
 
     let convId = activeConversationId;
     if (!convId) {
@@ -1189,6 +1311,14 @@ export function AIWorkspaceWindow() {
     [handleSend, slashMenuOpen, filteredSlashCommands, activeSlashIndex, handleSlashSelect]
   );
 
+  // ── Phase Vault-References: convert Record to Map for efficient lookup ──
+  // Moved before the loading guard to avoid hook ordering violation
+  // when loading flips from true → false.
+  const vaultReferencesMap = useMemo(
+    () => new Map(Object.entries(responseVaultRefs)),
+    [responseVaultRefs],
+  );
+
   if (loading) {
     return <AIWorkspaceLoadingState />;
   }
@@ -1304,6 +1434,11 @@ export function AIWorkspaceWindow() {
           onPinMessage={handlePinMessage}
           pinnedMessages={pinnedMessages}
           onPinnedMessageClick={handleScrollToMessage}
+          vaultReferences={vaultReferencesMap}
+          onVaultReferenceClick={handleVaultRefClick}
+          onSaveMessageToVault={handleSaveMessageToVault}
+          messageSaveStatusMap={messageSaveStatusMap}
+          onBlockSavedToVault={handleBlockSavedToVault}
         />
 
         {/* Error Banner */}

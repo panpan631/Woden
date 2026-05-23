@@ -9,9 +9,12 @@
  */
 
 import {
+  Archive,
+  AlertCircle,
   Bookmark,
   Bot,
   Check,
+  CircleCheck,
   Copy,
   Target,
   X,
@@ -36,6 +39,13 @@ export interface AIWorkspaceMessageListHandle {
   scrollToMessage(messageId: string): void;
 }
 
+export interface VaultRefInfo {
+  ids: string[];
+  titles: string[];
+}
+
+export type VaultSaveStatus = "unsaved" | "saving" | "saved" | "failed";
+
 interface AIWorkspaceMessageListProps {
   messages: AIConversationMessage[];
   streaming: boolean;
@@ -47,6 +57,14 @@ interface AIWorkspaceMessageListProps {
   onPinMessage: (messageId: string, pinned: boolean) => void;
   pinnedMessages: AIConversationMessage[];
   onPinnedMessageClick: (messageId: string) => void;
+  vaultReferences: ReadonlyMap<string, VaultRefInfo>;
+  onVaultReferenceClick: (itemIds: string[]) => void;
+  /** Called when user clicks "存入知识库" on the message-level save button */
+  onSaveMessageToVault?: (messageId: string, content: string) => void;
+  /** Current save status per message, managed by parent */
+  messageSaveStatusMap?: ReadonlyMap<string, VaultSaveStatus>;
+  /** Called after a block-level save, so we can update message-level status */
+  onBlockSavedToVault?: (messageId: string) => void;
 }
 
 /** Union type for Virtuoso items: a real message or a synthetic streaming placeholder. */
@@ -94,7 +112,15 @@ function renderMessageUsage(msg: AIConversationMessage) {
  * block-based content for a single completed assistant message.
  * Uses useMemo to avoid re-parsing on unrelated state changes.
  */
-function CompletedAssistantBlockList({ content }: { content: string }) {
+function CompletedAssistantBlockList({
+  content,
+  onBlockSavedToVault,
+  messageSaved,
+}: {
+  content: string;
+  onBlockSavedToVault?: (blockId: string) => void;
+  messageSaved?: boolean;
+}) {
   const [bookmarkedBlockIds, setBookmarkedBlockIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -125,6 +151,8 @@ function CompletedAssistantBlockList({ content }: { content: string }) {
           block={block}
           bookmarked={bookmarkedBlockIds.has(block.id)}
           onToggleBookmark={toggleBlockBookmark}
+          onBlockSavedToVault={onBlockSavedToVault}
+          saved={messageSaved}
         />
       ))}
     </div>
@@ -144,6 +172,11 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
     onPinMessage,
     pinnedMessages,
     onPinnedMessageClick,
+    vaultReferences,
+    onVaultReferenceClick,
+    onSaveMessageToVault,
+    messageSaveStatusMap,
+    onBlockSavedToVault,
   } = props;
 
   const virtuosoRef = useRef<VirtuosoHandle>(null);
@@ -217,12 +250,50 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
                 <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
               ) : (
                 <>
-                  <CompletedAssistantBlockList content={msg.content} />
+                  <CompletedAssistantBlockList
+                    content={msg.content}
+                    onBlockSavedToVault={onBlockSavedToVault ? () => onBlockSavedToVault(msg.id) : undefined}
+                    messageSaved={messageSaveStatusMap?.get(msg.id) === "saved"}
+                  />
                   {renderMessageUsage(msg)}
+                  {(() => {
+                    const ref = vaultReferences.get(msg.id);
+                    if (!ref || ref.titles.length === 0) return null;
+                    const maxShow = 2;
+                    const visible = ref.titles.slice(0, maxShow);
+                    const more = ref.titles.length - maxShow;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5 text-[10px] text-[var(--text-muted)] leading-snug select-none">
+                        <span className="text-[var(--text-secondary)]">引用：</span>
+                        {visible.map((title, i) => (
+                          <button
+                            key={ref.ids[i]}
+                            type="button"
+                            onClick={() => onVaultReferenceClick([ref.ids[i]])}
+                            className="bg-transparent border-none p-0 text-[var(--accent)] hover:underline cursor-pointer truncate max-w-[180px]"
+                            title={title}
+                          >
+                            {title}
+                            {i < visible.length - 1 ? "、" : ""}
+                          </button>
+                        ))}
+                        {more > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onVaultReferenceClick(ref.ids.slice(maxShow))}
+                            className="bg-transparent border-none p-0 text-[var(--accent)] hover:underline cursor-pointer"
+                            title={ref.titles.slice(maxShow).join("、")}
+                          >
+                            +{more}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </>
               )}
 
-              {/* Assistant message footer: no pin action for AI messages */}
+              {/* Assistant message footer: save status + actions */}
               {msg.role === "assistant" ? (
                 <div className="flex items-center gap-1.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                   <p className="text-[10px] text-[var(--text-muted)]">
@@ -244,6 +315,46 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
                   >
                     <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
                   </button>
+                  {/* Save to Vault — only after streaming completes */}
+                  {(() => {
+                    if (!onSaveMessageToVault) return null;
+                    const status: VaultSaveStatus = messageSaveStatusMap?.get(msg.id) ?? "unsaved";
+                    if (status === "saving") {
+                      return (
+                        <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)] select-none">
+                          <span className="inline-block w-2.5 h-2.5 border-2 border-[var(--text-muted)] border-t-transparent rounded-full animate-spin" />
+                          保存中…
+                        </span>
+                      );
+                    }
+                    if (status === "saved") {
+                      return (
+                        <span className="flex items-center gap-0.5 text-[11px] text-green-600 select-none">
+                          <CircleCheck size={11} />
+                          已存入知识库
+                        </span>
+                      );
+                    }
+                    if (status === "failed") {
+                      return (
+                        <span className="flex items-center gap-0.5 text-[11px] text-red-500 select-none">
+                          <AlertCircle size={11} />
+                          保存失败
+                        </span>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onSaveMessageToVault(msg.id, msg.content)}
+                        className="flex items-center gap-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 cursor-pointer transition-colors"
+                        title="保存到知识库"
+                      >
+                        <Archive size={11} />
+                        存入知识库
+                      </button>
+                    );
+                  })()}
                 </div>
               ) : (
                 /* User message footer: unchanged */
@@ -281,7 +392,7 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
         </div>
       );
     },
-    [copiedMessageId, onCopyMessage, onBookmarkMessage, onPinMessage],
+    [copiedMessageId, onCopyMessage, onBookmarkMessage, onPinMessage, vaultReferences, onVaultReferenceClick, onSaveMessageToVault, messageSaveStatusMap, onBlockSavedToVault],
   );
 
   // --- Auto-scroll to latest when at bottom ---

@@ -20,6 +20,10 @@ export interface AIOutputBlockProps {
   block: MessageBlock;
   bookmarked: boolean;
   onToggleBookmark: (blockId: string) => void;
+  /** Called after a successful Vault save so parent can update message-level save status */
+  onBlockSavedToVault?: (blockId: string) => void;
+  /** Whether the parent message has already been saved to Vault (survives Virtuoso remounts) */
+  saved?: boolean;
 }
 
 /**
@@ -33,6 +37,8 @@ const AIOutputBlock: FC<AIOutputBlockProps> = ({
   block,
   bookmarked,
   onToggleBookmark,
+  onBlockSavedToVault,
+  saved = false,
 }) => {
   const [showToolbar, setShowToolbar] = useState(false);
 
@@ -67,13 +73,15 @@ const AIOutputBlock: FC<AIOutputBlockProps> = ({
         )}
         aria-hidden={!showToolbar}
       >
-        <AIBlockToolbar
-          blockId={block.id}
-          blockContent={block.content}
-          blockType={block.type}
-          bookmarked={bookmarked}
-          onToggleBookmark={onToggleBookmark}
-        />
+          <AIBlockToolbar
+            blockId={block.id}
+            blockContent={block.content}
+            blockType={block.type}
+            bookmarked={bookmarked}
+            onToggleBookmark={onToggleBookmark}
+            onBlockSavedToVault={onBlockSavedToVault}
+            saved={saved}
+          />
       </div>
     </div>
   );
