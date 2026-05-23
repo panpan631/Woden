@@ -26,6 +26,13 @@
   --text-primary: var(--color-text-primary);
   --text-secondary: var(--color-text-muted);
   --content-border: var(--color-border);
+  --color-card-bg: #ffffff;
+  --color-card-border: var(--color-border);
+  --color-card-hover-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --color-icon-muted: #bbbbbb;
+  --color-dropdown-bg: #ffffff;
+  --color-dropdown-border: var(--color-border);
+  --color-badge-bg: var(--sidebar-active-bg);
 
   /* Button tokens */
   --btn-primary-bg: #111827;

@@ -137,22 +137,23 @@ describe("SkillsPage", () => {
     // Category badge should be visible (there are multiple "产品" elements, use getAllByText)
     const categoryElements = screen.getAllByText("产品");
     expect(categoryElements.length).toBeGreaterThanOrEqual(1);
-    // At least one 打开 button should exist
-    const openButtons = screen.getAllByText("打开");
-    expect(openButtons.length).toBeGreaterThanOrEqual(1);
+    // The skill card should be clickable (it's a role="button" element)
+    const card = screen.getByTestId("skill-card-pm_thinking");
+    expect(card).toBeDefined();
+    expect(card.getAttribute("role")).toBe("button");
   });
 
-  // 3. Clicking 打开 opens skill in tab (SkillFormRenderer) ─────────────
+  // 3. Clicking skill card opens skill in tab (SkillFormRenderer) ─────────────
 
-  it("clicking 打开 shows skill content in tab with form steps", async () => {
+  it("clicking skill card shows skill content in tab with form steps", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    // Click the 打开 button
-    const openButton = screen.getByText("打开");
+    // Click the skill card itself (entire card is clickable, no separate 打开 button)
+    const card = screen.getByTestId("skill-card-pm_thinking");
     await act(async () => {
-      fireEvent.click(openButton);
+      fireEvent.click(card);
     });
 
     // The skill name should appear in the tab bar (editable span)
@@ -175,10 +176,10 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // First open a skill
-    const openButton = screen.getByText("打开");
+    // First open a skill by clicking the card
+    const card = screen.getByTestId("skill-card-pm_thinking");
     await act(async () => {
-      fireEvent.click(openButton);
+      fireEvent.click(card);
     });
 
     // Verify we're in tab view — should see mode toggle buttons

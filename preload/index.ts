@@ -17,11 +17,18 @@ const workspaceApi: WorkspaceApi = {
     get: (id: string) => ipcRenderer.invoke("skill:get", id),
     export: (skillId: string) => ipcRenderer.invoke("skill:export", skillId),
     rename: (id: string, name: string) => ipcRenderer.invoke("skill:rename", id, name),
+    delete: (id: string) => ipcRenderer.invoke("skill:delete", id),
     execute: (skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]) =>
       ipcRenderer.invoke("skill:execute", { skillId, formValues, vaultNoteIds }),
     getHubDefinition: (skillId: string) =>
       ipcRenderer.invoke("skill:getHubDefinition", skillId),
     listHubSkills: () => ipcRenderer.invoke("skill:listHubSkills"),
+    setCategory: (id: string, category: string) =>
+      ipcRenderer.invoke("skill:setCategory", id, category),
+    hide: (id: string) =>
+      ipcRenderer.invoke("skill:hide", id),
+    listHiddenIds: () =>
+      ipcRenderer.invoke("skill:listHiddenIds"),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

@@ -12,6 +12,13 @@ Phase UI-Polish - COMPLETE
 ## Current Test Baseline
 - 602 / 602 tests passing
 
+## Engineering Health Check (2026-05-23)
+
+- **Circular dependency check (Madge)**: passed — no circular dependencies detected.
+- **Dead-code scan (Knip)**: completed. Unused files, exports, and dependencies were reported, but many are likely dynamic-import, runtime, or future-phase false positives. No cleanup is performed in this phase.
+- **Cleanup is deferred** — do not delete platform scanners (`main/platform/windows/appScanner.ts`, `main/platform/macos/appScanner.ts`, `main/platform/linux/appScanner.ts`) or skill/vault future hooks.
+- **`createVaultNoteFromSkillResult`** is relevant to the upcoming "记忆与技能飞轮" phase; do not remove.
+
 ---
 
 ## UI-Polish Status (Completed)

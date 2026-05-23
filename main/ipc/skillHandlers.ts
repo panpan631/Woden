@@ -20,6 +20,10 @@ const SKILL_CHANNELS = {
   GET: "skill:get",
   EXPORT: "skill:export",
   RENAME: "skill:rename",
+  DELETE: "skill:delete",
+  SET_CATEGORY: "skill:setCategory",
+  HIDE: "skill:hide",
+  LIST_HIDDEN_IDS: "skill:listHiddenIds",
 } as const;
 
 const SKILL_CATEGORY_CHANNELS = {
@@ -81,6 +85,26 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     return skillRepo.rename(id, name);
   });
 
+  // ── Delete a skill (built-in skills are protected) ────────────────────────
+  ipcMain.handle(SKILL_CHANNELS.DELETE, async (_event, id: string): Promise<boolean> => {
+    return skillRepo.delete(id);
+  });
+
+  // ── Set category on a custom skill ────────────────────────────────────────
+  ipcMain.handle(SKILL_CHANNELS.SET_CATEGORY, async (_event, id: string, category: string): Promise<SkillDefinition | null> => {
+    return skillRepo.setCategory(id, category);
+  });
+
+  // ── Hide a built-in/official skill ────────────────────────────────────────
+  ipcMain.handle(SKILL_CHANNELS.HIDE, async (_event, id: string): Promise<boolean> => {
+    return skillRepo.hideOfficialSkill(id);
+  });
+
+  // ── List hidden official skill IDs ────────────────────────────────────────
+  ipcMain.handle(SKILL_CHANNELS.LIST_HIDDEN_IDS, async (): Promise<string[]> => {
+    return skillRepo.listHiddenOfficialSkillIds();
+  });
+
   // ── Skill Categories ──────────────────────────────────────────────────────
   ipcMain.handle(SKILL_CATEGORY_CHANNELS.LIST, async (): Promise<SkillCategory[]> => {
     return skillCategoryRepository.listCategories();
@@ -95,6 +119,14 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
   });
 
   ipcMain.handle(SKILL_CATEGORY_CHANNELS.DELETE, async (_event, id: string): Promise<boolean> => {
-    return skillCategoryRepository.deleteCategory(id);
+    const category = skillCategoryRepository.getCategory(id);
+    if (!category) return false;
+
+    const deleted = skillCategoryRepository.deleteCategory(id);
+    if (deleted) {
+      // Reset affected skills to 未分类 (empty category)
+      await skillRepo.resetCategoryByName(category.name);
+    }
+    return deleted;
   });
 }

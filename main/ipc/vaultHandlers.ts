@@ -45,14 +45,42 @@ async function vaultAddFolderToRepo(
 
 import type { VaultItem } from "../../shared/types";
 
+/** Maximum allowed byte length for a Vault note's content (500 KB). */
+const VAULT_NOTE_MAX_BYTES = 500 * 1024;
+
+/**
+ * Guard that rejects oversized note content before it reaches the repository.
+ * Uses Buffer.byteLength for an accurate UTF-8 byte count.
+ */
+function assertNoteContentSize(content: string): void {
+  if (Buffer.byteLength(content ?? "", "utf8") > VAULT_NOTE_MAX_BYTES) {
+    throw new Error(
+      `笔记内容超过最大限制（${VAULT_NOTE_MAX_BYTES / 1024} KB），请缩短内容后重试。`
+    );
+  }
+}
+
 export function registerVaultHandlers(vaultRepo: VaultRepository): void {
   ipcMain.handle("vault:list", () => vaultRepo.list());
 
-  ipcMain.handle("vault:create", (_event, item) => vaultRepo.create(item));
+  ipcMain.handle("vault:create", (_event, item) => {
+    // Only apply the note content limit to note items.
+    // File/URL items store extracted text or path metadata — not user text —
+    // and are already size-capped by fileParser (MAX_TEXT_CHARS = 50 000 chars).
+    if (item?.type === "note" && typeof item?.extractedText === "string") {
+      assertNoteContentSize(item.extractedText);
+    }
+    return vaultRepo.create(item);
+  });
 
-  ipcMain.handle("vault:update", (_event, id: string, data) =>
-    vaultRepo.update(id, data)
-  );
+  ipcMain.handle("vault:update", (_event, id: string, data) => {
+    // No note-size guard here: the item type is not in the payload and an
+    // async lookup would be disproportionate. All note-content updates from
+    // the renderer go through vault:updateNote (already guarded). The only
+    // path that writes extractedText for file items (vault:reparseFile) calls
+    // vaultRepo.update() directly, bypassing this handler.
+    return vaultRepo.update(id, data);
+  });
 
   ipcMain.handle("vault:delete", (_event, id: string) =>
     vaultRepo.delete(id)
@@ -99,24 +127,27 @@ export function registerVaultHandlers(vaultRepo: VaultRepository): void {
     })
   );
 
-  ipcMain.handle("vault:addNote", async (_event, title: string, content: string) =>
-    vaultRepo.create({
+  ipcMain.handle("vault:addNote", async (_event, title: string, content: string) => {
+    assertNoteContentSize(content ?? "");
+    return vaultRepo.create({
       title: title || "未命名笔记",
       type: "note",
       pathOrUrl: "",
       tags: [],
       extractedText: content ?? "",
       sourcePath: undefined
-    })
-  );
+    });
+  });
 
   ipcMain.handle(
     "vault:updateNote",
-    async (_event, id: string, title: string, content: string) =>
-      vaultRepo.update(id, {
+    async (_event, id: string, title: string, content: string) => {
+      assertNoteContentSize(content ?? "");
+      return vaultRepo.update(id, {
         title: title || "未命名笔记",
         extractedText: content ?? ""
-      })
+      });
+    }
   );
 
   ipcMain.handle("vault:reparseFile", async (_event, id: string) => {

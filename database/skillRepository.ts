@@ -154,9 +154,94 @@ export class SkillRepository {
   }
 
   async rename(id: string, name: string): Promise<SkillDefinition | null> {
+    const existing = await this.get(id);
+    if (!existing) return null;
+    if (existing.kind === "built-in") return null;
+
     this.db.run("UPDATE skills SET name = ? WHERE id = ?", [name, id]);
     await this.persist();
     return this.get(id);
+  }
+
+  /**
+   * Delete a skill by id. Built-in skills are protected and cannot be deleted.
+   * Returns true if deleted, false if it was a built-in skill.
+   */
+  async delete(id: string): Promise<boolean> {
+    const existing = await this.get(id);
+    if (!existing) return false;
+    if (existing.kind === "built-in") return false;
+
+    this.db.run("DELETE FROM skills WHERE id = ?", [id]);
+    await this.persist();
+    return true;
+  }
+
+  /**
+   * Reset the category of all skills matching oldCategory to "" (未分类).
+   * Used when a category is deleted to avoid dangling references.
+   */
+  async resetCategoryByName(oldCategory: string): Promise<void> {
+    this.db.run(
+      "UPDATE skills SET category = '' WHERE category = ?",
+      [oldCategory],
+    );
+    await this.persist();
+  }
+
+  /**
+   * Set the category of a skill. Built-in skills are rejected.
+   * An empty string maps to "未分类".
+   */
+  async setCategory(id: string, category: string): Promise<SkillDefinition | null> {
+    const existing = await this.get(id);
+    if (!existing) return null;
+    if (existing.kind === "built-in") return null;
+
+    const resolvedCategory = category.trim() || "未分类";
+    this.db.run("UPDATE skills SET category = ? WHERE id = ?", [resolvedCategory, id]);
+    await this.persist();
+    return this.get(id);
+  }
+
+  // ── Hidden official skills ─────────────────────────────────────────────────
+
+  /**
+   * Hide a built-in/official skill from the visible list.
+   * Returns false if the skill is not built-in or doesn't exist.
+   */
+  async hideOfficialSkill(id: string): Promise<boolean> {
+    const existing = await this.get(id);
+    if (!existing) return false;
+    if (existing.kind !== "built-in") return false;
+
+    this.db.run(
+      "INSERT OR IGNORE INTO hidden_official_skills (skill_id, hidden_at) VALUES (?, ?)",
+      [id, new Date().toISOString()],
+    );
+    await this.persist();
+    return true;
+  }
+
+  /** Unhide a previously hidden official skill. Used for future restore UI. */
+  async unhideOfficialSkill(id: string): Promise<boolean> {
+    const rows = this.query<{ skill_id: string }>(
+      "SELECT skill_id FROM hidden_official_skills WHERE skill_id = ?",
+      [id],
+    );
+    if (rows.length === 0) return false;
+
+    this.db.run("DELETE FROM hidden_official_skills WHERE skill_id = ?", [id]);
+    await this.persist();
+    return true;
+  }
+
+  /** List IDs of all hidden official skills. */
+  async listHiddenOfficialSkillIds(): Promise<string[]> {
+    const rows = this.query<{ skill_id: string }>(
+      "SELECT skill_id FROM hidden_official_skills ORDER BY hidden_at ASC",
+    );
+    return rows.map((r) => r.skill_id);
   }
 
   async close(): Promise<void> {
@@ -179,6 +264,13 @@ export class SkillRepository {
         entryFile TEXT,
         installedAt TEXT NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 1
+      )
+    `);
+
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS hidden_official_skills (
+        skill_id TEXT PRIMARY KEY,
+        hidden_at TEXT NOT NULL
       )
     `);
   }

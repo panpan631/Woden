@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Plus } from "lucide-react";
+import { Lightbulb, Plus, X } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import type { HubSkillDefinition, SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { Button } from "./components/ui/button";
@@ -12,6 +12,73 @@ import type { SkillFormState } from "./components/skills/skillPromptBuilder";
 import { builtInSkills } from "../shared/skills/builtins";
 
 type SkillListView = "my" | "hub";
+
+// ── Category Popup ────────────────────────────────────────────────────────
+
+function CategoryPopup({
+  skill,
+  categories,
+  onSelect,
+  onClose,
+}: {
+  skill: SkillDefinition;
+  categories: SkillCategory[];
+  onSelect: (skill: SkillDefinition, category: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onClose();
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [onClose]);
+
+  const currentCategory = skill.category || "未分类";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-zinc-950/35 backdrop-blur-sm" onClick={onClose} />
+      <div
+        ref={ref}
+        className="relative w-[min(280px,calc(100vw-32px))] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-4 shadow-lg"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">选择分类</h3>
+          <button
+            onClick={onClose}
+            className="rounded p-0.5 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+            aria-label="关闭"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="flex flex-col gap-1">
+          {["未分类", ...categories.map((c) => c.name)].map((cat) => (
+            <button
+              key={cat}
+              onClick={() => onSelect(skill, cat)}
+              className={`rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                currentCategory === cat
+                  ? "bg-[var(--sidebar-active)] text-[var(--color-text-primary)]"
+                  : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main Page ─────────────────────────────────────────────────────────────
 
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
@@ -26,16 +93,20 @@ export function SkillsPage() {
   const [categoryDraft, setCategoryDraft] = useState("");
   const [addingCategory, setAddingCategory] = useState(false);
 
-  // ── Rename Skill Dialog state ──────────────────────────────────────────────
+  // ── Rename Skill Dialog state ──────────────────────────────────────────
   const [renameSkill, setRenameSkill] = useState<SkillDefinition | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Hub built-in skills state ──────────────────────────────────────────────
+  // ── Hub built-in skills state ──────────────────────────────────────────
   const [skillListView, setSkillListView] = useState<SkillListView>("my");
   const [hubSkills] = useState<HubSkillDefinition[]>(() => builtInSkills);
   const [selectedHubSkillId, setSelectedHubSkillId] = useState<string | null>(null);
+  const [hiddenOfficialSkillIds, setHiddenOfficialSkillIds] = useState<Set<string>>(new Set());
+
+  // ── Category popup state ──────────────────────────────────────────────
+  const [categoryTargetSkill, setCategoryTargetSkill] = useState<SkillDefinition | null>(null);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -56,22 +127,28 @@ export function SkillsPage() {
     return skills.filter((skill) => skill.category === selectedCategory);
   }, [selectedCategory, skills]);
 
+  const visibleHubSkills = useMemo(() => {
+    return hubSkills.filter((h) => !hiddenOfficialSkillIds.has(h.id));
+  }, [hubSkills, hiddenOfficialSkillIds]);
+
   const filteredHubSkills = useMemo(() => {
-    if (selectedCategory === "全部") return hubSkills;
-    return hubSkills.filter((h) => h.category === selectedCategory);
-  }, [selectedCategory, hubSkills]);
+    if (selectedCategory === "全部") return visibleHubSkills;
+    return visibleHubSkills.filter((h) => h.category === selectedCategory);
+  }, [selectedCategory, visibleHubSkills]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [skillList, projectList, categoryList] = await Promise.all([
+      const [skillList, projectList, categoryList, hiddenIds] = await Promise.all([
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
         window.workspace.skillCategories?.list?.() ?? Promise.resolve([]),
+        window.workspace.skills.listHiddenIds?.() ?? Promise.resolve([]),
       ]);
       setSkills(skillList);
       setProjects(projectList);
       setCategories(categoryList);
+      setHiddenOfficialSkillIds(new Set(hiddenIds));
     } catch (error) {
       console.error("Failed to load skills page data:", error);
     } finally {
@@ -175,6 +252,50 @@ export function SkillsPage() {
     }
   }
 
+  // ── Delete custom skill ─────────────────────────────────────────────────
+  async function handleDeleteSkill(skill: SkillDefinition) {
+    if (skill.kind === "built-in") return;
+    const confirmed = window.confirm(`确认删除技能「${skill.name}」吗？此操作不可撤销。`);
+    if (!confirmed) return;
+    try {
+      await window.workspace.skills.delete(skill.id);
+      setSkills((prev) => prev.filter((s) => s.id !== skill.id));
+      // Also remove related projects from local state
+      setProjects((prev) => prev.filter((p) => p.skillId !== skill.id));
+    } catch (err) {
+      console.error("Delete skill failed:", err);
+    }
+  }
+
+  // ── Category for custom skills ─────────────────────────────────────────
+  function handleCategorySkill(skill: SkillDefinition) {
+    setCategoryTargetSkill(skill);
+  }
+
+  async function handleCategorySelect(skill: SkillDefinition, category: string) {
+    setCategoryTargetSkill(null);
+    try {
+      await window.workspace.skills.setCategory(skill.id, category);
+      setSkills((prev) => prev.map((s) => (s.id === skill.id ? { ...s, category } : s)));
+    } catch (err) {
+      console.error("Set category failed:", err);
+    }
+  }
+
+  // ── Hide built-in/official skill ───────────────────────────────────────
+  async function handleHideOfficialSkill(skill: SkillDefinition) {
+    try {
+      await window.workspace.skills.hide(skill.id);
+      setHiddenOfficialSkillIds((prev) => {
+        const next = new Set(prev);
+        next.add(skill.id);
+        return next;
+      });
+    } catch (err) {
+      console.error("Hide official skill failed:", err);
+    }
+  }
+
   async function handleAddProject() {
     const skill = skills[0];
     if (skill) await handleCreateNewProject(skill);
@@ -221,7 +342,12 @@ export function SkillsPage() {
     }
     await window.workspace.skillCategories.delete(category.id);
     if (selectedCategory === category.name) setSelectedCategory("全部");
-    setCategories(await window.workspace.skillCategories.list());
+    const [updatedCategories, updatedSkills] = await Promise.all([
+      window.workspace.skillCategories.list(),
+      window.workspace.skills.list(),
+    ]);
+    setCategories(updatedCategories);
+    setSkills(updatedSkills);
   }
 
   // ── Rename Skill Dialog JSX ────────────────────────────────────────
@@ -271,7 +397,7 @@ export function SkillsPage() {
   // ── Hub skill detail view ───────────────────────────────────────────
   const selectedHubSkill = hubSkills.find((h) => h.id === selectedHubSkillId) ?? null;
 
-  // ── Save skill result to Workspace conversation ────────────────────────
+  // ── Save skill result to Workspace conversation ──────────────────────
   const handleSaveResultToConversation = useCallback(
     async (skillName: string, content: string) => {
       try {
@@ -289,7 +415,7 @@ export function SkillsPage() {
     [],
   );
 
-  // ── Save skill result to Knowledge Vault ───────────────────────────────
+  // ── Save skill result to Knowledge Vault ─────────────────────────────
   const handleSaveResultToVault = useCallback(
     async (skillName: string, category: string, content: string, inputSummary: string) => {
       try {
@@ -328,18 +454,20 @@ export function SkillsPage() {
 
   // ── Skill List View ─────────────────────────────────────────────────
   if (showSkillList) {
+    const visibleHubCount = visibleHubSkills.length;
+
     return (
       <>
         <div className="flex h-full flex-col">
           <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
             <div className="flex items-center gap-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
-                <Brain size={15} />
+                <Lightbulb size={15} />
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  共 {skillListView === "my" ? skills.length : hubSkills.length} 项
+                  共 {skillListView === "my" ? skills.length : visibleHubCount} 项
                 </p>
               </div>
             </div>
@@ -469,7 +597,16 @@ export function SkillsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {filteredSkills.map((skill) => (
-                    <SkillCard key={skill.id} skill={skill} project={latestProjectBySkill.get(skill.id) ?? null} onOpen={handleOpenSkill} onRename={handleRenameSkill} onExport={handleExportSkill} />
+                    <SkillCard
+                      key={skill.id}
+                      skill={skill}
+                      project={latestProjectBySkill.get(skill.id) ?? null}
+                      onOpen={handleOpenSkill}
+                      onRename={handleRenameSkill}
+                      onExport={handleExportSkill}
+                      onDelete={handleDeleteSkill}
+                      onCategory={handleCategorySkill}
+                    />
                   ))}
                 </div>
               )
@@ -484,21 +621,14 @@ export function SkillsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {filteredHubSkills.map((hub) => (
-                    <div
+                    <SkillCard
                       key={hub.id}
-                      onClick={() => setSelectedHubSkillId(hub.id)}
-                      className="cursor-pointer rounded-xl border border-[var(--content-border)] bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
-                    >
-                      <div className="mb-2 flex items-center gap-2">
-                        <span className="inline-block rounded-full bg-[var(--sidebar-active)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-                          {hub.category}
-                        </span>
-                      </div>
-                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">{hub.name}</h3>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {hub.description}
-                      </p>
-                    </div>
+                      skill={{ ...hub, kind: "built-in" } as SkillDefinition}
+                      project={null}
+                      onOpen={() => setSelectedHubSkillId(hub.id)}
+                      onHide={handleHideOfficialSkill}
+                      variant="built-in"
+                    />
                   ))}
                 </div>
               )
@@ -525,6 +655,14 @@ export function SkillsPage() {
           )}
         </div>
         {renameDialog}
+        {categoryTargetSkill && (
+          <CategoryPopup
+            skill={categoryTargetSkill}
+            categories={categories}
+            onSelect={(skill, category) => void handleCategorySelect(skill, category)}
+            onClose={() => setCategoryTargetSkill(null)}
+          />
+        )}
       </>
     );
   }
@@ -571,6 +709,14 @@ export function SkillsPage() {
         </div>
       </div>
       {renameDialog}
+      {categoryTargetSkill && (
+        <CategoryPopup
+          skill={categoryTargetSkill}
+          categories={categories}
+          onSelect={(skill, category) => void handleCategorySelect(skill, category)}
+          onClose={() => setCategoryTargetSkill(null)}
+        />
+      )}
     </>
   );
 }

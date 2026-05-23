@@ -54,8 +54,7 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      webSecurity: false,
-      allowRunningInsecureContent: true
+      webSecurity: true
     }
   });
 

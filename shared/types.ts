@@ -248,12 +248,19 @@ export interface SkillApi {
   get(id: string): Promise<import("./skills/types").SkillDefinition | null>;
   export(skillId: string): Promise<string | null>;
   rename(id: string, name: string): Promise<import("./skills/types").SkillDefinition | null>;
+  delete(id: string): Promise<boolean>;
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
   execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */
   listHubSkills(): Promise<import("./skills/types").HubSkillDefinition[]>;
+  /** Set the category of a custom skill. Built-in skills are rejected. */
+  setCategory(id: string, category: string): Promise<import("./skills/types").SkillDefinition | null>;
+  /** Hide a built-in/official skill from the visible list. Returns false if the skill is not built-in. */
+  hide(id: string): Promise<boolean>;
+  /** List IDs of hidden official skills for frontend filtering. */
+  listHiddenIds(): Promise<string[]>;
 }
 
 export interface SkillCategoryApi {
