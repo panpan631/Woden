@@ -47,10 +47,36 @@ After completing any feature work, the agent MUST run the Hardening Checklist:
 | `main/index.ts` — Growing IPC registration surface | Low | Monitor |
 | `GenericSkillForm.tsx` — Dynamic form generation can be extracted to a hook | Low | Backlog |
 
+## 🧩 Official Skill Registry Rules
+
+1. **Single source of truth** — `shared/skills/builtins/index.ts` is the canonical registry for all official skill definitions. All consumers (Skill Center UI, IPC handlers, execution engine) must read from this registry.
+2. **Database is NOT authoritative** — The database may store user/custom state later, but it is NOT the source of truth for official skill definitions.
+3. **Adding an official skill** — Create a new file in `shared/skills/builtins/`, export a `HubSkillDefinition` as default, then register it in the `builtInSkills` array in `index.ts`. No other steps required.
+4. **One skill per file** — Each official skill lives in its own file under `shared/skills/builtins/`.
+5. **Do NOT build Store/upload/share/user Skill creation yet** — These features are deferred to v2.0. Do not implement Skill marketplace, .wdskill import/export, user-created skills, or peer-to-peer skill sharing.
+6. **Remote official skill updates come later** — Local official skills are the current priority. Remote updates are a future concern.
+7. **Audit before implementation** — Before any skill-related work, read `docs/ai/` files first and verify against the official Skill registry in `shared/skills/builtins/index.ts`.
+
+### Current Official Skills
+| Skill | File |
+|-------|------|
+| 产品思考框架 | `pmThinkingHub.ts` |
+
+### Vault Rules
+- Note content limit: **500KB**
+- File uploads NOT blocked by note limit
+- File extracted text follows `fileParser` rules
+- UI preview is display-only (5k preview truncation is presentation-layer)
+
+### Security Baseline
+- `webSecurity` enabled
+- Deeper IPC/path/sandbox hardening deferred
+
 ## 🔖 Phase Status
 
 - **v9-skill-hub-v1**: ✅ Complete — 5 built-in skills, dynamic forms, Skill Hub UI
 - **v9-vault-skill-integration**: ✅ Complete — Vault context injection, save-to-vault, 602/602 tests
+- **Official Skill Registry & Skill Center Stabilization**: ✅ Complete — `shared/skills/builtins/index.ts` as canonical source of truth; clean launcher surface; wide horizontal cards; whole-card click; no category/filter UI
 
 ## 📝 Historical Lessons
 

@@ -6,14 +6,15 @@
 
 import { useEffect, useCallback } from "react";
 import {
+  BarChart3,
   Bookmark,
-  Bot,
   Check,
   ChevronRight,
   Download,
   FolderOpen,
   Loader2,
   SlidersHorizontal,
+  Target,
   X,
 } from "lucide-react";
 import type {
@@ -24,6 +25,7 @@ import type {
 import { formatTokenCount, formatCost } from "../../../../shared/ai/costCalculator";
 import { ModelSelector } from "../../ai/ModelSelector";
 import { Button } from "../../ui/button";
+import { cn } from "../../../lib/utils";
 import type { ExportFormat } from "./types";
 import type { ConversationListItem } from "./types";
 import type { AIModelOption } from "../../../../shared/ai/modelCatalog";
@@ -59,6 +61,8 @@ interface AIWorkspaceHeaderProps {
   contextMenuOpen: boolean;
   onContextMenuToggle: () => void;
   contextMenuRef: React.RefObject<HTMLDivElement | null>;
+  // Current task text (derived from latest pinned user message)
+  currentTask: string | null;
   // Knowledge Vault Reference Picker
   vaultPickerOpen: boolean;
   vaultItemsForPicker: VaultItem[];
@@ -101,6 +105,7 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
     contextMenuOpen,
     onContextMenuToggle,
     contextMenuRef,
+    currentTask,
     vaultPickerOpen,
     vaultItemsForPicker,
     loadingVaultPicker,
@@ -111,9 +116,21 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
     onClearAllVaultItems,
   } = props;
 
-  const activeTitle = activeConversationId
-    ? conversations.find((c) => c.conversation.id === activeConversationId)?.conversation.title ?? label
-    : label;
+  const activeConv = activeConversationId
+    ? conversations.find((c) => c.conversation.id === activeConversationId)
+    : null;
+  const activeTitle = activeConv?.conversation.title ?? label;
+
+  // ── Context boundary status ──────────────────────────────────────────────
+  const CONTEXT_LIMIT = 200;
+  const contextBoundaryStatus: "normal" | "warning" | "danger" =
+    messagesCount < 160 ? "normal" : messagesCount < 190 ? "warning" : "danger";
+
+  const boundaryColors = {
+    normal: "text-[var(--text-secondary)]",
+    warning: "text-amber-500",
+    danger: "text-red-500",
+  };
 
   // Close vault picker on click outside
   const handleClickOutside = useCallback(
@@ -162,11 +179,16 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
             <ChevronRight size={14} />
           </Button>
         )}
-        <div className="flex items-center gap-2">
-          <Bot size={18} className="text-[var(--text-secondary)]" />
-          <h1 className="text-sm font-semibold text-[var(--text-primary)]">
-            {activeTitle}
-          </h1>
+        <div className="flex flex-col min-w-0">
+          <span className="text-[10px] text-[var(--text-muted)] leading-none">当前任务</span>
+          <div className="flex items-center gap-1.5">
+            {currentTask ? (
+              <Target size={13} className="text-[var(--accent)] flex-shrink-0" />
+            ) : null}
+            <h1 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+              {currentTask ?? `${activeTitle} · 未设定任务`}
+            </h1>
+          </div>
         </div>
         {activeConversationId && conversationUsage && (conversationUsage.totalTokens !== null && conversationUsage.totalTokens > 0) && (
           <div className="hidden sm:flex items-center gap-2 ml-2 text-[10px] text-[var(--text-secondary)] border-l border-[var(--content-border)] pl-3">
@@ -205,7 +227,7 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
           <ModelSelector value={selectedModel} onChange={onModelChange} models={configuredModels} />
         )}
 
-        {/* Sprint 6: Context Toggle Menu */}
+        {/* Sprint 6: Context Toggle Menu + Current Context Panel */}
         {activeConversationId && (
           <div className="relative" ref={contextMenuRef}>
             <Button
@@ -219,31 +241,101 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
               <span className="hidden sm:inline">上下文</span>
             </Button>
             {contextMenuOpen && (
-              <div className="absolute right-0 top-full mt-1 w-52 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50 py-1">
-                <button
-                  type="button"
-                  onClick={onToggleWorkspaceContext}
-                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
-                >
-                  <span>工作区信息</span>
-                  {includeWorkspaceContext ? (
-                    <Check size={14} className="text-[var(--accent)]" />
-                  ) : (
-                    <span className="w-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleHistoryContext}
-                  className="w-full flex items-center justify-between text-left px-3 py-2 text-xs text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]"
-                >
-                  <span>对话历史</span>
-                  {includeHistoryContext ? (
-                    <Check size={14} className="text-[var(--accent)]" />
-                  ) : (
-                    <span className="w-3.5" />
-                  )}
-                </button>
+              <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-[var(--content-border)] rounded-lg shadow-lg z-50">
+                {/* Panel Header */}
+                <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--content-border)]">
+                  <div className="flex items-center gap-1.5">
+                    <BarChart3 size={13} className="text-[var(--text-secondary)]" />
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
+                      当前上下文
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onContextMenuToggle}
+                    className="h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--sidebar-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+
+                {/* Panel Body */}
+                <div className="px-3 py-2 space-y-3">
+                  {/* Current Model */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">当前模型</span>
+                    <span className="text-[11px] font-medium text-[var(--text-primary)] truncate max-w-[140px]">
+                      {configuredModels.find((m) => m.model === selectedModel)?.label ?? selectedModel}
+                    </span>
+                  </div>
+
+                  {/* Context Usage */}
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-[var(--text-secondary)]">上下文用量</span>
+                      <span className={cn("text-[11px] font-mono", boundaryColors[contextBoundaryStatus])}>
+                        {messagesCount} / {CONTEXT_LIMIT} 条消息
+                      </span>
+                    </div>
+                    {/* Usage bar visualization */}
+                    <div className="mt-1.5 h-1.5 w-full bg-[var(--sidebar-hover)] rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-300",
+                          contextBoundaryStatus === "normal" && "bg-[var(--accent)]",
+                          contextBoundaryStatus === "warning" && "bg-amber-500",
+                          contextBoundaryStatus === "danger" && "bg-red-500"
+                        )}
+                        style={{ width: `${Math.min((messagesCount / CONTEXT_LIMIT) * 100, 100)}%` }}
+                      />
+                    </div>
+                    {contextBoundaryStatus !== "normal" && (
+                      <p className={cn("text-[10px] mt-1", boundaryColors[contextBoundaryStatus])}>
+                        {contextBoundaryStatus === "warning" ? "接近上下文上限" : "即将超出上下文上限"}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Vault References */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">知识库引用</span>
+                    <span className="text-[11px] text-[var(--text-primary)]">
+                      {selectedVaultItemIds.length > 0
+                        ? `${selectedVaultItemIds.length} 项`
+                        : "未引用"}
+                    </span>
+                  </div>
+
+                  {/* Skill Result References */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">技能引用</span>
+                    <span className="text-[11px] text-[var(--text-muted)]">Not attached</span>
+                  </div>
+
+                  {/* Work Mode */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">工作模式</span>
+                    <span className="text-[11px] text-[var(--text-primary)]">Normal Chat</span>
+                  </div>
+                </div>
+
+                {/* Panel Footer: Read-only context info sections */}
+                <div className="border-t border-[var(--content-border)] py-2 px-3 space-y-2">
+                  {/* Workspace Context */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">工作区上下文</span>
+                    <span className="text-[11px] font-medium text-[var(--text-primary)]">
+                      {includeWorkspaceContext ? "已启用" : "未启用"}
+                    </span>
+                  </div>
+                  {/* Conversation History */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[var(--text-secondary)]">对话历史</span>
+                    <span className="text-[11px] font-medium text-[var(--text-primary)]">
+                      {includeHistoryContext ? "最近 20 条" : "未启用"}
+                    </span>
+                  </div>
+                </div>
               </div>
             )}
           </div>

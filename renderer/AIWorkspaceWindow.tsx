@@ -44,6 +44,7 @@ import { AIWorkspaceAttachmentTray } from "./components/ai/workspace/AIWorkspace
 import { AIWorkspaceSidebar } from "./components/ai/workspace/AIWorkspaceSidebar";
 import { AIWorkspaceHeader } from "./components/ai/workspace/AIWorkspaceHeader";
 import { AIWorkspaceMessageList } from "./components/ai/workspace/AIWorkspaceMessageList";
+import type { AIWorkspaceMessageListHandle } from "./components/ai/workspace/AIWorkspaceMessageList";
 import { AIWorkspaceComposer } from "./components/ai/workspace/AIWorkspaceComposer";
 import {
   calculateContextBudget,
@@ -137,7 +138,7 @@ export function AIWorkspaceWindow() {
   // ── Copy feedback (extracted hook) ──────────────────────────────────────
   const { copiedKey, copy: handleCopyMessage } = useCopyFeedback(2000);
 
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<AIWorkspaceMessageListHandle>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -477,10 +478,6 @@ export function AIWorkspaceWindow() {
 
   // ── Scroll to bottom when messages change or streaming ─────────────────
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent]);
-
   // ── Focus rename input when renaming starts ───────────────────────────
 
   useEffect(() => {
@@ -732,10 +729,7 @@ export function AIWorkspaceWindow() {
   );
 
   const handleScrollToMessage = useCallback((messageId: string) => {
-    const el = document.querySelector(`[data-message-id="${messageId}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    messageListRef.current?.scrollToMessage(messageId);
   }, []);
 
   // ── Derived bookmark/pin lists ───────────────────────────────────────────
@@ -1201,6 +1195,11 @@ export function AIWorkspaceWindow() {
           selectedModel={selectedModel}
           configuredModels={configuredModels}
           messagesCount={messages.length}
+          currentTask={(() => {
+            const userPinned = pinnedMessages.filter((m) => m.role === "user");
+            const task = userPinned.length > 0 ? userPinned[userPinned.length - 1] : null;
+            return task ? task.content.replace(/\n/g, " ").trim().slice(0, 60) : null;
+          })()}
           exporting={exporting}
           exportMenuOpen={exportMenuOpen}
           bookmarkPanelOpen={bookmarkPanelOpen}
@@ -1239,12 +1238,12 @@ export function AIWorkspaceWindow() {
 
         {/* Messages Area */}
         <AIWorkspaceMessageList
+          ref={messageListRef}
           messages={messages}
           streaming={streaming}
           streamingContent={streamingContent}
           activeConversationId={activeConversationId}
           copiedMessageId={copiedKey as string | null}
-          chatEndRef={chatEndRef}
           onCopyMessage={handleCopyMessage}
           onBookmarkMessage={handleBookmarkMessage}
           onPinMessage={handlePinMessage}

@@ -4,10 +4,27 @@
  * Completed assistant messages render as logical blocks (Sprint 4).
  * Streaming messages use the existing MarkdownRenderer.
  * Block bookmark state is local UI-only, not persisted.
+ *
+ * Sprint: replaced full-render .map() with react-virtuoso for virtualized scrolling.
  */
 
-import { Bookmark, Bot, Check, Copy, Pin } from "lucide-react";
-import { useMemo, useState, useCallback } from "react";
+import {
+  Bookmark,
+  Bot,
+  Check,
+  Copy,
+  Target,
+  X,
+} from "lucide-react";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
+import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import type { AIConversationMessage } from "../../../../shared/types";
 import { MarkdownRenderer } from "../../ai/MarkdownRenderer";
 import { parseMessageBlocks } from "../blocks/messageBlocks";
@@ -15,19 +32,27 @@ import AIOutputBlock from "../blocks/AIOutputBlock";
 import { cn } from "../../../lib/utils";
 import { formatTime } from "./utils";
 
+export interface AIWorkspaceMessageListHandle {
+  scrollToMessage(messageId: string): void;
+}
+
 interface AIWorkspaceMessageListProps {
   messages: AIConversationMessage[];
   streaming: boolean;
   streamingContent: string;
   activeConversationId: string | null;
   copiedMessageId: string | null;
-  chatEndRef: React.RefObject<HTMLDivElement | null>;
   onCopyMessage: (messageId: string, content: string) => void;
   onBookmarkMessage: (messageId: string, bookmarked: boolean) => void;
   onPinMessage: (messageId: string, pinned: boolean) => void;
   pinnedMessages: AIConversationMessage[];
   onPinnedMessageClick: (messageId: string) => void;
 }
+
+/** Union type for Virtuoso items: a real message or a synthetic streaming placeholder. */
+type VirtualMessageItem =
+  | (AIConversationMessage & { isStreaming?: false })
+  | { id: string; isStreaming: true; content: string };
 
 /**
  * formatTokenCount — local helper for rendering token usage badge.
@@ -106,14 +131,14 @@ function CompletedAssistantBlockList({ content }: { content: string }) {
   );
 }
 
-export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
+export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, AIWorkspaceMessageListProps>(
+  function AIWorkspaceMessageList(props, ref) {
   const {
     messages,
     streaming,
     streamingContent,
     activeConversationId,
     copiedMessageId,
-    chatEndRef,
     onCopyMessage,
     onBookmarkMessage,
     onPinMessage,
@@ -121,148 +146,236 @@ export function AIWorkspaceMessageList(props: AIWorkspaceMessageListProps) {
     onPinnedMessageClick,
   } = props;
 
-  return (
-    <div className="flex-1 overflow-y-auto py-6">
-      <div className="w-full px-12">
-        {messages.length === 0 && !streaming ? (
-          <div className="flex h-full items-center justify-center min-h-[60vh]">
-            <div className="text-center max-w-sm">
-              <Bot size={36} className="mx-auto mb-5 text-[var(--text-secondary)] opacity-50" />
-              <h2 className="text-[15px] font-medium text-[var(--text-primary)] mb-2">
-                {activeConversationId ? "开始对话" : "创建工作区AI对话"}
-              </h2>
-              <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                {activeConversationId
-                  ? "在下方输入消息，与AI助手讨论工作区相关的问题。"
-                  : "点击左侧「新建对话」按钮开始。支持文件拖拽、粘贴附件等。\n\n工作区AI会基于您的工作区上下文进行智能分析。"}
-              </p>
+  const virtuosoRef = useRef<VirtuosoHandle>(null);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+
+  // Expose imperative scrollToMessage for pinned message clicks (post-virtuoso)
+  useImperativeHandle(ref, () => ({
+    scrollToMessage(messageId: string) {
+      const index = messages.findIndex((m) => m.id === messageId);
+      if (index >= 0) {
+        virtuosoRef.current?.scrollToIndex({ index, align: "center", behavior: "smooth" });
+      }
+    },
+  }), [messages]);
+
+  /** Build combined virtualItems: real messages + optional streaming placeholder. */
+  const virtualItems: VirtualMessageItem[] = useMemo(() => {
+    if (streaming && streamingContent) {
+      return [
+        ...messages,
+        {
+          id: "streaming",
+          isStreaming: true as const,
+          content: streamingContent,
+        },
+      ];
+    }
+    return messages;
+  }, [messages, streaming, streamingContent]);
+
+  /**
+   * Render a single Virtuoso item — either a streaming placeholder or a real message.
+   * Preserves original visual spacing, padding, data-message-id, and all interactive controls.
+   */
+  const renderItem = useCallback(
+    (_index: number, item: VirtualMessageItem) => {
+      // --- Streaming placeholder ---
+      if (item.isStreaming === true) {
+        return (
+          <div className="w-full px-12 py-3">
+            <div className="flex justify-start">
+              <div className="max-w-[760px] text-[var(--text-primary)]">
+                <MarkdownRenderer content={item.content} />
+                <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
+              </div>
             </div>
           </div>
-        ) : (
-          <div className="space-y-6">
-            {/* Pinned Messages Summary Bar */}
-            {pinnedMessages.length > 0 && (
-              <div className="bg-[var(--sidebar-hover)] rounded-lg px-3 py-2 border border-[var(--content-border)]">
-                <p className="text-xs font-medium text-[var(--text-secondary)] mb-1">已置顶</p>
-                <div className="flex flex-wrap gap-2">
-                  {pinnedMessages.map((pm) => (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      onClick={() => onPinnedMessageClick(pm.id)}
-                      className="text-xs text-[var(--accent)] hover:underline bg-transparent border-none p-0 cursor-pointer truncate max-w-[60ch]"
-                    >
-                      {pm.content.length > 60 ? pm.content.slice(0, 60) + "..." : pm.content}
-                    </button>
-                  ))}
-                </div>
-              </div>
+        );
+      }
+
+      // --- Normal message ---
+      const msg = item as AIConversationMessage;
+
+      return (
+        <div className="w-full px-12 py-3 first:pt-6 last:pb-6">
+          <div
+            data-message-id={msg.id}
+            className={cn(
+              "group",
+              msg.role === "user" ? "flex justify-end" : "flex justify-start"
             )}
+          >
+            <div
+              className={cn(
+                msg.role === "user"
+                  ? "max-w-[620px] bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
+                  : "max-w-[760px] text-[var(--text-primary)]"
+              )}
+            >
+              {msg.role === "user" ? (
+                <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+              ) : (
+                <>
+                  <CompletedAssistantBlockList content={msg.content} />
+                  {renderMessageUsage(msg)}
+                </>
+              )}
 
-            {messages.map((msg) => (
-              <div
-                key={msg.id || Math.random().toString()}
-                data-message-id={msg.id}
-                className={cn(
-                  "group",
-                  msg.role === "user" ? "flex justify-end" : "flex justify-start"
-                )}
-              >
-                <div
-                  className={cn(
-                    msg.role === "user"
-                      ? "max-w-[620px] bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
-                      : "max-w-[760px] text-[var(--text-primary)]"
-                  )}
-                >
-                  {msg.role === "user" ? (
-                    <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                  ) : (
-                    <>
-                      <CompletedAssistantBlockList content={msg.content} />
-                      {renderMessageUsage(msg)}
-                    </>
-                  )}
-
-                  {/* Assistant message footer: timestamp + icon-only actions (lower visual priority) */}
-                  {msg.role === "assistant" ? (
-                    <div className="flex items-center gap-1.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                      <p className="text-[10px] text-[var(--text-muted)]">
-                        {formatTime(msg.createdAt)}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => onCopyMessage(msg.id, msg.content)}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
-                        title={copiedMessageId === msg.id ? "已复制" : "复制"}
-                      >
-                        {copiedMessageId === msg.id ? <Check size={12} /> : <Copy size={12} />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
-                        title={msg.isBookmarked ? "取消收藏" : "收藏"}
-                      >
-                        <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPinMessage(msg.id, !msg.isPinned)}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
-                        title={msg.isPinned ? "取消置顶" : "置顶"}
-                      >
-                        <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
-                      </button>
-                    </div>
-                  ) : (
-                    /* User message footer: unchanged */
-                    <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                      <p className="text-[10px] text-[var(--text-secondary)]">
-                        {formatTime(msg.createdAt)}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
-                        className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
-                        title={msg.isBookmarked ? "取消收藏" : "收藏"}
-                      >
-                        <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPinMessage(msg.id, !msg.isPinned)}
-                        className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
-                        title={msg.isPinned ? "取消置顶" : "置顶"}
-                      >
-                        <Pin size={12} fill={msg.isPinned ? "currentColor" : "none"} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onCopyMessage(msg.id, msg.content)}
-                        className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
-                      >
-                        {copiedMessageId === msg.id ? "已复制" : "复制"}
-                      </button>
-                    </div>
-                  )}
+              {/* Assistant message footer: no pin action for AI messages */}
+              {msg.role === "assistant" ? (
+                <div className="flex items-center gap-1.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    {formatTime(msg.createdAt)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onCopyMessage(msg.id, msg.content)}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
+                    title={copiedMessageId === msg.id ? "已复制" : "复制"}
+                  >
+                    {copiedMessageId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
+                    title={msg.isBookmarked ? "取消收藏" : "收藏"}
+                  >
+                    <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
+                  </button>
                 </div>
-              </div>
-            ))}
-
-            {/* Streaming message */}
-            {streaming && streamingContent && (
-              <div className="flex justify-start">
-                <div className="max-w-[760px] text-[var(--text-primary)]">
-                  <MarkdownRenderer content={streamingContent} />
-                  <span className="inline-block w-1.5 h-4 bg-[var(--accent)] animate-pulse ml-0.5" />
+              ) : (
+                /* User message footer: unchanged */
+                <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    {formatTime(msg.createdAt)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onBookmarkMessage(msg.id, !msg.isBookmarked)}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                    title={msg.isBookmarked ? "取消收藏" : "收藏"}
+                  >
+                    <Bookmark size={12} fill={msg.isBookmarked ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPinMessage(msg.id, !msg.isPinned)}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
+                    title={msg.isPinned ? "取消当前任务" : "设为当前任务"}
+                  >
+                    <Target size={12} fill={msg.isPinned ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCopyMessage(msg.id, msg.content)}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
+                  >
+                    {copiedMessageId === msg.id ? "已复制" : "复制"}
+                  </button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        )}
-        <div ref={chatEndRef} />
+        </div>
+      );
+    },
+    [copiedMessageId, onCopyMessage, onBookmarkMessage, onPinMessage],
+  );
+
+  // --- Auto-scroll to latest when at bottom ---
+  const scrollToLatest = useCallback(() => {
+    if (!isAtBottom) return;
+    virtuosoRef.current?.scrollToIndex({
+      index: virtualItems.length - 1,
+      align: "end",
+      behavior: "smooth",
+    });
+  }, [isAtBottom, virtualItems.length]);
+
+  // Trigger auto-scroll when virtualItems change (new message or streaming update)
+  const prevItemCount = useRef(virtualItems.length);
+  useMemo(() => {
+    if (virtualItems.length > prevItemCount.current) {
+      // New items added — scroll if at bottom
+      scrollToLatest();
+    } else if (virtualItems.length === prevItemCount.current && streaming && isAtBottom) {
+      // Streaming update — keep scrolling
+      scrollToLatest();
+    }
+    prevItemCount.current = virtualItems.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [virtualItems.length, streaming, streamingContent]);
+
+  // --- Empty state ---
+  if (messages.length === 0 && !streaming) {
+    return (
+      <div className="flex-1 flex items-center justify-center min-h-[60vh] py-6">
+        <div className="text-center max-w-sm">
+          <Bot size={36} className="mx-auto mb-5 text-[var(--text-secondary)] opacity-50" />
+          <h2 className="text-[15px] font-medium text-[var(--text-primary)] mb-2">
+            {activeConversationId ? "开始对话" : "创建工作区AI对话"}
+          </h2>
+          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+            {activeConversationId
+              ? "在下方输入消息，与AI助手讨论工作区相关的问题。"
+              : "点击左侧「新建对话」按钮开始。支持文件拖拽、粘贴附件等。\n\n工作区AI会基于您的工作区上下文进行智能分析。"}
+          </p>
+        </div>
       </div>
+    );
+  }
+
+  // --- Normal state with messages ---
+  return (
+    <div className="flex-1 flex flex-col">
+      {/* Current Task Bar — shows only the latest pinned user message */}
+      {(() => {
+        const currentTaskMsg = pinnedMessages
+          .filter((m) => m.role === "user")
+          .slice(-1)[0];
+        if (!currentTaskMsg) return null;
+        const taskText = currentTaskMsg.content.replace(/\n/g, " ").trim();
+        const truncated = taskText.length > 60 ? taskText.slice(0, 60) + "…" : taskText;
+        return (
+          <div className="mx-12 mt-3 flex-shrink-0">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-hover)] border border-[var(--content-border)] rounded-md text-[11px]">
+              <Target size={11} className="text-[var(--accent)] flex-shrink-0" />
+              <span className="font-medium text-[var(--text-secondary)] flex-shrink-0 select-none">
+                当前任务
+              </span>
+              <button
+                type="button"
+                onClick={() => onPinnedMessageClick(currentTaskMsg.id)}
+                className="text-[var(--text-primary)] truncate flex-1 min-w-0 text-left bg-transparent border-none p-0 cursor-pointer hover:text-[var(--accent)] transition-colors"
+                title="点击滚动到该消息"
+              >
+                {truncated}
+              </button>
+              <button
+                type="button"
+                onClick={() => onPinMessage(currentTaskMsg.id, false)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 cursor-pointer flex-shrink-0 transition-colors"
+                title="取消当前任务"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      <Virtuoso
+        ref={virtuosoRef}
+        style={{ flex: 1 }}
+        data={virtualItems}
+        itemContent={renderItem}
+        followOutput="smooth"
+        atBottomStateChange={(atBottom) => setIsAtBottom(atBottom)}
+        atBottomThreshold={150}
+        overscan={200}
+      />
     </div>
   );
-}
+});

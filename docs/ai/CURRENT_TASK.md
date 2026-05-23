@@ -1,16 +1,18 @@
 ---
 # Current Active Phase
 
-Phase 记忆与技能飞轮 (Next — entering from UI-Polish 收尾)
+Phase 记忆与技能飞轮 (Entering from Official Skill Registry & Skill Center Stabilization)
 
 ## Completed Phases
 Phase Codebase Hardening - COMPLETE
 Phase AI-Chat-Enhanced - COMPLETE
 Phase Foundation-Hardening - COMPLETE
 Phase UI-Polish - COMPLETE
+Phase Official Skill Registry & Skill Center Stabilization - COMPLETE
 
 ## Current Test Baseline
-- 602 / 602 tests passing
+- 51 files / 703 tests passing
+- `npm run build` passes
 
 ## Engineering Health Check (2026-05-23)
 
@@ -18,6 +20,22 @@ Phase UI-Polish - COMPLETE
 - **Dead-code scan (Knip)**: completed. Unused files, exports, and dependencies were reported, but many are likely dynamic-import, runtime, or future-phase false positives. No cleanup is performed in this phase.
 - **Cleanup is deferred** — do not delete platform scanners (`main/platform/windows/appScanner.ts`, `main/platform/macos/appScanner.ts`, `main/platform/linux/appScanner.ts`) or skill/vault future hooks.
 - **`createVaultNoteFromSkillResult`** is relevant to the upcoming "记忆与技能飞轮" phase; do not remove.
+
+---
+
+## Official Skill Registry & Skill Center Status (Completed)
+
+- Official Skill registry (`shared/skills/builtins/index.ts`) is the single source of truth
+- Skill Center UI: clean launcher surface, wide horizontal launcher cards, whole-card click
+- Category badge / filter UI removed from visible launcher
+- Each official skill lives in its own file under `shared/skills/builtins/`
+- Skill Center, IPC handlers, and execution engine all read from the official registry
+- Database is NOT the source of truth for official skill definitions (may store user/custom state later)
+- Current official skill: `产品思考框架` (pmThinkingHub)
+- Future direction: local official skills first → remote updates later → Store/marketplace deferred
+- Vault note content limit: 500KB; file uploads not blocked by note limit; file text follows fileParser rules
+- UI preview remains display-only (5k preview truncation is presentation-layer only)
+- Security baseline: webSecurity enabled; deeper IPC/path/sandbox hardening deferred
 
 ---
 
@@ -106,8 +124,8 @@ Phase UI-Polish - COMPLETE
 
 1. Foundation-Hardening — 基础加固
 2. Skill-Validator — Agent Guardrails
-3. Skill-3 — Natural Language Skill Builder
-4. Woden-Store — 技能市场
+3. Skill-3 — Natural Language Skill Builder (remote official skill updates)
+4. Woden-Store — 技能市场 (deferred, not now)
 5. MCP-Plugin — MCP 插件系统
 6. v1.0 Release Preparation
 
@@ -118,6 +136,8 @@ Phase UI-Polish - COMPLETE
 - Knowledge graph is explicitly deferred; first memory implementation should be Vault-based
 - macOS packaging is deferred until Mac hardware is available
 - Package happens after 记忆与技能飞轮 + Foundation-Hardening + Full Product QA
+- Skill Store / upload / share / paid marketplace — not now, deferred to v2.0
+- User skill creation — not now
 
 ---
 
@@ -153,3 +173,6 @@ Status: Deferred intentionally. Not a blocker.
 - No unrelated architecture changes
 - No block persistence (blocks are renderer-derived)
 - No SkillStep model creation without dedicated phase planning
+- **Do not build Store / upload / share / user Skill creation yet**
+- **Do not treat database as source of truth for official skill definitions**
+- **Audit before implementation** — read AI docs first; verify against official Skill registry

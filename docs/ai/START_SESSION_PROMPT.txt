@@ -1,10 +1,23 @@
-Please read all files in Woden_AI_Context first.
+Please read all files in docs/ai/ first.
 
-Use them as the authoritative source for:
-- project state
-- engineering rules
+These are the authoritative source for:
+- project state (PROJECT_STATUS.md, Woden_Project_Context.md)
+- engineering rules (Woden_Development_Rules.md)
 - architecture constraints
-- current active work
+- current active work (CURRENT_TASK.md)
+- product vision (WODEN_PRODUCT_VISION.md)
+
+Key rules to observe:
+
+1. Official Skill registry  shared/skills/builtins/index.ts is the single canonical source of truth for all official skill definitions. Skill Center UI, IPC handlers, and execution engine all read from this registry. Database is NOT the source of truth.
+
+2. Audit before implementation  before any skill-related work, read docs/ai/ files first and verify against the official Skill registry.
+
+3. Do NOT build Store/upload/share/user Skill creation yet  these features are deferred to v2.0. Do not implement Skill marketplace, .wdskill import/export, user-created skills, or peer-to-peer skill sharing.
+
+4. Adding an official skill requires only: create file in shared/skills/builtins/ ’ export HubSkillDefinition ’ register in index.ts.
+
+5. Current test baseline: 51 files / 703 tests. npm run build must pass.
 
 After reading:
 1. summarize the current phase

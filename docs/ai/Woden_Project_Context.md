@@ -63,9 +63,10 @@ Returns:         SkillExecuteResult → preload → renderer
 
 ## 📊 Current Baseline
 
-- **Test files**: 41
-- **Tests passing**: 600 / 600
+- **Test files**: 51
+- **Tests passing**: 703 / 703
 - **TypeScript**: Clean compile (both `tsconfig.json` and `tsconfig.node.json`)
+- **Build**: `npm run build` passes
 
 ## 🔖 Completed Phases
 
@@ -74,6 +75,54 @@ Returns:         SkillExecuteResult → preload → renderer
 | Skill Hub v1 | v9-skill-hub-v1 | ✅ |
 | Vault × Skill Integration | v9-vault-skill-integration | ✅ |
 | Codebase Hardening | hardening-v1 | ✅ |
+| Official Skill Registry & Skill Center Stabilization | — | ✅ |
+
+## 🧩 Official Skill Registry
+
+### Source of Truth
+`shared/skills/builtins/index.ts` is the **single canonical source of truth** for all official skill definitions.
+
+### Registry Structure
+```
+shared/skills/builtins/
+  index.ts              ← Central registry
+  pmThinkingHub.ts      ← 产品思考框架
+  ...<futureSkill>.ts   ← Future official skills
+```
+
+### Adding an Official Skill
+1. Create file in `shared/skills/builtins/`
+2. Export a `HubSkillDefinition` as default
+3. Add to `builtInSkills` array in `index.ts`
+
+### Registry Consumers
+- Skill Center UI, IPC handlers, Skill execution engine
+
+### Not the Source of Truth
+- Database (may store user/custom state later, not authoritative)
+- Renderer-local caches
+
+### Current Official Skills
+| Skill | File | Description |
+|-------|------|-------------|
+| 产品思考框架 | `pmThinkingHub.ts` | PM thinking framework |
+| *Future* | — | Local first, remote later, Store deferred |
+
+### Future Direction
+1. Local official skills (current)
+2. Remote official skill updates (next)
+3. Skill Store / upload / share / marketplace (deferred to v2.0)
+4. User skill creation (deferred)
+
+### Vault Rules
+- Note content limit: **500KB**
+- File uploads NOT blocked by note limit
+- File extracted text follows `fileParser` rules
+- UI preview is display-only
+
+### Security Baseline
+- `webSecurity` enabled
+- Deeper IPC/path/sandbox hardening deferred
 
 ## 📝 Phase Conventions
 

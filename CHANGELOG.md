@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4 — Official Skill Registry & Skill Center Stabilization
+
+* Official Skill registry (`shared/skills/builtins/index.ts`) as single source of truth
+* Skill Center UI: clean launcher surface, wide horizontal launcher cards, whole-card click
+* Category badge / filter UI removed from visible launcher
+* Each official skill lives in its own file under `shared/skills/builtins/`
+* Skill Center, IPC handlers, and execution engine all read from official registry
+* Database is not the source of truth for official skill definitions
+* Current official skill: `产品思考框架` (pmThinkingHub)
+* Vault note content limit: 500KB
+* Security: webSecurity enabled; deeper IPC/path/sandbox hardening deferred
+* Test baseline: 51 files / 703 tests passing
+
 ## v0.3 — UI Polish & Vault Stabilization
 
 * WorkspaceCard interaction cleanup

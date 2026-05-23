@@ -1,7 +1,7 @@
 # Woden — Feature Roadmap
 
 > Last updated: 2026-05-23
-> Current phase: UI-Polish 收尾 → 记忆与技能飞轮
+> Current phase: Official Skill Registry & Skill Center Stabilized → 记忆与技能飞轮
 
 ---
 
@@ -37,10 +37,20 @@
   - 批量删除
   - 重复启动 Toast 防护
   - useCopyFeedback 提取
+- [x] **Phase Official Skill Registry & Skill Center Stabilization**
+  - Official Skill registry (`shared/skills/builtins/index.ts`) as single source of truth
+  - Skill Center UI: clean launcher surface, wide horizontal cards, whole-card click
+  - Category badge / filter UI removed from visible launcher
+  - Each official skill in its own file under `shared/skills/builtins/`
+  - Skill Center / IPC handlers / execution all read from official registry
+  - Database is NOT the source of truth for official skill definitions
+  - Current official skill: `产品思考框架` (pmThinkingHub)
+  - Vault rules documented: note content limit 500KB, file uploads not blocked by note limit
+  - Security baseline: webSecurity enabled, deeper IPC/path/sandbox hardening deferred
 
 ---
 
-## 🔄 当前阶段：UI-Polish 收尾
+## 🔄 当前阶段：记忆与技能飞轮
 
 ## 📋 下一阶段：记忆与技能飞轮
 
@@ -71,6 +81,16 @@
 - 无语义检索
 - 无 chunking
 - 无 workspace-aware ranking
+
+### Official Skill Registry Rules
+
+| Rule | Detail |
+|------|--------|
+| Source of truth | `shared/skills/builtins/index.ts` |
+| Adding a new official skill | Create file in `shared/skills/builtins/` + export/register in `index.ts` |
+| Local first | Local official skills are the priority; remote updates come later |
+| Store deferred | Skill Store / upload / share / paid marketplace is **not** being built now |
+| Database role | May store user/custom state later, but is NOT the source of truth for official definitions |
 
 ---
 
@@ -126,9 +146,9 @@
 
 | 版本 | 内容 |
 |------|------|
-| v1.0 | Multi-Provider AI + Skill-Hub-v1 + Knowledge Vault × Skill + Foundation-Hardening + 记忆与技能飞轮 |
-| v1.1 | Skill-Validator + AI 生成技能 |
-| v2.0 | Woden Store + 多技能生态 + .wdskill 完整实现 |
+| v1.0 | Multi-Provider AI + Official Skill Registry + Knowledge Vault × Skill + Foundation-Hardening + 记忆与技能飞轮 |
+| v1.1 | Skill-Validator + AI 生成技能 + Remote official skill updates |
+| v2.0 | Woden Store + 多技能生态 + .wdskill 完整实现 + upload/share/paid marketplace |
 | v3.0 | MCP 插件系统 + 自动化执行 |
 
 ---
