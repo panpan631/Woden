@@ -120,8 +120,17 @@ export function WorkspaceFormDialog({
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange} modal>
       <Dialog.Portal>
+        {/* Scoped focus override: suppress orange ring only inside this dialog */}
+        <style>{`
+          [data-workspace-form-dialog] input:focus,
+          [data-workspace-form-dialog] textarea:focus,
+          [data-workspace-form-dialog] select:focus {
+            outline: none !important;
+            box-shadow: none !important;
+          }
+        `}</style>
         {/* Backdrop */}
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-zinc-950/30" />
+        <Dialog.Overlay className="fixed inset-0 z-[10000] bg-zinc-950/30" />
 
         {/* Dialog content */}
         <Dialog.Content
@@ -138,7 +147,7 @@ export function WorkspaceFormDialog({
             e.preventDefault();
           }}
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2",
+            "fixed left-1/2 top-1/2 z-[10001] -translate-x-1/2 -translate-y-1/2",
             "flex flex-col overflow-hidden",
             "w-[min(1100px,calc(100vw-48px))]",
             "rounded-2xl border border-zinc-200 bg-white shadow-lg",
