@@ -55,6 +55,10 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [noteEditorContent, setNoteEditorContent] = useState("");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [noteEditorMode, setNoteEditorMode] = useState<"create" | "edit">("create");
+  const [showUrlDialog, setShowUrlDialog] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [urlInputError, setUrlInputError] = useState<string | null>(null);
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
@@ -162,28 +166,55 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     }
   }
 
-  async function handleAddUrl() {
-    setAddingItem("url");
+  function handleAddUrl() {
     setShowAddDialog(false);
+    setUrlInput("");
+    setUrlInputError(null);
+    setShowUrlDialog(true);
+  }
+
+  async function handleSaveUrl() {
+    const trimmed = urlInput.trim();
+    if (!trimmed) {
+      setUrlInputError("请输入有效的 URL");
+      return;
+    }
+    // Basic URL validation
     try {
-      const url = prompt("请输入链接 URL：");
-      if (!url) { setAddingItem(null); return; }
-      const item = await window.workspace.vaultAddUrl(url);
+      new URL(trimmed);
+    } catch {
+      setUrlInputError("请输入有效的 URL（以 http:// 或 https:// 开头）");
+      return;
+    }
+    setAddingItem("url");
+    setUrlInputError(null);
+    try {
+      const item = await window.workspace.vaultAddUrl(trimmed);
       if (item) setItems((prev) => [item, ...prev]);
+      setShowUrlDialog(false);
+      setUrlInput("");
     } catch (err) {
       console.error("Add URL failed:", err);
+      setUrlInputError("添加链接失败，请重试。");
     } finally {
       setAddingItem(null);
     }
   }
 
   function handleAddNote() {
-    setAddingItem("note");
     setShowAddDialog(false);
+    setNoteEditorMode("create");
     setNoteEditorTitle("");
     setNoteEditorContent("");
     setNoteEditorOpen(true);
-    setAddingItem(null);
+  }
+
+  function handleEditNote(item: VaultItem) {
+    setNoteEditorMode("edit");
+    setNoteEditorTitle(item.title);
+    setNoteEditorContent(item.extractedText);
+    setHasUnsavedChanges(true);
+    setNoteEditorOpen(true);
   }
 
   async function handleSaveNewNote(title: string, content: string) {
@@ -550,12 +581,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                     </Button>
                   )}
                   {selectedItem.type === "note" && (
-                    <Button variant="secondary" size="sm" onClick={() => {
-                      setNoteEditorTitle(selectedItem.title);
-                      setNoteEditorContent(selectedItem.extractedText);
-                      setHasUnsavedChanges(true);
-                      setNoteEditorOpen(true);
-                    }}>
+                    <Button variant="secondary" size="sm" onClick={() => handleEditNote(selectedItem)}>
                       <StickyNote size={12} /> 编辑
                     </Button>
                   )}
@@ -659,19 +685,60 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
       <NoteEditor
         open={noteEditorOpen}
+        mode={noteEditorMode}
         initialTitle={noteEditorTitle}
         initialContent={noteEditorContent}
         onSave={(title, content) => {
           setSaveError(null);
-          if (selectedItem?.type === "note") {
+          if (noteEditorMode === "edit" && selectedItem?.type === "note") {
             void handleUpdateNote(selectedItem.id, title, content);
           } else {
             void handleSaveNewNote(title, content);
           }
         }}
-        onClose={() => { setNoteEditorOpen(false); setSaveError(null); }}
+        onClose={() => {
+          setNoteEditorOpen(false);
+          setSaveError(null);
+          setNoteEditorMode("create");
+        }}
       />
 
+      {/* URL input dialog */}
+      {showUrlDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45" onClick={() => { setShowUrlDialog(false); setUrlInputError(null); }}>
+          <div
+            className="flex w-[420px] flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="添加链接"
+          >
+            <h3 className="text-sm font-semibold text-zinc-900">添加链接</h3>
+            <input
+              autoFocus
+              value={urlInput}
+              onChange={(e) => { setUrlInput(e.target.value); setUrlInputError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") void handleSaveUrl(); }}
+              placeholder="输入链接 URL（例如 https://example.com）"
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400"
+            />
+            {urlInputError && (
+              <p className="text-[11px] text-red-500">{urlInputError}</p>
+            )}
+            <p className="text-[10px] text-zinc-400">输入网页链接，保存后将自动抓取页面标题和文本内容。</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => { setShowUrlDialog(false); setUrlInputError(null); }}>
+                取消
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void handleSaveUrl()} disabled={!!addingItem}>
+                {addingItem === "url" ? <Loader2 size={13} className="animate-spin" /> : null}
+                保存
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save error toast */}
       {/* Save error toast */}
       {saveError && (
         <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-sm font-medium text-red-700 shadow-lg">

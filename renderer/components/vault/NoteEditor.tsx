@@ -4,15 +4,20 @@ import { Button } from "../ui/button";
 /**
  * NoteEditor — dialog for creating or editing a note.
  * Ctrl/Cmd + S to save. Unsaved changes warning handled by parent.
+ *
+ * mode: "create" — blank form, always calls add flow.
+ * mode: "edit"   — pre-fills with existing item data, calls update flow.
  */
 export function NoteEditor({
   open,
+  mode,
   initialTitle,
   initialContent,
   onSave,
   onClose
 }: {
   open: boolean;
+  mode: "create" | "edit";
   initialTitle: string;
   initialContent: string;
   onSave: (title: string, content: string) => void;
@@ -52,9 +57,11 @@ export function NoteEditor({
         className="flex w-[480px] max-h-[80vh] flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-label="编辑笔记"
+        aria-label={mode === "create" ? "创建笔记" : "编辑笔记"}
       >
-        <h3 className="text-sm font-semibold text-zinc-900">编辑笔记</h3>
+        <h3 className="text-sm font-semibold text-zinc-900">
+          {mode === "create" ? "创建笔记" : "编辑笔记"}
+        </h3>
         <input
           ref={titleRef}
           value={title}
