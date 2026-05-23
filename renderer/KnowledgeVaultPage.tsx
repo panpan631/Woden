@@ -42,6 +42,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabType>("all");
   const [selectedItem, setSelectedItem] = useState<VaultItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [addingItem, setAddingItem] = useState<string | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [showUrlDialog, setShowUrlDialog] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlInputError, setUrlInputError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
@@ -124,6 +126,54 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     setHasUnsavedChanges(false);
   }
 
+  // ── Multi-select ──────────────────────────────────────────────────────────
+
+  function toggleSelectItem(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function selectAllFiltered() {
+    const ids = displayItems
+      .map((entry) => ("item" in entry ? (entry as VaultSearchResult).item?.id : (entry as VaultItem).id))
+      .filter(Boolean) as string[];
+    setSelectedIds(new Set(ids));
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  // ── Bulk delete ───────────────────────────────────────────────────────────
+
+  async function handleBulkDelete() {
+    if (selectedIds.size === 0) return;
+    const confirmed = window.confirm(
+      `确定要删除选中的 ${selectedIds.size} 个条目吗？此操作不可恢复。`
+    );
+    if (!confirmed) return;
+    const ids = Array.from(selectedIds);
+    for (const id of ids) {
+      try {
+        await window.workspace.vaultDelete(id);
+      } catch (err) {
+        console.error(`Delete ${id} failed:`, err);
+      }
+    }
+    setItems((prev) => prev.filter((i) => !selectedIds.has(i.id)));
+    if (selectedItem && selectedIds.has(selectedItem.id)) {
+      setSelectedItem(null);
+    }
+    setSelectedIds(new Set());
+  }
+
   // ── Tags ──────────────────────────────────────────────────────────────────
 
   const allTags = useMemo(() => {
@@ -140,9 +190,26 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     try {
       const paths = await window.workspace.pickFiles();
       if (!paths || paths.length === 0) { setAddingItem(null); return; }
+      let imported = 0;
+      let skipped = 0;
+      const skippedExts: string[] = [];
       for (const filePath of paths) {
         const item = await window.workspace.vaultAddFile(filePath);
-        setItems((prev) => [item, ...prev]);
+        if (item === null) {
+          skipped++;
+          const parts = filePath.split(".");
+          const ext = parts.length > 1 ? parts.pop()! : "";
+          if (ext) skippedExts.push(`.${ext}`);
+        } else {
+          imported++;
+          setItems((prev) => [item, ...prev]);
+        }
+      }
+      if (skipped > 0 && imported === 0) {
+        const exts = [...new Set(skippedExts)].join("、");
+        setToast(`不支持的文件类型，已跳过：${exts}`);
+      } else if (skipped > 0) {
+        setToast(`已导入 ${imported} 个文件，跳过 ${skipped} 个不支持的文件`);
       }
     } catch (err) {
       console.error("Add file failed:", err);
@@ -157,8 +224,19 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     try {
       const folderPath = await window.workspace.pickFolder();
       if (!folderPath) { setAddingItem(null); return; }
-      const newItems = await window.workspace.vaultAddFolder(folderPath);
-      if (newItems.length > 0) setItems((prev) => [...newItems, ...prev]);
+      const result = await window.workspace.vaultAddFolder(folderPath);
+      const { items: newItems, skippedCount, skippedNames } = result;
+      if (newItems.length > 0) {
+        setItems((prev) => [...newItems, ...prev]);
+      }
+      if (skippedCount > 0) {
+        const exts = [...new Set(skippedNames.map((name: string) => {
+          const parts = name.split(".");
+          return parts.length > 1 ? `.${parts.pop()!}` : "";
+        }).filter(Boolean))];
+        const extSuffix = exts.length > 0 ? `：${exts.join("、")}` : "";
+        setToast(`已导入 ${newItems.length} 个文件，跳过 ${skippedCount} 个不支持的文件${extSuffix}`);
+      }
     } catch (err) {
       console.error("Add folder failed:", err);
     } finally {
@@ -466,8 +544,27 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
             </div>
           )}
 
+          {/* Bulk action bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex shrink-0 items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-2">
+              <span className="text-[11px] font-medium text-zinc-700">
+                已选择 {selectedIds.size} 项
+              </span>
+              <div className="flex-1" />
+              <Button variant="ghost" size="sm" onClick={selectAllFiltered} className="text-[10px]">
+                全选当前列表
+              </Button>
+              <Button variant="ghost" size="sm" onClick={clearSelection} className="text-[10px]">
+                取消选择
+              </Button>
+              <Button variant="danger" size="sm" onClick={() => void handleBulkDelete()} className="text-[10px]">
+                <Trash2 size={11} /> 删除选中
+              </Button>
+            </div>
+          )}
+
           {/* Item list */}
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             {loading ? (
               <div className="flex items-center justify-center py-10">
                 <Loader2 size={18} className="animate-spin text-zinc-400" />
@@ -505,52 +602,81 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                   const item = "item" in entry ? (entry as VaultSearchResult).item : entry as VaultItem;
                   const snippet = "snippet" in entry ? (entry as VaultSearchResult).snippet : "";
                   const score = "score" in entry ? (entry as VaultSearchResult).score : 0;
+                  const isChecked = selectedIds.has(item.id);
+                  const isSelected = selectedItem?.id === item.id;
                   return (
-                    <button
+                    <div
                       key={item.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => selectItem(item)}
+                      onKeyDown={(e) => { if (e.key === "Enter") selectItem(item); }}
                       className={cn(
-                        "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
-                        selectedItem?.id === item.id
+                        "group flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer",
+                        isSelected
                           ? "bg-zinc-100"
                           : "hover:bg-zinc-50"
                       )}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="shrink-0 text-zinc-400">{typeIcon(item.type)}</span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-900">
-                          {query.trim() ? highlightText(item.title, query) : item.title}
-                        </span>
-                        {score > 0 && (
-                          <span className="shrink-0 text-[10px] font-medium text-zinc-400">
-                            {(score * 100).toFixed(0)}%
-                          </span>
-                        )}
-                        <span className="shrink-0 flex items-center gap-1 text-[10px] text-zinc-400">
-                          <Clock size={10} /> {formatDate(item.updatedAt)}
-                        </span>
-                      </div>
-                      {(snippet || item.extractedText) && (
-                        <p className="mt-1 truncate pl-[22px] text-[11px] leading-relaxed text-zinc-400">
-                          {query.trim()
-                            ? highlightText(snippet || truncate(item.extractedText, 120), query)
-                            : truncate(snippet || item.extractedText, 100)}
-                        </p>
-                      )}
-                      <div className="mt-1.5 flex items-center gap-1.5 pl-[22px]">
-                        <Badge
-                          variant={item.type === "file" ? "blue" : item.type === "url" ? "emerald" : "violet"}
-                          className="text-[9px] px-1.5 py-0 leading-none"
+                      {/* Checkbox */}
+                      <div
+                        className="shrink-0 pt-0.5"
+                        onClick={(e) => { e.stopPropagation(); toggleSelectItem(item.id); }}
+                      >
+                        <div
+                          className={cn(
+                            "flex h-[18px] w-[18px] items-center justify-center rounded border-2 transition-colors",
+                            isChecked
+                              ? "border-violet-500 bg-violet-500"
+                              : "border-zinc-300 opacity-0 group-hover:opacity-100 hover:border-violet-400"
+                          )}
                         >
-                          {typeLabel(item.type)}
-                        </Badge>
-                        {item.tags.length > 0 && (
-                          <span className="truncate text-[9px] text-zinc-400">
-                            {item.tags.slice(0, 2).join(", ")}{item.tags.length > 2 && "…"}
-                          </span>
-                        )}
+                          {isChecked && (
+                            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                              <path d="M2 5l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </div>
                       </div>
-                    </button>
+
+                      {/* Content */}
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="shrink-0 text-zinc-400">{typeIcon(item.type)}</span>
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-900">
+                            {query.trim() ? highlightText(item.title, query) : item.title}
+                          </span>
+                          {score > 0 && (
+                            <span className="shrink-0 text-[10px] font-medium text-zinc-400">
+                              {(score * 100).toFixed(0)}%
+                            </span>
+                          )}
+                          <span className="shrink-0 flex items-center gap-1 text-[10px] text-zinc-400">
+                            <Clock size={10} /> {formatDate(item.updatedAt)}
+                          </span>
+                        </div>
+                        {(snippet || item.extractedText) && (
+                          <p className="mt-1 truncate text-[11px] leading-relaxed text-zinc-400">
+                            {query.trim()
+                              ? highlightText(snippet || truncate(item.extractedText, 120), query)
+                              : truncate(snippet || item.extractedText, 100)}
+                          </p>
+                        )}
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          <Badge
+                            variant={item.type === "file" ? "blue" : item.type === "url" ? "emerald" : "violet"}
+                            className="text-[9px] px-1.5 py-0 leading-none"
+                          >
+                            {typeLabel(item.type)}
+                          </Badge>
+                          {item.tags.length > 0 && (
+                            <span className="truncate text-[9px] text-zinc-400">
+                              {item.tags.slice(0, 2).join(", ")}{item.tags.length > 2 && "…"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -559,7 +685,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         </div>
 
         {/* ── Preview pane ── */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {selectedItem ? (
             <>
               {/* Preview header */}
@@ -623,9 +749,9 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                     <Clock size={10} /> 更新于 {formatDate(selectedItem.updatedAt)}
                   </span>
                   {selectedItem.pathOrUrl && (
-                    <span className="flex items-center gap-1">
-                      {selectedItem.type === "file" ? <FileText size={10} /> : <Globe size={10} />}
-                      {selectedItem.pathOrUrl}
+                    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                      {selectedItem.type === "file" ? <FileText size={10} className="shrink-0" /> : <Globe size={10} className="shrink-0" />}
+                      <span className="truncate">{selectedItem.pathOrUrl}</span>
                     </span>
                   )}
                 </div>
@@ -739,13 +865,25 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
       )}
 
       {/* Save error toast */}
-      {/* Save error toast */}
       {saveError && (
         <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-sm font-medium text-red-700 shadow-lg">
           <span>{saveError}</span>
           <button
             onClick={() => setSaveError(null)}
             className="ml-3 text-red-400 hover:text-red-600"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Import result toast — card-style surface matching AddItemDialog */}
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-zinc-200 bg-white px-5 py-3 text-sm text-zinc-700 shadow-lg">
+          <span>{toast}</span>
+          <button
+            onClick={() => setToast(null)}
+            className="ml-3 text-zinc-400 hover:text-zinc-600"
           >
             <X size={14} />
           </button>

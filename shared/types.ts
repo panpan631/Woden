@@ -429,8 +429,8 @@ export interface WorkspaceApi {
   vaultUpdate(id: string, data: Partial<Omit<VaultItem, "id" | "createdAt" | "updatedAt">>): Promise<VaultItem>;
   vaultDelete(id: string): Promise<void>;
   vaultSearch(options: VaultSearchOptions): Promise<VaultSearchResult[]>;
-  vaultAddFile(filePath: string): Promise<VaultItem>;
-  vaultAddFolder(folderPath: string): Promise<VaultItem[]>;
+  vaultAddFile(filePath: string): Promise<VaultItem | null>;
+  vaultAddFolder(folderPath: string): Promise<{ items: VaultItem[]; skippedCount: number; skippedNames: string[] }>;
   vaultAddUrl(url: string, title?: string): Promise<VaultItem>;
   vaultReparseFile(id: string): Promise<VaultItem>;
   vaultAddNote(title: string, content: string): Promise<VaultItem>;

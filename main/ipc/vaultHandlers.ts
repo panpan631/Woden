@@ -6,7 +6,7 @@
 import { ipcMain } from "electron";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { parseFile } from "../services/fileParser";
+import { parseFile, isFileSupported } from "../services/fileParser";
 import type { VaultRepository } from "../../database/vaultRepository";
 
 async function vaultAddFileToRepo(repo: VaultRepository, filePath: string) {
@@ -62,13 +62,31 @@ export function registerVaultHandlers(vaultRepo: VaultRepository): void {
     vaultRepo.search(options)
   );
 
-  ipcMain.handle("vault:addFile", (_event, filePath: string) =>
-    vaultAddFileToRepo(vaultRepo, filePath)
-  );
+  ipcMain.handle("vault:addFile", (_event, filePath: string) => {
+    // Block unsupported file types before creating any vault item
+    if (!isFileSupported(filePath)) {
+      return null;
+    }
+    return vaultAddFileToRepo(vaultRepo, filePath);
+  });
 
-  ipcMain.handle("vault:addFolder", (_event, folderPath: string) =>
-    vaultAddFolderToRepo(vaultRepo, folderPath)
-  );
+  ipcMain.handle("vault:addFolder", async (_event, folderPath: string) => {
+    const { readdir } = await import("node:fs/promises");
+    const entries = await readdir(folderPath, { withFileTypes: true });
+    const items: VaultItem[] = [];
+    const skippedNames: string[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const fullPath = path.join(folderPath, entry.name);
+      if (!isFileSupported(fullPath)) {
+        skippedNames.push(entry.name);
+        continue;
+      }
+      const item = await vaultAddFileToRepo(vaultRepo, fullPath);
+      items.push(item);
+    }
+    return { items, skippedCount: skippedNames.length, skippedNames };
+  });
 
   ipcMain.handle("vault:addUrl", async (_event, url: string, title?: string) =>
     vaultRepo.create({
