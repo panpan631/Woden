@@ -428,7 +428,7 @@ export interface WorkspaceApi {
   exportConversation?(workspaceName: string, messages: ChatMessage[], format: "markdown" | "txt" | "json"): Promise<ExportResult>;
 
   // Context Builder
-  buildWorkspaceContext(workspaceId: number, options?: BuildContextOptions): Promise<BuiltContext>;
+  buildWorkspaceContext(workspaceId: number | null, options?: BuildContextOptions): Promise<BuiltContext>;
 
   // Knowledge Vault
   vaultList(): Promise<VaultItem[]>;

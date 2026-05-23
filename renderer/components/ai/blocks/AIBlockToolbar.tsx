@@ -152,7 +152,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
             : "text-zinc-500 hover:text-zinc-700",
           "disabled:opacity-50 disabled:cursor-not-allowed",
         )}
-        title={isSaving ? "保存中…" : isSaved ? "已保存到Vault" : "保存到知识库"}
+        title={isSaving ? "保存中…" : isSaved ? "已保存到知识库" : "保存到知识库"}
       >
         {isSaved ? (
           <>
@@ -163,7 +163,7 @@ const AIBlockToolbar: FC<AIBlockToolbarProps> = ({
           <>
             <Archive size={12} />
             <span className="text-[11px]">
-              {isSaving ? "保存中…" : "保存"}
+              {isSaving ? "保存中…" : "存入知识库"}
             </span>
           </>
         )}

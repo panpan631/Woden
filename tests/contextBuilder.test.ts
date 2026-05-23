@@ -296,6 +296,162 @@ describe("buildWorkspaceContext()", () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
+// buildMinimalWorkspaceContext() — Global AI Workspace (no workspace)
+// ──────────────────────────────────────────────────────────────────────────────
+
+import { buildMinimalWorkspaceContext } from "../shared/ai/contextBuilder";
+
+describe("buildMinimalWorkspaceContext()", () => {
+  it("builds minimal context with vault items", () => {
+    const vaultItems = makeVaultItems();
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+
+    expect(result.prompt).toContain("【知识库引用】");
+    expect(result.prompt).toContain("Electron 最佳实践");
+    expect(result.prompt).toContain("DeepSeek API 文档");
+    expect(result.prompt).toContain("1. 标题：Electron 最佳实践");
+    expect(result.prompt).toContain("2. 标题：DeepSeek API 文档");
+    expect(result.prompt).toContain("作为当前对话背景参考");
+  });
+
+  it("includes vault item tags and body content", () => {
+    const vaultItems: VaultItem[] = [
+      {
+        id: "v1",
+        title: "TypeScript Guide",
+        type: "note",
+        pathOrUrl: "",
+        tags: ["typescript", "guide"],
+        extractedText: "Use strict mode and explicit return types.",
+        createdAt: "",
+        updatedAt: ""
+      }
+    ];
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+
+    expect(result.prompt).toContain("TypeScript Guide");
+    expect(result.prompt).toContain("typescript");
+    expect(result.prompt).toContain("guide");
+    expect(result.prompt).toContain("Use strict mode and explicit return types.");
+  });
+
+  it("does NOT require workspace name, path, or description", () => {
+    const vaultItems = makeVaultItems();
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+
+    // Should NOT contain workspace-specific section headers
+    expect(result.prompt).not.toContain("【工作区信息】");
+    expect(result.prompt).not.toContain("项目路径");
+    expect(result.prompt).not.toContain("启动命令");
+    expect(result.prompt).not.toContain("快捷工具");
+  });
+
+  it("returns per-section breakdown", () => {
+    const vaultItems = makeVaultItems();
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+
+    expect(result.sections).toBeInstanceOf(Array);
+    expect(result.sections.length).toBeGreaterThanOrEqual(2);
+
+    const sectionNames = result.sections.map((s) => s.name);
+    expect(sectionNames).toContain("知识库引用");
+  });
+
+  it("returns generic minimal context when vault items are empty", () => {
+    const result = buildMinimalWorkspaceContext({ vaultItems: [] });
+
+    expect(result.prompt).toBeTruthy();
+    expect(result.prompt.length).toBeGreaterThan(0);
+    // Should contain generic AI instruction
+    expect(result.prompt).toContain("AI 助手");
+  });
+
+  it("returns generic minimal context when no vault items provided", () => {
+    const result = buildMinimalWorkspaceContext({});
+
+    expect(result.prompt).toBeTruthy();
+    expect(result.prompt.length).toBeGreaterThan(0);
+    expect(result.prompt).toContain("AI 助手");
+  });
+
+  it("token limit applies to minimal context", () => {
+    const vaultItems: VaultItem[] = [
+      {
+        id: "v1",
+        title: "Long Doc",
+        type: "note",
+        pathOrUrl: "",
+        tags: [],
+        extractedText: "A".repeat(4000),
+        createdAt: "",
+        updatedAt: ""
+      }
+    ];
+    const result = buildMinimalWorkspaceContext({ vaultItems, maxTokens: 100 });
+
+    expect(result.prompt.length).toBeGreaterThan(0);
+    expect(result.estimatedTokens).toBeLessThanOrEqual(150);
+  });
+
+  it("caps vault item excerpt at 500 characters in minimal context", () => {
+    const longText = "B".repeat(1000);
+    const vaultItems: VaultItem[] = [
+      {
+        id: "v1",
+        title: "Long Doc",
+        type: "note",
+        pathOrUrl: "",
+        tags: [],
+        extractedText: longText,
+        createdAt: "",
+        updatedAt: ""
+      }
+    ];
+
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+    expect(result.prompt).not.toContain(longText);
+    expect(result.prompt).toContain("B".repeat(500));
+  });
+
+  it("caps vault items to max 5 in minimal context", () => {
+    const vaultItems: VaultItem[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `v${i}`,
+      title: `Item ${i + 1}`,
+      type: "note" as const,
+      pathOrUrl: "",
+      tags: [],
+      extractedText: `Content ${i + 1}`,
+      createdAt: "",
+      updatedAt: ""
+    }));
+
+    const result = buildMinimalWorkspaceContext({ vaultItems });
+    expect(result.prompt).toContain("1. 标题：Item 1");
+    expect(result.prompt).toContain("5. 标题：Item 5");
+    expect(result.prompt).not.toContain("6. 标题：Item 6");
+  });
+
+  it("is deterministic", () => {
+    const vaultItems = makeVaultItems();
+    const a = buildMinimalWorkspaceContext({ vaultItems });
+    const b = buildMinimalWorkspaceContext({ vaultItems });
+
+    expect(a.prompt).toBe(b.prompt);
+    expect(a.sections).toEqual(b.sections);
+  });
+
+  it("uses custom contextInstruction when provided", () => {
+    const vaultItems = makeVaultItems();
+    const result = buildMinimalWorkspaceContext({
+      vaultItems,
+      contextInstruction: "Custom instruction text."
+    });
+
+    expect(result.prompt).toContain("Custom instruction text.");
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
 // buildHistoryBudget() — Dynamic History Budget Step 1
 // ──────────────────────────────────────────────────────────────────────────────
 

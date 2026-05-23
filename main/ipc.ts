@@ -26,7 +26,7 @@ import {
 import { createDefaultValidatorDeps, validateToolTarget } from "./services/toolValidator";
 import { getAiSettings, saveAiSettings } from "./aiSettings";
 import { deleteChatHistory, getChatHistory, saveChatHistory } from "./chatHistory";
-import { buildWorkspaceContext } from "../shared/ai/contextBuilder";
+import { buildWorkspaceContext, buildMinimalWorkspaceContext } from "../shared/ai/contextBuilder";
 import { registerAiHandlers } from "./ipc/aiHandlers";
 import { registerVaultHandlers } from "./ipc/vaultHandlers";
 import { registerFileParseHandlers } from "./ipc/fileParseHandlers";
@@ -284,10 +284,7 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   // ── Context Builder ────────────────────────────────────────────────────────
   ipcMain.handle(
     "context:buildWorkspaceContext",
-    async (_event, workspaceId: number, options?: { vaultItemIds?: string[]; maxTokens?: number }) => {
-      const workspace = await repository.get(workspaceId);
-      if (!workspace) throw new Error(`Workspace ${workspaceId} not found`);
-
+    async (_event, workspaceId: number | null, options?: { vaultItemIds?: string[]; maxTokens?: number }) => {
       let vaultItems: VaultItem[] | undefined;
 
       if (options?.vaultItemIds && options.vaultItemIds.length > 0) {
@@ -295,7 +292,15 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
         const ids = options.vaultItemIds.slice(0, 5);
         vaultItems = await vaultRepo.getBatch(ids);
       }
-      // If no vaultItemIds provided, no vault items are injected (user-controlled)
+
+      // ── Global / invalid workspaceId → minimal context ──────────────────
+      if (workspaceId === null || workspaceId <= 0) {
+        return buildMinimalWorkspaceContext({ vaultItems, maxTokens: options?.maxTokens });
+      }
+
+      // ── Valid workspaceId → full workspace context ──────────────────────
+      const workspace = await repository.get(workspaceId);
+      if (!workspace) throw new Error(`Workspace ${workspaceId} not found`);
 
       return buildWorkspaceContext(workspace, { ...options, vaultItems });
     }

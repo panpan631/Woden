@@ -250,7 +250,7 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
     >
       {/* Sidebar Header */}
       <div className="flex items-center justify-between border-b border-[var(--content-border)] px-3 py-3">
-        <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+        <span className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
           {"对话"}
         </span>
         <Button
@@ -291,7 +291,7 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
       {/* New Conversation Button */}
       <div className="px-2 py-2">
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
           onClick={onNewConversation}
           className="w-full justify-start gap-1.5 text-xs"
@@ -363,13 +363,13 @@ export function AIWorkspaceSidebar(props: AIWorkspaceSidebarProps) {
           <>
             {pinnedConversations.length > 0 && (
               <>
-                <p className="px-2 pb-1 pt-2 text-[10px] font-medium text-[var(--text-secondary)]">已收藏</p>
+                <p className="px-2 pb-1 pt-2 text-[10px] font-normal text-[var(--text-muted)]">已收藏</p>
                 {pinnedConversations.map(renderConversationItem)}
               </>
             )}
             {recentConversations.length > 0 && (
               <>
-                <p className="px-2 pb-1 pt-2 text-[10px] font-medium text-[var(--text-secondary)]">最近</p>
+                <p className="px-2 pb-1 pt-2 text-[10px] font-normal text-[var(--text-muted)]">最近</p>
                 {recentConversations.map(renderConversationItem)}
               </>
             )}

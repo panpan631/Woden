@@ -111,6 +111,7 @@ export function AIWorkspaceWindow() {
 
   // Knowledge Vault reference picker — replaces old includeVaultContext toggle
   const [selectedVaultItemIds, setSelectedVaultItemIds] = useState<string[]>([])
+  const [selectedVaultItemTitles, setSelectedVaultItemTitles] = useState<string[]>([])
   const [vaultPickerOpen, setVaultPickerOpen] = useState(false)
   const [vaultItemsForPicker, setVaultItemsForPicker] = useState<VaultItem[]>([])
   const [loadingVaultPicker, setLoadingVaultPicker] = useState(false)
@@ -261,6 +262,22 @@ export function AIWorkspaceWindow() {
     setVaultPickerOpen(false);
   }, []);
 
+  // Resolve vault item titles when selection changes
+  useEffect(() => {
+    if (selectedVaultItemIds.length === 0) {
+      setSelectedVaultItemTitles([]);
+      return;
+    }
+    window.workspace.vaultGetBatch(selectedVaultItemIds)
+      .then((items) => {
+        setSelectedVaultItemTitles(items.map((item) => item.title));
+      })
+      .catch((err) => {
+        console.warn("Failed to resolve vault item titles:", err);
+        setSelectedVaultItemTitles([]);
+      });
+  }, [selectedVaultItemIds]);
+
   const handleClearAllVaultItems = useCallback(() => {
     setSelectedVaultItemIds([]);
   }, []);
@@ -348,7 +365,7 @@ export function AIWorkspaceWindow() {
         console.warn("Failed to load AI settings:", err);
       }
 
-      if (effectiveWorkspaceId !== null && includeWorkspaceContext) {
+      if (includeWorkspaceContext) {
         try {
           const ctx = await window.workspace.buildWorkspaceContext(
             effectiveWorkspaceId,
@@ -362,7 +379,7 @@ export function AIWorkspaceWindow() {
         } catch (err) {
           console.warn("Failed to build workspace context:", err);
         }
-      } else if (effectiveWorkspaceId !== null && !includeWorkspaceContext) {
+      } else {
         setContext("");
       }
       setLoading(false);
@@ -452,7 +469,6 @@ export function AIWorkspaceWindow() {
   // ── Rebuild context when vault selection or workspace context toggle changes ─
   useEffect(() => {
     if (loading) return; // Skip during initial load
-    if (effectiveWorkspaceId === null) return;
 
     if (includeWorkspaceContext) {
       window.workspace.buildWorkspaceContext(
@@ -745,6 +761,19 @@ export function AIWorkspaceWindow() {
     [messages]
   );
 
+  // ── Context hint for composer ──────────────────────────────────────────
+  const contextHint = useMemo(() => {
+    const vaultCount = selectedVaultItemIds.length;
+    const vaultPart = vaultCount > 0 ? `知识库 ${vaultCount} 项` : "知识库 0 项";
+    if (!includeHistoryContext) {
+      return `无历史 · ${vaultPart} · 动态窗口`;
+    }
+    if (messages.length === 0) {
+      return `历史 0 条 · ${vaultPart} · 动态窗口`;
+    }
+    return `历史 ${messages.length} 条 · ${vaultPart} · 动态窗口`;
+  }, [messages.length, selectedVaultItemIds, includeHistoryContext]);
+
   // ── Send message / start streaming ─────────────────────────────────────
 
   const handleSend = useCallback(async (overrideText?: string) => {
@@ -774,12 +803,29 @@ export function AIWorkspaceWindow() {
       }
     }
 
+    // ── Resolve vault items at send time and rebuild context ──────────
+    let effectiveContext = context;
+    if (selectedVaultItemIds.length > 0) {
+      try {
+        const ctx = await window.workspace.buildWorkspaceContext(
+          effectiveWorkspaceId,
+          { vaultItemIds: selectedVaultItemIds }
+        );
+        if (ctx?.prompt) {
+          effectiveContext = ctx.prompt;
+        }
+      } catch (err) {
+        console.warn("Failed to rebuild context at send time, using stale context:", err);
+      }
+    }
+    // ── End vault resolution ─────────────────────────────────────────
+
     // Calculate context budget for attachment content
     const existingMessagesChars = messages.reduce(
       (sum, m) => sum + m.content.length,
       0
     );
-    const systemPromptChars = context.length;
+    const systemPromptChars = effectiveContext.length;
     const budget = calculateContextBudget(
       currentModelOption?.contextWindow ?? null,
       existingMessagesChars,
@@ -848,7 +894,7 @@ export function AIWorkspaceWindow() {
     const budgetedHistory = includeHistoryContext
       ? buildHistoryBudget(
           historyMessages,
-          context,
+          effectiveContext,
           userContent,
           currentModelOption?.contextWindow ?? null
         )
@@ -864,7 +910,7 @@ export function AIWorkspaceWindow() {
     try {
       const { streamId: sid } = await window.workspace.aiWorkspace.startStream(
         updatedMessages,
-        context,
+        effectiveContext,
         selectedModel
       );
       setStreamId(sid);
@@ -878,10 +924,13 @@ export function AIWorkspaceWindow() {
     messages,
     streaming,
     context,
-    activeConversationId,
+    selectedVaultItemIds,
     effectiveWorkspaceId,
+    activeConversationId,
     conversations,
     selectedModel,
+    includeHistoryContext,
+    currentModelOption,
   ]);
 
   // ── Stop generation ─────────────────────────────────────────────────────
@@ -1276,6 +1325,7 @@ export function AIWorkspaceWindow() {
           slashMenuOpen={slashMenuOpen}
           slashCommands={filteredSlashCommands}
           activeSlashIndex={activeSlashIndex}
+          contextHint={contextHint}
           onSlashSelect={handleSlashSelect}
           onComposerChange={handleComposerChange}
           onKeyDown={handleKeyDown}

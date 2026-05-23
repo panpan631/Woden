@@ -42,7 +42,7 @@ interface AIWorkspaceMessageListProps {
   streamingContent: string;
   activeConversationId: string | null;
   copiedMessageId: string | null;
-  onCopyMessage: (messageId: string, content: string) => void;
+  onCopyMessage: (content: string, messageId: string) => void;
   onBookmarkMessage: (messageId: string, bookmarked: boolean) => void;
   onPinMessage: (messageId: string, pinned: boolean) => void;
   pinnedMessages: AIConversationMessage[];
@@ -209,7 +209,7 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
             <div
               className={cn(
                 msg.role === "user"
-                  ? "max-w-[620px] bg-[var(--sidebar-active)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
+                  ? "max-w-[620px] bg-[var(--user-bubble-bg)] text-[var(--text-primary)] rounded-2xl rounded-br-md px-4 py-2.5"
                   : "max-w-[760px] text-[var(--text-primary)]"
               )}
             >
@@ -230,7 +230,7 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
                   </p>
                   <button
                     type="button"
-                    onClick={() => onCopyMessage(msg.id, msg.content)}
+                    onClick={() => onCopyMessage(msg.content, msg.id)}
                     className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] bg-transparent border-none p-0 transition-colors"
                     title={copiedMessageId === msg.id ? "已复制" : "复制"}
                   >
@@ -263,13 +263,13 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
                     type="button"
                     onClick={() => onPinMessage(msg.id, !msg.isPinned)}
                     className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] bg-transparent border-none p-0"
-                    title={msg.isPinned ? "取消当前任务" : "设为当前任务"}
+                    title={msg.isPinned ? "取消任务" : "设为任务"}
                   >
                     <Target size={12} fill={msg.isPinned ? "currentColor" : "none"} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => onCopyMessage(msg.id, msg.content)}
+                    onClick={() => onCopyMessage(msg.content, msg.id)}
                     className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none p-0"
                   >
                     {copiedMessageId === msg.id ? "已复制" : "复制"}
@@ -340,7 +340,7 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
         const truncated = taskText.length > 60 ? taskText.slice(0, 60) + "…" : taskText;
         return (
           <div className="mx-12 mt-3 flex-shrink-0">
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-hover)] border border-[var(--content-border)] rounded-md text-[11px]">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--content-bg)] border border-[var(--content-border)] rounded-md shadow-sm text-[11px]">
               <Target size={11} className="text-[var(--accent)] flex-shrink-0" />
               <span className="font-medium text-[var(--text-secondary)] flex-shrink-0 select-none">
                 当前任务

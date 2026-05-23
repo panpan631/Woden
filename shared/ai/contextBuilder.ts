@@ -122,6 +122,9 @@ function buildVaultSection(items: VaultItem[]): string {
       : "(无摘要)";
     lines.push(`${i + 1}. 标题：${item.title}`);
     lines.push(`   类型：${typeLabel}`);
+    if (item.tags && item.tags.length > 0) {
+      lines.push(`   标签：${item.tags.join("、")}`);
+    }
     lines.push(`   摘要：${excerpt}`);
   });
 
@@ -129,6 +132,15 @@ function buildVaultSection(items: VaultItem[]): string {
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
+
+/**
+ * Options for buildMinimalWorkspaceContext.
+ */
+export interface MinimalWorkspaceContextOptions {
+  vaultItems?: VaultItem[];
+  maxTokens?: number;
+  contextInstruction?: string;
+}
 
 /**
  * Build the complete system prompt for an AI conversation.
@@ -173,6 +185,51 @@ export function buildWorkspaceContext(
   rawSections.push({
     name: "通用指令",
     text: "如果用户的问题与此工作空间无关，你也可以作为通用 AI 助手回答。请给出简洁、可执行的建议。"
+  });
+
+  // Apply token limit
+  const finalSections = applyTokenLimit(rawSections, maxTokens);
+
+  // Build output
+  const prompt = finalSections.map((s) => s.text).join("\n\n");
+  const estimatedTokens = estimateTokens(prompt);
+
+  return {
+    prompt,
+    estimatedTokens,
+    sections: finalSections.map((s) => ({ name: s.name, chars: s.text.length }))
+  };
+}
+
+/**
+ * Build a minimal context prompt without a workspace.
+ *
+ * Used when the AI Workspace is opened from the sidebar/global entry
+ * (workspaceId = -1 / null) and the user has selected Vault items.
+ * Does not require workspace name, path, or description.
+ */
+export function buildMinimalWorkspaceContext(
+  options: MinimalWorkspaceContextOptions = {}
+): BuiltContext {
+  const maxTokens = options.maxTokens ?? 4000;
+  const contextInstruction = options.contextInstruction;
+
+  const rawSections: { name: string; text: string }[] = [
+    {
+      name: "身份设定",
+      text: contextInstruction ?? "你是通用 AI 助手。用户提供了以下参考资料，请结合这些信息回答用户的问题。"
+    },
+  ];
+
+  const vaultItems = options.vaultItems ?? [];
+  if (vaultItems.length > 0) {
+    rawSections.push({ name: "知识库引用", text: buildVaultSection(vaultItems) });
+  }
+
+  // Fallback instruction (always included)
+  rawSections.push({
+    name: "通用指令",
+    text: "如果用户的问题与参考资料无关，你也可以作为通用 AI 助手回答。请给出简洁、可执行的建议。"
   });
 
   // Apply token limit

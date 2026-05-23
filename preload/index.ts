@@ -124,7 +124,7 @@ const workspaceApi: WorkspaceApi = {
     ipcRenderer.invoke("chat:exportPdf", workspaceName, messages),
 
   // Context Builder
-  buildWorkspaceContext: (workspaceId: number, options?: { vaultItemIds?: string[]; maxTokens?: number }) =>
+  buildWorkspaceContext: (workspaceId: number | null, options?: { vaultItemIds?: string[]; maxTokens?: number }) =>
     ipcRenderer.invoke("context:buildWorkspaceContext", workspaceId, options),
 
   // Knowledge Vault

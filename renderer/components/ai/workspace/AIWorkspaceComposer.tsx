@@ -22,6 +22,8 @@ interface AIWorkspaceComposerProps {
   slashMenuOpen: boolean;
   slashCommands: SlashCommand[];
   activeSlashIndex: number;
+  /** Subtle one-line context hint rendered above the composer */
+  contextHint?: string;
   onSlashSelect: (id: string) => void;
   onComposerChange: (value: string) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
@@ -42,6 +44,7 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
     slashMenuOpen,
     slashCommands,
     activeSlashIndex,
+    contextHint,
     onSlashSelect,
     onComposerChange,
     onKeyDown,
@@ -128,8 +131,8 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
   return (
     <div
       className={cn(
-        "border-t border-[var(--content-border)] bg-white px-4 py-3 shrink-0 transition-all relative",
-        dragOver && "ring-2 ring-[var(--accent)] ring-inset bg-[var(--accent)]/5"
+        "shrink-0 px-4 py-3 pb-5 transition-all",
+        dragOver && "ring-2 ring-[var(--accent)] ring-inset rounded-lg"
       )}
     >
       {/* Drag-over hint */}
@@ -147,70 +150,89 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
         onSelect={onSlashSelect}
       />
 
-      {/* Attachment bar */}
-      {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-2">
-          {attachments.map((a, i) => (
-            <div
-              key={`${a.name}-${i}`}
-              className="flex items-center gap-1 bg-[var(--sidebar-active)] text-[var(--text-primary)] text-xs rounded px-2 py-1"
-            >
-              <Paperclip size={11} />
-              <span className="max-w-[140px] truncate">{a.name}</span>
-              <button
-                type="button"
-                onClick={() => onRemoveAttachment(i)}
-                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                title="移除附件"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ))}
+      {/* Context hint — subtle one-line status above composer */}
+      {contextHint && (
+        <div className="text-[10px] text-[var(--text-muted)] text-center mb-2 max-w-4xl mx-auto">
+          {contextHint}
         </div>
       )}
 
-      {/* Input row */}
-      <div className="flex items-end gap-2 py-2">
-        <button
-          type="button"
-          onClick={onPickFiles}
-          className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors"
-          title="添加附件"
+      {/* Centered composer container – GPT-style */}
+      <div className="max-w-[760px] mx-auto">
+        <div
+          className={cn(
+            "rounded-3xl border border-[var(--content-border)] bg-[var(--content-bg)] shadow-sm",
+            dragOver && "ring-2 ring-[var(--accent)] ring-inset"
+          )}
         >
-          <Paperclip size={16} />
-        </button>
-        <textarea
-          value={composerValue}
-          onChange={(e) => onComposerChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
-          rows={1}
-          className="flex-1 resize-none text-sm bg-transparent outline-none border-0 shadow-none appearance-none text-[var(--text-primary)] placeholder:text-[#9ca3af] min-h-[24px] max-h-[120px] py-0.5 focus:outline-none focus:ring-0 focus-visible:ring-0"
-          style={{ fieldSizing: "content" }}
-        />
-        {streaming ? (
-          <button
-            type="button"
-            onClick={onStopGeneration}
-            className="shrink-0 rounded-lg bg-red-500 p-1.5 text-white hover:bg-red-600 transition-colors"
-            title="停止生成"
-            aria-label="停止生成"
-          >
-            <Square size={16} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onSend}
-            disabled={!canSend || sending}
-            className="shrink-0 rounded-lg p-1.5 transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] disabled:text-[#d1d5db] disabled:cursor-not-allowed disabled:hover:bg-transparent"
-            title="发送"
-            aria-label="发送消息"
-          >
-            <Send size={16} />
-          </button>
-        )}
+          {/* Attachment bar */}
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-2 px-3 pt-3 pb-1">
+              {attachments.map((a, i) => (
+                <div
+                  key={`${a.name}-${i}`}
+                  className="flex items-center gap-1 bg-[var(--sidebar-active)] text-[var(--text-primary)] text-xs rounded px-2 py-1"
+                >
+                  <Paperclip size={11} />
+                  <span className="max-w-[140px] truncate">{a.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAttachment(i)}
+                    className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-none p-0 cursor-pointer"
+                    title="移除附件"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Input row */}
+          <div className="flex items-end gap-2 px-3 py-2.5">
+            <button
+              type="button"
+              onClick={onPickFiles}
+              className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] transition-colors bg-transparent border-none cursor-pointer"
+              title="添加附件"
+            >
+              <Paperclip size={16} />
+            </button>
+            <textarea
+              ref={textareaRef}
+              value={composerValue}
+              onChange={(e) => onComposerChange(e.target.value)}
+              onKeyDown={onKeyDown}
+              onContextMenu={handleContextMenu}
+              placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
+              rows={1}
+              className="flex-1 resize-none text-sm bg-transparent outline-none border-0 shadow-none appearance-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] min-h-[24px] max-h-[120px] py-0.5 focus:outline-none focus:ring-0 focus-visible:ring-0"
+              style={{ fieldSizing: "content" }}
+            />
+            {streaming ? (
+              <button
+                type="button"
+                onClick={onStopGeneration}
+                className="shrink-0 rounded-lg bg-red-500 p-1.5 text-white hover:bg-red-600 transition-colors border-none cursor-pointer"
+                title="停止生成"
+                aria-label="停止生成"
+              >
+                <Square size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSend}
+                disabled={!canSend || sending}
+                className="shrink-0 rounded-lg p-1.5 transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] disabled:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:hover:bg-transparent border-none cursor-pointer bg-transparent"
+                title="发送"
+                aria-label="发送消息"
+              >
+                <Send size={16} />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

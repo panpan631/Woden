@@ -19,12 +19,15 @@
   --main-bg: var(--color-bg);
   --content-bg: var(--color-bg);
   --sidebar-bg: var(--color-bg);
+  --user-bubble-bg: #f3f4f6;
+  --message-area-bg: #fafafa;
   --sidebar-border: var(--color-border);
   --sidebar-text: var(--color-text-primary);
   --sidebar-text-secondary: var(--color-text-muted);
   --sidebar-hover: var(--color-hover);
   --text-primary: var(--color-text-primary);
   --text-secondary: var(--color-text-muted);
+  --text-muted: var(--color-text-muted);
   --content-border: var(--color-border);
   --color-card-bg: #ffffff;
   --color-card-border: var(--color-border);
