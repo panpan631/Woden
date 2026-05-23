@@ -720,65 +720,72 @@ The format draft ensures architectural readiness for when the ecosystem is ready
 
 ---
 
-## 14. Future Architecture — Block-Based AI Output (Phase AI-Chat-Enhanced)
+## 14. Block-Based AI Output (Implemented — Renderer-Only)
 
-### Overview
+### Status: ✅ Implemented (Phase AI-Chat-Enhanced Sprint 4)
 
-The Block-Based AI Output system transforms the current monolithic AI message model into a structured, composable block architecture. Each AI response is segmented into one or more **Blocks**, where each Block is an independent, actionable knowledge unit.
+Block-based AI output is implemented as a **renderer-only markdown parsing layer**.
+Blocks are parsed deterministically from `message.content` at render time via
+`parseMessageBlocks()` in `renderer/components/ai/blocks/messageBlocks.ts`.
 
-### Architecture
+### Key Design Decisions
+- **No database persistence** — no `block_index` column, no block storage table
+- **No IPC changes** — blocks exist entirely in the renderer process
+- **Deterministic parsing** — same input always produces same blocks
+- **`message.content` remains single source of truth**
 
-```
-AI Stream Response
-  → Block Segmentation Engine
-      → Block 1 (text analysis)
-      → Block 2 (code snippet)
-      → Block 3 (actionable insight)
-  → Each Block has its own:
-      - ID, type, content, metadata
-      - Action menu (Copy, Save to Vault, Save to Skill, Export)
-```
+### Block Types
+- heading, paragraph, code, list, blockquote
 
-### Planned Modules (not yet implemented)
+### Implemented Files
+- `renderer/components/ai/blocks/messageBlocks.ts` — `parseMessageBlocks()`
+- `renderer/components/ai/blocks/AIOutputBlock.tsx` — per-block renderer
+- `renderer/components/ai/blocks/AIBlockToolbar.tsx` — copy/bookmark/save-to-vault toolbar
+- `tests/messageBlocks.test.ts`
 
-```
-shared/ai/
-  blockTypes.ts              — Block interface, block type enums, block metadata types
+### What Was NOT Implemented (by Design)
+- Database block storage
+- Block-level indexing for search
+- Structured block serialization beyond markdown content
+- Any main-process block awareness
 
-main/services/
-  blockSegmentationService.ts  — AI response → block segmentation logic
-  blockActionService.ts        — Block action dispatch (copy, save, export)
+---
 
-main/ipc/
-  blockHandlers.ts             — Block-related IPC handlers
+## 15. Knowledge Vault Text Pipeline
 
-renderer/components/ai/
-  BlockRenderer.tsx            — Render a single block with action menu
-  BlockActionMenu.tsx          — Per-block action buttons
-
-database/
-  blockRepository.ts           — Block persistence (optional caching)
-```
-
-### Data Flow
+### Pipeline Overview
 
 ```
-AI stream response received
-  → BlockSegmentationService segments content into Block[]
-  → Each Block rendered in BlockRenderer with BlockActionMenu
-  → User clicks action:
-      Copy → navigator.clipboard.writeText(block.content)
-      Save to Vault → IPC → vaultRepository.create(block)
-      Save to Skill → IPC → skillProjectRepository.saveBlock(block)
-      Export → IPC → conversationExporter.exportBlock(block, format)
+File Upload / Paste
+  → fileParser.ts (50k char truncation on save)
+  → SQLite vault_notes table (full truncated text stored)
+  → UI Preview (<PreviewCard>) — displays first 5,000 chars only
+  → AI Context Injection — manual references inject ~500-char excerpts
 ```
 
-### Integration Points
+### Layer 1: Parser Storage Limit
+- `main/services/fileParser.ts` truncates extracted text at **50,000 characters** before DB save
+- This is intentional for stability/performance in the current phase
+- Stored content is bounded, not infinite-length
 
-- **Knowledge Vault**: Blocks saved to vault become searchable notes with source reference back to the original conversation.
-- **Skill Steps**: Blocks can be attached to specific Skill project steps, building a reusable asset library per project.
-- **Export Pipeline**: Existing conversation export system extended to support per-block export in Markdown, Plain Text, and JSON.
+### Layer 2: UI Preview Truncation
+- Knowledge Vault preview UI only displays the **first 5,000 characters**
+- This is presentation-only — the full stored text (up to 50k) is unaffected
+- Expand/collapse behavior exists for longer notes
 
-### Rationale
+### Layer 3: AI Context Injection
+- When a user manually references Vault notes in AI Workspace, each referenced note injects **~500 characters** as an excerpt
+- AI currently uses summary-style context injection
+- Full-document semantic retrieval does **NOT** exist yet
 
-This architecture transforms Woden's AI output from a passive chat log into an active asset generation pipeline. Users can selectively capture, organize, and reuse AI-generated knowledge — a capability that generic AI chat tools do not provide.
+### Current Architecture Stance
+- Manual reference + excerpt injection
+- NOT a full semantic memory system
+- No vector search, no embedding-based retrieval, no chunking
+
+### Future Direction (记忆与技能飞轮)
+- Vault Context Budget — configurable token allocation per vault source
+- Deep reference mode — full document injection (within budget limits)
+- Smarter excerpt selection — heading-aware or keyword-based excerpt slicing
+- Chunked retrieval — split long documents into retrievable chunks
+- Semantic vault search — embedding-based similarity search

@@ -26,67 +26,73 @@ v9 Skill-Hub-v1 (6 providers, 27 models, 5 built-in skills)
 - Phase AI-Provider Enhancement: 6 providers (DeepSeek/OpenAI/Anthropic/Gemini/OpenRouter/Ollama), 27 models, Anthropic Messages API adapter, Gemini generateContent API adapter, OpenAI-compatible adapter for OpenAI/OpenRouter/Ollama, deepseekAdapter (retained), Provider settings UI (CRUD/enable/disable/set default/test), API key encryption, user-facing errors
 
 ## Current Focus
-**v1.0 Readiness** — 在 v1.0 发布前完成以下核心能力：
+**UI-Polish 收尾** — 完成 UI 打磨后进入记忆与技能飞轮阶段
 
-### 1. Phase Design-System (进行中)
-- renderer/styles/tokens.css 建立
-- 亮色/暗色完整变量定义
-- 所有组件迁移到 CSS 变量
+### 已完成的本阶段工作
+- WorkspaceCard 交互重设计
+- AI Chat 布局稳定化
+- Knowledge Vault 重建
+- Knowledge Vault note/link 添加流程稳定化
+- WorkspaceFormDialog 层级/焦点修复
+- AI Workspace 手动知识库引用
+- 批量删除支持
+- 重复启动 Toast 防护
+- useCopyFeedback 提取
 
-### 2. ~~Phase AI-Provider Enhancement~~ ✅ 已完成
-6 providers 支持、provider 配置持久化、AI 聊天可切换 provider、Workspace-AI 支持所有 providers、API key 安全加密、错误消息清晰。
+### 下一阶段：记忆与技能飞轮
 
-### 3. Phase Skill-Hub-v1 — ✅ 已完成
-增加多场景内置技能是采纳关键：
-- 内置 5 个高质量 Skill（PM/Writing/Research/Coding/Marketing）
-- Skill Hub 页面（类别过滤 + 搜索 + 技能卡片 + 详情面板）
-- 动态表单渲染 + AI 执行 + 结果渲染
-- 结果保存到 Workspace 对话历史
-- 技能注册表模式（shared/skills/builtins/）
-- 技能执行器（main/services/skillExecutor.ts）
+## Current Knowledge Vault Status
 
-### 4. Knowledge Vault × Skill Integration — 高优先级
-知识库与技能联动是 WD 核心差异化：
-- Skill 引用 Vault 内容
-- AI 输出保存到 Vault
-- Vault 内容构建 Skill 上下文
+### Stable
+- Note 创建/编辑
+- Link 创建
+- 批量删除
+- 不支持文件类型过滤
+- 手动 AI 引用
 
-### 5. Phase Foundation-Hardening
-- Error handling and graceful degradation
-- Backup and restore UX
-- Local skill usage analytics
-- Database migration framework
-- Onboarding review
-- Workspace Context quality improvement
+### Current Limitations
+- 50k parser 截断上限
+- 5k UI 预览截断上限
+- 500-char AI 注入摘要
+- 无语义检索
+- 无 chunking
+- 无 workspace-aware ranking
+
+### Knowledge Vault Text Pipeline
+
+1. **UI 预览截断** — Vault 预览 UI 仅显示前 5,000 字符（仅表现层，完整文本不受影响）
+2. **Parser 存储限制** — 文件解析器在 DB 保存前截断提取文本至 50,000 字符（当前阶段稳定性/性能考虑）
+3. **AI 上下文注入行为** — 手动 vault 引用每项注入约 500 字符摘要；AI 当前使用摘要式上下文注入
+4. **当前架构定位** — 使用「手动引用 + 摘要注入」，非「完整语义记忆系统」
+
+### 将来方向（记忆与技能飞轮阶段）
+- Vault Context Budget
+- 深度引用模式
+- 更智能的摘要选择
+- chunked retrieval
+- semantic vault search
 
 ## Upcoming Phases (按优先级排序)
 
-1. **Knowledge Vault × Skill Integration** — 知识库与技能联动（核心差异化）
+1. **记忆与技能飞轮** — 深度引用、语义检索、输出沉淀、Skill 结果自动入库
 2. **Phase Foundation-Hardening** — 基础加固
-3. **Skill Package Specification Draft** — 技能包格式文档（仅文档，不实现导入导出）
-4. **Phase Skill-Validator** — Agent Guardrails
-5. **Phase Skill-3** — AI 生成技能
-6. **Phase AI-Chat-Enhanced** — AI 对话增强
-7. **Phase Woden-Store** — 技能市场
-8. **Phase MCP-Plugin** — MCP 插件系统
-9. **v1.0 Release Preparation**
+3. **Phase Skill-Validator** — Agent Guardrails
+4. **Phase Skill-3** — AI 生成技能
+5. **Phase Woden-Store** — 技能市场
+6. **Phase MCP-Plugin** — MCP 插件系统
+7. **v1.0 Release Preparation**
 
 ## Strategic Priorities
 
 ### v1.0 Release-Critical
-1. **Multi-Provider AI Support** — 用户必须能选择自己的 AI Provider
-2. **Phase Skill-Hub-v1** — 多场景内置技能提升开箱即用体验
-3. **Knowledge Vault × Skill Integration** — AI 资产沉淀闭环
-4. **Foundation-Hardening** — 稳定性和错误处理
+1. **Multi-Provider AI Support** ✅ — 6 providers, 27 models
+2. **Phase Skill-Hub-v1** ✅ — 5 个内置技能
+3. **Knowledge Vault × Skill Integration** ✅ — 知识库与技能联动
+4. **UI-Polish 收尾** — 交互打磨
+5. **记忆与技能飞轮** — AI 资产沉淀深化
 
 ### v1.0 后（生态建设）
-- Skill Package (.wdskill) 导入导出 — 推迟至 v2.0，当前仅维护格式文档
+- Skill Package (.wdskill) 导入导出 — 推迟至 v2.0
 - Woden Store — 依赖技能生态成熟
 - MCP Plugin System — 依赖 Woden Store 生态
 - 技能安全层 — Store 上线前必须完成
-
-### 技术债务
-- Backup/Restore UX 完善
-- Database migration framework
-- Error boundary 覆盖
-- 统一主题变量迁移

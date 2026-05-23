@@ -1,130 +1,71 @@
 ---
 # Current Active Phase
 
-Phase UI-Polish (Next)
+Phase 记忆与技能飞轮 (Next — entering from UI-Polish 收尾)
 
-## Previous Phases
+## Completed Phases
 Phase Codebase Hardening - COMPLETE
 Phase AI-Chat-Enhanced - COMPLETE
 Phase Foundation-Hardening - COMPLETE
+Phase UI-Polish - COMPLETE
 
 ## Current Test Baseline
-- 45 test files
-- 661 / 661 tests passing
-
-## Latest Commit
-- d2da215e
+- 602 / 602 tests passing
 
 ---
 
-## Foundation-Hardening Status
+## UI-Polish Status (Completed)
 
-### Sprint 1 - Renderer Error Boundary [DONE] ✅ COMPLETE
-- Global AppErrorBoundary added
-- Mounted in renderer/main.tsx
-- AppErrorBoundary tests added
-- No IPC/preload/main/database changes
-
-### Sprint 2 - Backup/Restore UX + overwrite restore safety [DONE] ✅ COMPLETE
-
-#### Files Changed
-- `renderer/SettingsPage.tsx` — Added: Export Backup button, overwrite confirmation modal (typed "確認" confirmation), destructive warning listing all data categories, safety-backup-failed warning banner
-- `main/services/backupService.ts` — Added: safety backup guardrail before overwrite (auto-export to temp dir), `skipSafetyBackup` option in ImportOptions
-- `main/services/backupServiceHelpers.ts` — `clearCoreRepositories` already clears workspaces, vault entries, AND all conversations (global + workspace-scoped) via `listAllConversations` → `deleteConversation` loop. No changes needed — already correct.
-- `shared/backupTypes.ts` — `ImportOptions` already had `skipSafetyBackup?: boolean`
-- `tests/backupService.test.ts` — 35 tests total, covering all Sprint 2 scenarios
-
-#### Bug Fix Approach
-- **Overwrite clearing bug**: `clearCoreRepositories` already calls `conversationRepo.listAllConversations()` which returns ALL conversations regardless of workspace scope, then deletes each one via `deleteConversation`. This was already correct — the original implementation clears both global and workspace-scoped conversations. Test added to verify.
-- **Preview reliability**: `labelForDate()` helper in SettingsPage validates ISO dates before rendering, falls back to "不明" for invalid/missing dates. `hasAnyCounts()` helper detects all-zero previews and shows a warning banner.
-- **Overwrite safeguards**: Two-step confirmation — first the import preview modal, then a destructive warning modal requiring typed "確認" confirmation before executing.
-- **Backup-before-restore**: Before overwrite, `importBackup` auto-exports a safety backup to the temp directory. If it fails, overwrite is aborted with a clear error (`safetyBackupFailed: true`). User can bypass with `skipSafetyBackup: true`.
-
-#### Tests Added
-1. overwrite clears ALL conversations including workspace-scoped ones
-2. overwrite clears global conversations (workspaceId = null)
-3. overwrite aborts if safety backup fails (writeFile failure)
-4. overwrite aborts if safety backup fails (mkdir failure)
-5. skipSafetyBackup bypasses guardrail and proceeds
-6. previewImport returns correct counts for all categories
-7. previewImport handles zero-count data without confusion
-8. previewImport includes valid exportedAt date
-9. previewImport exposes version string
-10. exportBackup returns stats suitable for UI notice
-11. exportBackup returns error for toast on failure
-
-#### Final Test Counts
-- 44 test files, 653 tests passing
-- TypeScript: `tsc -p tsconfig.json --noEmit` — clean
-- TypeScript: `tsc -p tsconfig.node.json --noEmit` — clean
-- Backup file compatibility preserved (version "9" maintained)
-
-#### Deferred Follow-ups
-- No deferred items — Sprint 2 scope fully achieved
-
-### Sprint 3 - Database Migration Framework [DONE] ✅ COMPLETE
-- schema_version tracking added
-- migrationRunner implemented
-- database/migrations registry created
-- 001_initial no-op baseline migration
-- upgrade-path tests added
+- WorkspaceCard 交互重设计
+- AI Chat 布局稳定化
+- Knowledge Vault 重建
+- Knowledge Vault note/link 添加流程稳定化
+- WorkspaceFormDialog 层级/焦点修复
+- 手动 Knowledge Vault 引用（AI Workspace）
+- 批量删除支持
+- 重复启动 Toast 防护
+- useCopyFeedback 提取
 
 ---
 
-## Productization Order (after Foundation-Hardening)
+## 当前 Knowledge Vault 架构位
 
-1. UI-Polish
-   - visual consistency
-   - layout cleanup
-   - component style unification
-   - dark mode polish
-   - based on approved v0.app design direction
+### 稳定
+- Note 创建/编辑
+- Link 创建
+- 批量删除
+- 手动 AI 引用
 
-2. Memory-Intelligence
-   - Vault as long-term memory layer
-   - auto/assisted save important AI outputs to Vault
-   - associate Vault entries with workspace / conversation / skill
-   - allow AI chat to reference relevant Vault entries
-   - user controls what memory enters context
-   - do NOT implement knowledge graph yet
+### 当前限制
+- 50k parser 截断上限（fileParser.ts 在保存前截断）
+- 5k UI 预览截断上限（仅表现层）
+- 500-char AI 注入摘要（contextBuilder.ts）
+- 无语义检索
+- 无 chunking
+- 无 workspace-aware ranking
 
-3. Full Product QA
-   - full manual testing across all product modules
-   - identify functional bugs, UX logic bugs, confusing flows, and incomplete product paths
-   - fix product-level bugs before packaging
+### 架构定位
+- 「手动引用 + 摘要注入」
+- 非「完整语义记忆系统」
+- 无 vector search，无 embedding-based retrieval
 
-4. Windows Packaging
-   - build installer/package
-   - validate first-run install
-   - validate DeepSeek key setup
-   - validate local data persistence
-   - validate backup/restore and migration behavior
+---
 
-5. Local Beta Testing
-   - small group usage
-   - feedback collection
-   - crash/log export
-   - known issues list
+## 下一阶段：记忆与技能飞轮
 
-6. macOS Packaging
-   - deferred until Mac hardware is available
-   - validate macOS paths, permissions, Gatekeeper/signing behavior, and data location
+### 近期优先事项
+1. Dialog 替换向导
+2. AI 工作台引用选择器完善
+3. 显示参考了哪条记录
+4. Skill 执行结果自动入库
+5. AI 输出一键沉淀优化
+6. 知识库内容一键转 Skill
 
-7. Skill-Validator
-
-8. Skill-3 — Natural Language Skill Builder
-
-9. Skill-4 — Skill Safety Layer
-
-10. Skill-5 — Multi-Skill Ecosystem
-
-11. Woden-Store
-
-12. MCP-Plugin
-
-13. Task-Agent 6A / 6B
-
-14. Autonomous Workflow v1
+### Planned Memory Improvements
+- 深度引用模式（完整文档替代摘要）
+- 引用内容预算控制
+- Chunked retrieval
+- Semantic vault search
 
 ---
 
@@ -133,7 +74,6 @@ Phase Foundation-Hardening - COMPLETE
 ### Sprint 1 - File Upload Enhancement [DONE]
 - PDF, TXT, MD, DOCX, CSV parsing via fileParser
 - Auto-truncation with token budget awareness
-- Vision-image support gated on model capability
 
 ### Sprint 2 - Slash Commands + Conversation Search [DONE]
 - /clear, /save, /export, /analyze slash commands
@@ -144,76 +84,59 @@ Phase Foundation-Hardening - COMPLETE
 - Filtered bookmark view
 
 ### Sprint 4 - Block-based AI Output [DONE]
-- AI messages are parsed into typed blocks at render time
+- AI messages parsed into typed blocks at render time
 - Block types: heading, paragraph, code, list, blockquote
 - Per-block toolbar: copy, bookmark (local-only), save to Vault
-- Implementation detail: blocks are renderer-only
-  - Parsed from message.content markdown via parseMessageBlocks()
-  - No block persistence in database
-  - No block_index column in messages table
-  - No DB schema changes, no IPC changes
-  - message.content remains source of truth
-  - Re-parsing is deterministic (stable block IDs)
+- Implementation: renderer-only, no DB persistence, message.content remains source of truth
 
 ### Sprint 5 - Skill Candidate fallback flow [DONE]
 - AI Output Block: Save as Skill Candidate button
-- Saves block content to Vault via window.workspace.vaultAddNote()
-- Stored as Vault note titled Skill Candidate - {preview}
-- Out of scope / deferred:
-  - No SkillStep model exists in codebase
-  - No skill:create / skill:addStep IPC handler
-  - Full convert Vault note to Skill Step flow not yet implemented
-  - Manual Skill creation remains user-driven
+- Saves block content to Vault
+
+---
+
+## Productization Order (after 记忆与技能飞轮)
+
+1. Foundation-Hardening — 基础加固
+2. Skill-Validator — Agent Guardrails
+3. Skill-3 — Natural Language Skill Builder
+4. Woden-Store — 技能市场
+5. MCP-Plugin — MCP 插件系统
+6. v1.0 Release Preparation
 
 ---
 
 ## Deferred Notes
 
-- Skill Center content taxonomy refresh is deferred to Skill-Enhanced
-- Current Skill Hub cards may still reflect early product-thinking framework content
-- Do not rewrite Skill Center content before Skill architecture redesign
-- Packaging happens after UI-Polish, Memory-Intelligence, and Full Product QA
-- macOS packaging is deferred until Mac hardware is available
-- Intelligence Feeds / external source watching can be considered later under Memory-Intelligence or after Local Beta
 - Knowledge graph is explicitly deferred; first memory implementation should be Vault-based
+- macOS packaging is deferred until Mac hardware is available
+- Package happens after 记忆与技能飞轮 + Foundation-Hardening + Full Product QA
 
 ---
 
 ## Deferred from Earlier Phases (still open)
 
-- AIWorkspaceWindow hook extraction (useAIWorkspaceStream, useAIWorkspaceConversations)
-- aiConversationRepository ConversationOps/MessageOps extraction
+- AIWorkspaceWindow hook extraction
+- aiConversationRepository extraction
 - FileReadResult extraction from shared/types.ts
 - Core entity types extraction from shared/types.ts
 - main/chatHistory.ts cleanup
 - sendAiMessage / ai:sendMessage migration
 - Normalize IPC boundaries
 - Unify SkillDetailLayout
-- SkillFormRenderer.tsx 600+ lines
+- SkillFormRenderer.tsx > 600 lines
 
 ## Known Technical Debt (Accepted)
 
 ### Type-only Circular Dependencies
 Status: Deferred intentionally. Not a blocker.
 
-1. shared/types.ts <-> shared/ai/windowTypes.ts
-   - Nature: type-only circular dependency
-   - Runtime risk: none
-   - Root cause: FileReadResult defined in shared/types.ts, referenced back by windowTypes.ts
-   - Fix: extract FileReadResult to shared/fileTypes.ts
-   - Deferred to: AI-Chat-Enhanced (AI type restructuring)
-
-2. shared/types.ts <-> shared/backupTypes.ts
-   - Nature: type-only circular dependency
-   - Runtime risk: none
-   - Root cause: core entities (Workspace, VaultItem, etc.) concentrated in shared/types.ts
-   - Fix: extract core entities to shared/coreTypes.ts
-   - Deferred to: AI-Chat-Enhanced or shared type restructuring
+1. shared/types.ts <-> shared/ai/windowTypes.ts — type-only, no runtime risk
+2. shared/types.ts <-> shared/backupTypes.ts — type-only, no runtime risk
 
 ### Rule
 - Do not attempt to resolve these cycles in current phase
 - New code must not add AI-window or backup domain types to shared/types.ts
-- Revisit when AI type structure is redesigned
 
 ---
 
