@@ -21,7 +21,7 @@ export function AddItemDialog({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/35 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/35 backdrop-blur-sm">
       <div
         className="w-[280px] rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
         onClick={(e) => e.stopPropagation()}

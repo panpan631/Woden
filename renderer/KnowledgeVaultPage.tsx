@@ -74,6 +74,12 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     try {
       const vaultItems = await window.workspace.vaultList();
       setItems(vaultItems);
+      // Re-sync selectedItem with the reloaded list to keep it from going stale
+      setSelectedItem((prev) => {
+        if (!prev) return null;
+        const match = vaultItems.find((i) => i.id === prev.id);
+        return match ?? null;
+      });
       setSearchResults(null);
     } catch (err) {
       console.error("Failed to load vault items:", err);
@@ -84,7 +90,13 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
   useEffect(() => { void loadItems(); }, []);
 
-  // ── Filtered list ─────────────────────────────────────────────────────────
+  // ── Derived display list ──────────────────────────────────────────────────
+  // Single display pipeline: base items → type filter → tag filter → local keyword filter.
+  //
+  // When searchResults are active they take precedence over filteredItems.
+  // However, if the user changes a filter (type tab or tag) while searchResults are
+  // visible, we clear searchResults so the local filter pipeline updates immediately.
+  // This avoids stale searchResults blocking filter changes.
 
   const filteredItems = useMemo(() => {
     let list = items;
@@ -262,17 +274,22 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
       setUrlInputError("请输入有效的 URL");
       return;
     }
+    // Normalize: if no protocol, prefix https://
+    let normalized = trimmed;
+    if (!/^https?:\/\//i.test(normalized)) {
+      normalized = "https://" + normalized;
+    }
     // Basic URL validation
     try {
-      new URL(trimmed);
+      new URL(normalized);
     } catch {
-      setUrlInputError("请输入有效的 URL（以 http:// 或 https:// 开头）");
+      setUrlInputError("请输入有效的 URL");
       return;
     }
     setAddingItem("url");
     setUrlInputError(null);
     try {
-      const item = await window.workspace.vaultAddUrl(trimmed);
+      const item = await window.workspace.vaultAddUrl(normalized);
       if (item) setItems((prev) => [item, ...prev]);
       setShowUrlDialog(false);
       setUrlInput("");
@@ -319,6 +336,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     } catch (err) {
       console.error("Save note failed:", err);
       setSaveError("笔记保存失败，请重试。");
+      throw err;
     }
   }
 
@@ -341,6 +359,32 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     } catch (err) {
       console.error("Update note failed:", err);
       setSaveError("笔记保存失败，请重试。");
+      throw err;
+    }
+  }
+
+  async function handleExpandedNoteSave(title: string, content: string) {
+    if (selectedItem?.type !== "note") return;
+
+    const noteId = selectedItem.id;
+
+    try {
+      const updated = await window.workspace.vaultUpdateNote(noteId, title, content);
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === noteId ? { ...i, title: updated.title, extractedText: updated.extractedText } : i
+        )
+      );
+      setSelectedItem((prev) =>
+        prev?.id === noteId ? { ...prev, title: updated.title, extractedText: updated.extractedText } : prev
+      );
+      setHasUnsavedChanges(false);
+      setSaveError(null);
+      setExpandedEditorOpen(false);
+    } catch (err) {
+      console.error("Update note failed:", err);
+      setSaveError("笔记保存失败，请重试。");
+      throw err;
     }
   }
 
@@ -431,16 +475,19 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
   // ── Tags save ─────────────────────────────────────────────────────────────
 
-  async function handleSaveTags(tags: string[]) {
+  async function handleSaveTags(tags: string[]): Promise<void> {
     if (!selectedItem) return;
     try {
       await window.workspace.vaultUpdate(selectedItem.id, { tags });
+      const updated = { ...selectedItem, tags };
       setItems((prev) =>
-        prev.map((i) => (i.id === selectedItem.id ? { ...i, tags } : i))
+        prev.map((i) => (i.id === updated.id ? updated : i))
       );
-      setSelectedItem((prev) => prev ? { ...prev, tags } : null);
+      setSelectedItem(updated);
     } catch (err) {
       console.error("Save tags failed:", err);
+      // Rethrow so TagEditorDialog can catch and keep dialog open
+      throw err;
     }
   }
 
@@ -458,9 +505,51 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     return c;
   }, [items]);
 
-  // ── Render ────────────────────────────────────────────────────────────────
+  // ── Single display source ─────────────────────────────────────────────────
+  // Prefer searchResults when active, otherwise fall through to local filters.
+  // Whenever a filter changes (type tab, tag chip) we setSearchResults(null)
+  // so the local filteredItems pipeline takes effect immediately.
 
   const displayItems: (VaultItem | VaultSearchResult)[] = searchResults ?? filteredItems;
+
+  // ── Tag chip component (neutral, pill-style) ──────────────────────────
+
+  function TagChip({
+    tag,
+    active,
+    onClick,
+    maxWidth,
+    small,
+  }: {
+    tag: string;
+    active?: boolean;
+    onClick?: (e: React.MouseEvent) => void;
+    maxWidth?: number;
+    small?: boolean;
+  }) {
+    return (
+      <button
+        onClick={onClick}
+        className={cn(
+          "inline-flex items-center gap-0.5 rounded-full border font-medium transition-colors",
+          small
+            ? "px-1.5 py-px text-[9px] leading-none"
+            : "px-2 py-0.5 text-[10px] leading-tight",
+          active
+            ? "border-zinc-400 bg-zinc-200 text-zinc-700"
+            : "border-zinc-200 bg-zinc-50 text-zinc-500 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-700",
+          maxWidth && `max-w-[${maxWidth}px]`
+        )}
+        style={maxWidth ? { maxWidth } : undefined}
+        title={tag}
+      >
+        <span className={cn("truncate", maxWidth ? `max-w-[${maxWidth - 12}px]` : "")}
+          style={maxWidth ? { maxWidth: maxWidth - 12, display: "inline-block" } : undefined}>
+          {tag}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-white">
@@ -489,6 +578,19 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
+      {filterTag && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-2">
+          <span className="text-[11px] font-medium text-zinc-500">筛选：</span>
+          <TagChip tag={filterTag} active onClick={() => { setFilterTag(null); setSearchResults(null); }} small />
+          <button
+            onClick={() => { setFilterTag(null); setSearchResults(null); }}
+            className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
+          >
+            清除
+          </button>
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1">
         {/* ── Side panel ── */}
         <div className="flex w-[360px] shrink-0 flex-col border-r border-[var(--color-border)]/60">
@@ -515,7 +617,11 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
             {(["all", "file", "url", "note"] as const).map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  setActiveTab(tab);
+                  // Clear search results so local filter pipeline takes effect immediately
+                  setSearchResults(null);
+                }}
                 className={cn(
                   "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
                   activeTab === tab
@@ -528,32 +634,6 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
               </button>
             ))}
           </div>
-
-          {/* Tag filter */}
-          {allTags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 border-b border-zinc-100 px-3 py-2">
-              {filterTag && (
-                <button
-                  onClick={() => setFilterTag(null)}
-                  className="inline-flex items-center gap-0.5 rounded-md bg-zinc-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 hover:bg-zinc-300"
-                >
-                  <X size={9} /> {filterTag}
-                </button>
-              )}
-              {allTags.map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => setFilterTag(filterTag === tag ? null : tag)}
-                  className={cn(
-                    "rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-                    filterTag === tag ? "bg-violet-200 text-violet-800" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
-                  )}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          )}
 
           {/* Bulk action bar */}
           {selectedIds.size > 0 && (
@@ -596,7 +676,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                     </p>
                     <div className="mt-4 flex flex-col gap-1.5 text-[11px] text-zinc-300">
                       <span>📄 添加 PDF、Word、TXT 等文件</span>
-                      <span>🔗 保存网页链接自动抓取内容</span>
+                      <span>🔗 保存网页链接便于后续访问</span>
                       <span>📝 创建笔记记录想法和发现</span>
                     </div>
                   </>
@@ -638,8 +718,8 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                           className={cn(
                             "flex h-[18px] w-[18px] items-center justify-center rounded border-2 transition-colors",
                             isChecked
-                              ? "border-violet-500 bg-violet-500"
-                              : "border-zinc-300 opacity-0 group-hover:opacity-100 hover:border-violet-400"
+                              ? "border-zinc-500 bg-zinc-500"
+                              : "border-zinc-300 opacity-0 group-hover:opacity-100 hover:border-zinc-400"
                           )}
                         >
                           {isChecked && (
@@ -674,16 +754,32 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                           </p>
                         )}
                         <div className="mt-1.5 flex items-center gap-1.5">
+                          {/* Type badge — distinct neutral style */}
                           <Badge
-                            variant={item.type === "file" ? "blue" : item.type === "url" ? "emerald" : "violet"}
-                            className="text-[9px] px-1.5 py-0 leading-none"
+                            variant={item.type === "file" ? "file" : item.type === "url" ? "url" : "note"}
+                            className="shrink-0"
                           >
                             {typeLabel(item.type)}
                           </Badge>
+                          {/* User tags — chip style, max 2 +N */}
                           {item.tags.length > 0 && (
-                            <span className="truncate text-[9px] text-zinc-400">
-                              {item.tags.slice(0, 2).join(", ")}{item.tags.length > 2 && "…"}
-                            </span>
+                            <div className="flex items-center gap-1 overflow-hidden">
+                              {item.tags.slice(0, 2).map((tag) => (
+                                <TagChip
+                                  key={tag}
+                                  tag={tag}
+                                  active={filterTag === tag}
+                                  onClick={(e) => { e.stopPropagation(); setFilterTag(filterTag === tag ? null : tag); setSearchResults(null); }}
+                                  small
+                                  maxWidth={80}
+                                />
+                              ))}
+                              {item.tags.length > 2 && (
+                                <span className="text-[9px] font-medium text-zinc-400 leading-none shrink-0">
+                                  +{item.tags.length - 2}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -704,7 +800,9 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="text-zinc-400">{typeIcon(selectedItem.type, 16)}</span>
                   <h3 className="truncate text-sm font-semibold text-zinc-900">{selectedItem.title}</h3>
-                  <Badge variant="default">{typeLabel(selectedItem.type)}</Badge>
+                  <Badge variant={selectedItem.type === "file" ? "file" : selectedItem.type === "url" ? "url" : "note"}>
+                    {typeLabel(selectedItem.type)}
+                  </Badge>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {/* Type-specific primary actions */}
@@ -744,20 +842,21 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
               {/* Preview body */}
               <div className="min-h-0 flex-1 overflow-auto bg-white">
+                {/* Detail header tags — all tags, neutral style */}
                 {selectedItem.tags.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-50 px-5 py-2.5">
-                    <Tag size={11} className="text-zinc-400" />
+                    <Tag size={11} className="text-zinc-400 shrink-0" />
                     {selectedItem.tags.map((tag) => (
-                      <button
+                      <TagChip
                         key={tag}
-                        onClick={() => setFilterTag(filterTag === tag ? null : tag)}
-                        className={cn(
-                          "rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-                          filterTag === tag ? "bg-violet-200 text-violet-800" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
-                        )}
-                      >
-                        {tag}
-                      </button>
+                        tag={tag}
+                        active={filterTag === tag}
+                        onClick={() => {
+                          setFilterTag(filterTag === tag ? null : tag);
+                          setSearchResults(null);
+                        }}
+                        small
+                      />
                     ))}
                   </div>
                 )}
@@ -782,7 +881,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                       {selectedItem.type === "file" ? (
                         <><FileText size={24} className="mb-2 text-zinc-200" /><p>文件尚未解析</p><p className="mt-1">点击「重新读取」按钮解析文件内容</p></>
                       ) : selectedItem.type === "url" ? (
-                        <><Globe size={24} className="mb-2 text-zinc-200" /><p>链接尚未抓取</p><p className="mt-1">保存时将自动抓取页面内容</p></>
+                        <><Globe size={24} className="mb-2 text-zinc-200" /><p>链接内容尚未保存</p><p className="mt-1">当前仅保存链接地址，可稍后打开访问</p></>
                       ) : (
                         <><StickyNote size={24} className="mb-2 text-zinc-200" /><p>笔记内容为空</p><p className="mt-1">点击「编辑」按钮添加笔记内容</p></>
                       )}
@@ -835,9 +934,9 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         onSave={(title, content) => {
           setSaveError(null);
           if (noteEditorMode === "edit" && selectedItem?.type === "note") {
-            void handleUpdateNote(selectedItem.id, title, content);
+            return handleUpdateNote(selectedItem.id, title, content);
           } else {
-            void handleSaveNewNote(title, content);
+            return handleSaveNewNote(title, content);
           }
         }}
         onClose={() => {
@@ -852,12 +951,9 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
         open={expandedEditorOpen}
         title={expandedEditorTitle}
         content={expandedEditorContent}
-        onSave={(title, content) => {
+        onSave={async (title, content) => {
           setSaveError(null);
-          if (selectedItem?.type === "note") {
-            void handleUpdateNote(selectedItem.id, title, content);
-            setExpandedEditorOpen(false);
-          }
+          await handleExpandedNoteSave(title, content);
         }}
         onClose={() => {
           setExpandedEditorOpen(false);
@@ -866,7 +962,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
       {/* URL input dialog */}
       {showUrlDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45" onClick={() => { setShowUrlDialog(false); setUrlInputError(null); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45">
           <div
             className="flex w-[420px] flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}
@@ -885,7 +981,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
             {urlInputError && (
               <p className="text-[11px] text-red-500">{urlInputError}</p>
             )}
-            <p className="text-[10px] text-zinc-400">输入网页链接，保存后将自动抓取页面标题和文本内容。</p>
+            <p className="text-[10px] text-zinc-400">输入网页链接的 URL 和标题，保存后可快速访问。</p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => { setShowUrlDialog(false); setUrlInputError(null); }}>
                 取消

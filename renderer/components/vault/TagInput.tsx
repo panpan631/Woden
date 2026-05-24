@@ -56,7 +56,7 @@ export function TagInput({
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(); } }}
-        placeholder="添加标签…"
+        placeholder="输入标签后按 Enter…"
         className="min-w-[60px] flex-1 border-0 bg-transparent text-[11px] text-zinc-500 outline-none placeholder:text-zinc-300"
       />
     </div>
