@@ -4,6 +4,7 @@
   "description": "Woden — Windows productivity tool built with Electron",
   "main": "dist-electron/main/index.js",
   "scripts": {
+    "dev:skill-creation-sim": "npx tsx scripts/devSkillCreationSimulation.ts",
     "dev": "concurrently \"npm:dev:renderer\" \"npm:dev:electron\"",
     "dev:renderer": "vite --host 127.0.0.1",
     "dev:electron": "wait-on http://127.0.0.1:5173 && tsc -p tsconfig.node.json && electron .",
