@@ -6,10 +6,20 @@
 - **Type**: Electron Desktop Application
 - **Tech Stack**: Electron + React + TypeScript + SQLite
 - **Repository**: `git@github.com:panpan631/woden.git`
-- **Current Version**: v9-skill-hub-v1
-- **Latest Tag**: v9-vault-skill-integration
+
+## Canonical Owner Docs
+
+- `docs/ai/CURRENT_TASK.md` — current phase, active implementation, blockers, and immediate priorities
+- `docs/ai/runtime/Woden_Runtime_Status.md` — runtime current status and Runtime Kernel milestone state
+- `docs/ai/Woden_Runtime_Roadmap_v2.md` — long-term runtime roadmap and future protocol sequencing
+- `docs/architecture/ARCHITECTURE.md` — detailed architecture boundaries and directory rules
+- `docs/ai/Woden_Development_Rules.md` — development rules, do/do-not rules, and execution discipline
+- `docs/ai/WODEN_PRODUCT_VISION.md` — long-term product positioning and differentiation
 
 ## 🏗️ Architecture
+
+This document keeps only the high-level architecture orientation needed by a new AI window.
+Detailed boundary rules and historical architecture audit material are owned by `docs/architecture/ARCHITECTURE.md`.
 
 ```
 renderer/          React UI (Vite + Tailwind)
@@ -61,22 +71,6 @@ Service calls:   skillExecutor.execute() → aiClient.chat()
 Returns:         SkillExecuteResult → preload → renderer
 ```
 
-## 📊 Current Baseline
-
-- **Test files**: 51
-- **Tests passing**: 703 / 703
-- **TypeScript**: Clean compile (both `tsconfig.json` and `tsconfig.node.json`)
-- **Build**: `npm run build` passes
-
-## 🔖 Completed Phases
-
-| Phase | Tag | Status |
-|---|---|---|
-| Skill Hub v1 | v9-skill-hub-v1 | ✅ |
-| Vault × Skill Integration | v9-vault-skill-integration | ✅ |
-| Codebase Hardening | hardening-v1 | ✅ |
-| Official Skill Registry & Skill Center Stabilization | — | ✅ |
-
 ## 🧩 Official Skill Registry
 
 ### Source of Truth
@@ -102,18 +96,6 @@ shared/skills/builtins/
 - Database (may store user/custom state later, not authoritative)
 - Renderer-local caches
 
-### Current Official Skills
-| Skill | File | Description |
-|-------|------|-------------|
-| 产品思考框架 | `pmThinkingHub.ts` | PM thinking framework |
-| *Future* | — | Local first, remote later, Store deferred |
-
-### Future Direction
-1. Local official skills (current)
-2. Remote official skill updates (next)
-3. Skill Store / upload / share / marketplace (deferred to v2.0)
-4. User skill creation (deferred)
-
 ### Vault Rules
 - Note content limit: **500KB**
 - File uploads NOT blocked by note limit
@@ -136,47 +118,21 @@ shared/skills/builtins/
 - The intended flow is: User Goal -> SafeTaskSpec -> Runtime Plan -> Execution.
 - Do not regress to: User Goal -> Prompt -> AI freely writes and executes.
 - Task Graph must not be implemented yet because it is a Runtime Orchestrator layer.
-- Current phase is still Runtime Kernel stabilization.
-- Stabilize SafeTaskSpec, Risk, Repair, Approval, Audit, and Runtime Boundary first.
-- Next sequence: SafeTaskSpec Normalizer -> Runtime Mapper -> Skill Center AI Entry -> Runtime Plan -> Controlled Repair Loop -> Audit / Replay / Rollback -> Task Graph Runtime.
 - Most important principle:
   Woden's goal is not to make AI more free.
   Woden's goal is that even when AI makes mistakes, the runtime does not lose control.
 
 ## 🧩 Stable Runtime Kernel Layers
 
-The following Runtime Kernel layers are stable in v0 as of the Runtime Mapper v0 checkpoint:
+At a stable concept level, the Runtime Kernel is the protocol layer between AI output and any future execution layer.
+Its core concepts are:
+- SafeTaskSpec
+- SafeTaskSpec Parser
+- SafeTaskSpec Normalizer
+- Runtime Mapper
+- RuntimePlan
 
-| Layer | File | Role |
-|---|---|---|
-| SafeTaskSpec | `shared/safeTaskSpec.ts` | Core safe-task schema: types, defaults, validation |
-| SafeTaskSpec Parser | `shared/safeTaskSpecParser.ts` | AI-generated JSON → SafeTaskSpec with enum/safety validation |
-| SafeTaskSpec Normalizer | `shared/safeTaskSpecNormalizer.ts` | Deterministic normalization: trimming, dedup, size limits |
-| Runtime Mapper | `shared/runtimeMapper.ts` | Protocol compiler: normalized SafeTaskSpec → frozen RuntimePlan |
-| RuntimePlan | `shared/runtimePlan.ts` | Deterministic execution contract: immutable, frozen at compile time |
-
-### Runtime Kernel Protocol Properties
-
-- **RuntimePlan is the deterministic protocol compiler output.** Execution must later consume RuntimePlan only.
-- **RuntimePlan must not include:** prompt text, AI reasoning, scripts, commands, UI fields, IPC payloads, filesystem metadata, execution results, or timestamps.
-- **Repair policy is placeholder-only in v0** (abort-only; no retry/rollback yet).
-- **Runtime Mapper v0 is not wired to UI, IPC, or execution yet.**
-
-### Layer Dependency Graph
-
-```
-AI Response Text
-    ↓
-SafeTaskSpec Parser          (parseSafeTaskSpecJson)
-    ↓
-SafeTaskSpec Normalizer      (normalizeSafeTaskSpec)
-    ↓
-Runtime Mapper               (mapSafeTaskSpecToRuntimePlan)
-    ↓
-RuntimePlan                  (deep frozen, immutable)
-    ↓
-[Future: Execution Layer]    (consumes RuntimePlan only)
-```
+Detailed runtime milestone state, wiring status, and protocol maturity are owned by `docs/ai/runtime/Woden_Runtime_Status.md`.
 
 ## 📝 Phase Conventions
 
