@@ -139,6 +139,12 @@ export function GenericSkillForm({
         <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
           {fields.filter((f) => f.required && values[f.id]?.trim()).length} / {fields.filter((f) => f.required).length} 必填项
         </span>
+        {/* TODO: remove debug */}
+        <pre className="text-[10px] break-all" style={{ color: "var(--text-secondary)", maxWidth: "100%", overflow: "hidden" }}>
+fieldIds={JSON.stringify(fields.map(f=>f.id))}
+values={JSON.stringify(values)}
+canSubmit={String(canSubmit)}
+        </pre>
         <Button
           variant="primary"
           size="sm"

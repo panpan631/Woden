@@ -220,6 +220,9 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
               }}
               onSave={handleSave}
               onSaveToVault={handleSaveToVault}
+              executeScript={async ({ code, language }) => {
+                return window.workspace.skills.executeScript(code, language);
+              }}
             />
           </div>
         </div>

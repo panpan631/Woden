@@ -12,9 +12,15 @@ import { formatVaultNotesForPrompt } from "../../shared/skills/vaultContext";
 import type { VaultItem } from "../../shared/types";
 import type { VaultRepository } from "../../database/vaultRepository";
 import type { HubSkillDefinition, SkillExecuteRequest, SkillExecuteResult } from "../../shared/skills/types";
+import { runTool, createElectronToolRunnerDeps } from "../services/toolRunner";
+import * as path from "node:path";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import { app } from "electron";
 
 const SKILL_EXECUTION_CHANNELS = {
   EXECUTE: "skill:execute",
+  EXECUTE_SCRIPT: "skill:executeScript",
   GET_HUB_DEFINITION: "skill:getHubDefinition",
   LIST_HUB_SKILLS: "skill:listHubSkills",
   LIST_BUILTIN_SKILLS: "skill:listBuiltinSkills",
@@ -73,6 +79,92 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
       }
 
       return executeSkill(skill, request.formValues, vaultContext);
+    },
+  );
+
+  // ── Phase Skill-Script-v0: Execute a script code block ──────────────────
+  ipcMain.handle(
+    SKILL_EXECUTION_CHANNELS.EXECUTE_SCRIPT,
+    async (_event, params: { code: string; language: "python" | "powershell" | "bat" }): Promise<{ success: boolean; output: string; error?: string }> => {
+      // Validate language allowlist
+      const ALLOWED_LANGUAGES = ["python", "powershell", "bat"] as const;
+      if (!ALLOWED_LANGUAGES.includes(params.language)) {
+        return { success: false, output: "", error: `不支持的脚本语言: ${params.language}` };
+      }
+
+      // Reject empty code
+      if (!params.code || params.code.trim().length === 0) {
+        return { success: false, output: "", error: "脚本代码为空" };
+      }
+
+      // Map language to file extension
+      const EXTENSIONS: Record<string, string> = {
+        python: "py",
+        powershell: "ps1",
+        bat: "bat",
+      };
+
+      const ext = EXTENSIONS[params.language];
+      const timestamp = Date.now();
+      const fileName = `woden_skill_${timestamp}.${ext}`;
+
+      // Write temp file
+      const tempDir = os.tmpdir();
+      const tempFilePath = path.join(tempDir, fileName);
+
+      let tempFileCreated = false;
+
+      try {
+        fs.writeFileSync(tempFilePath, params.code, "utf-8");
+        tempFileCreated = true;
+
+        // Determine working directory
+        let workingDir: string | undefined;
+        try {
+          const projectFolder = app.getPath("documents");
+          workingDir = projectFolder || tempDir;
+        } catch {
+          workingDir = tempDir;
+        }
+
+        // Use toolRunner runTool with type: "script" and target = temp file path
+        const deps = createElectronToolRunnerDeps();
+        const scriptTool: import("../../shared/types").WorkspaceTool = {
+          id: `__skill_script_${timestamp}`,
+          name: fileName,
+          type: "script",
+          target: tempFilePath,
+          createdAt: new Date().toISOString(),
+        };
+
+        // Run with timeout
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("执行超时 (30秒)")), 30_000)
+        );
+
+        const result = await Promise.race([
+          runTool(scriptTool, workingDir, deps),
+          timeoutPromise,
+        ]);
+
+        if (result.success) {
+          return { success: true, output: result.output };
+        } else {
+          return { success: false, output: "", error: result.output };
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        return { success: false, output: "", error: errorMsg };
+      } finally {
+        // Clean up temp file
+        if (tempFileCreated) {
+          try {
+            fs.unlinkSync(tempFilePath);
+          } catch {
+            // Ignore cleanup errors
+          }
+        }
+      }
     },
   );
 }

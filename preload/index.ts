@@ -29,6 +29,9 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("skill:hide", id),
     listHiddenIds: () =>
       ipcRenderer.invoke("skill:listHiddenIds"),
+    /** Phase Skill-Script-v0: Execute a script code block and return output. */
+    executeScript: (code: string, language: "python" | "powershell" | "bat") =>
+      ipcRenderer.invoke("skill:executeScript", { code, language }),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

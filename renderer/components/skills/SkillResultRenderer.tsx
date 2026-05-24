@@ -8,11 +8,17 @@
  * - Empty state
  * - Markdown + structured metadata rendering
  * - Save to Workspace conversation history
+ * - Script preview & execution for supported code blocks
  */
+import { useCallback } from "react";
 import { CheckCircle, AlertTriangle, RefreshCw, FileText, Save, Brain, Archive } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { MarkdownRenderer } from "../ai/MarkdownRenderer";
+import { ScriptPreview, detectScriptBlocks } from "./ScriptPreview";
+import type { ScriptCandidate } from "./ScriptPreview";
+
+// ── Public types ──────────────────────────────────────────────────────────
 
 export interface SkillResultMetadata {
   skillId: string;
@@ -33,6 +39,14 @@ export interface SkillResultRendererProps {
   onRetry?: () => void;
   onSave?: () => void;
   onSaveToVault?: () => void;
+  executeScript?: (input: {
+    code: string;
+    language: "python" | "powershell" | "bat";
+  }) => Promise<{
+    success: boolean;
+    output: string;
+    error?: string;
+  }>;
 }
 
 export function SkillResultRenderer({
@@ -45,7 +59,28 @@ export function SkillResultRenderer({
   onRetry,
   onSave,
   onSaveToVault,
+  executeScript,
 }: SkillResultRendererProps) {
+  // ── Detect script candidates from content ──────────────────────────────
+  const scriptCandidates = content ? detectScriptBlocks(content) : [];
+
+  const handleScriptExecute = useCallback(
+    async (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => {
+      if (!executeScript) {
+        return { success: false, output: "", error: "脚本执行不可用" };
+      }
+      return executeScript({ code: candidate.code, language: candidate.language });
+    },
+    [executeScript],
+  );
+
+  const handleScriptCancel = useCallback(
+    (_candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => {
+      // No-op: execution state is managed locally in ScriptPreview
+    },
+    [],
+  );
+
   // ── Loading State ───────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -161,6 +196,15 @@ export function SkillResultRenderer({
       <div className="prose prose-sm max-w-none">
         <MarkdownRenderer content={content} />
       </div>
+
+      {/* Script Preview — shown below markdown if code blocks detected */}
+      {scriptCandidates.length > 0 && (
+        <ScriptPreview
+          candidates={scriptCandidates}
+          onExecute={handleScriptExecute}
+          onCancel={handleScriptCancel}
+        />
+      )}
     </Card>
   );
 }

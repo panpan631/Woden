@@ -1,6 +1,7 @@
 import React from "react";
 import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
 import { SkillFormRenderer } from "./SkillFormRenderer";
+import { SkillHubDetail } from "./SkillHubDetail";
 import type { SkillFormState } from "./skillPromptBuilder";
 
 interface SkillTabContentViewerProps {
@@ -17,7 +18,8 @@ interface SkillTabContentViewerProps {
 
 /**
  * Renders the content for a single skill tab.
- * Delegates to SkillFormRenderer for form-based skills.
+ * Routes pm_thinking to the multi-step form renderer,
+ * all other Hub skills to the generic SkillHubDetail.
  */
 export function SkillTabContentViewer({
   skill,
@@ -30,17 +32,26 @@ export function SkillTabContentViewer({
   onSaveAiAnalysis,
   onBackToList,
 }: SkillTabContentViewerProps) {
+  if (skill.id === "pm_thinking") {
+    return (
+      <SkillFormRenderer
+        skill={skill}
+        project={project}
+        modeId={modeId}
+        formData={formData}
+        onFormChange={onFormChange}
+        onProjectRename={onProjectRename}
+        onSave={onSave}
+        onSaveAiAnalysis={onSaveAiAnalysis}
+        onBackToList={onBackToList}
+      />
+    );
+  }
+
   return (
-    <SkillFormRenderer
-      skill={skill}
-      project={project}
-      modeId={modeId}
-      formData={formData}
-      onFormChange={onFormChange}
-      onProjectRename={onProjectRename}
-      onSave={onSave}
-      onSaveAiAnalysis={onSaveAiAnalysis}
-      onBackToList={onBackToList}
+    <SkillHubDetail
+      skillId={skill.id}
+      onBack={onBackToList}
     />
   );
 }

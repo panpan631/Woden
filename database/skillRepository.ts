@@ -10,7 +10,14 @@ import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.j
 import type { SkillDefinition } from "../shared/skills/types";
 import { runMigrations } from "./migrationRunner";
 
-// Official/built-in skill definitions are maintained in shared/skills/builtins/.
+// ── Built-in skill seeds ─────────────────────────────────────────────────────
+// Minimal seed records for the skills database table.
+// Full HubSkillDefinitions live in shared/skills/builtins/.
+const BUILT_IN_SKILLS: { id: string; name: string; description: string; category: string; version: string; kind: string; icon: string }[] = [
+  { id: "script_test", name: "Python 脚本测试", description: "输入需求，AI 生成 Python 脚本并执行", category: "工具", version: "1.0.0", kind: "built-in", icon: "python" },
+];
+// ────────────────────────────────────────────────────────────────────────────
+
 // This repository only persists custom/imported user skills and user state
 // (e.g. hidden_official_skills). Do not duplicate built-in definitions here.
 
@@ -75,6 +82,7 @@ export class SkillRepository {
 
     const repository = new SkillRepository(db, options.dbPath);
     repository.initialize();
+    repository.seedBuiltInSkills();
     runMigrations(db);
     await repository.persist();
     return repository;
@@ -188,6 +196,23 @@ export class SkillRepository {
   async close(): Promise<void> {
     await this.persist();
     this.db.close();
+  }
+
+  // ── Seed built-in skills ───────────────────────────────────────────────────
+
+  private seedBuiltInSkills(): void {
+    const now = new Date().toISOString();
+    for (const skill of BUILT_IN_SKILLS) {
+      const existing = this.query<{ id: string }>(
+        "SELECT id FROM skills WHERE id = ?",
+        [skill.id],
+      );
+      if (existing.length > 0) continue;
+      this.db.run(
+        "INSERT INTO skills (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 1)",
+        [skill.id, skill.name, skill.description, skill.category, skill.version, skill.kind, skill.icon, now],
+      );
+    }
   }
 
   // ── Internal ────────────────────────────────────────────────────────────────

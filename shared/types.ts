@@ -251,6 +251,8 @@ export interface SkillApi {
   delete(id: string): Promise<boolean>;
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
   execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
+  /** Phase Skill-Script-v0: Execute a script code block and return output. */
+  executeScript(code: string, language: "python" | "powershell" | "bat"): Promise<{ success: boolean; output: string; error?: string }>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */
