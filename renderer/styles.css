@@ -182,3 +182,55 @@ button, .btn {
 .toast-item.toast-exit {
   animation: toast-fade-out 180ms ease-in both;
 }
+
+/* ── Global right-click context menu for text inputs ─────────────────── */
+.global-text-context-menu {
+  position: fixed;
+  background: var(--color-dropdown-bg, #ffffff);
+  border: 1px solid var(--color-dropdown-border, #e5e7eb);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+  min-width: 140px;
+  z-index: 999999;
+
+  /* Ensure menu doesn't overflow viewport edges */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+.global-text-context-menu button[role="menuitem"] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary, #111827);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm, 6px);
+  white-space: nowrap;
+}
+
+.global-text-context-menu button[role="menuitem"]:hover {
+  background: var(--color-hover, #f3f4f6);
+}
+
+.global-text-context-menu button[role="menuitem"]:disabled {
+  color: var(--color-text-muted, #9ca3af);
+  cursor: default;
+}
+
+.global-text-context-menu button[role="menuitem"]:disabled:hover {
+  background: transparent;
+}
+
+.global-text-context-menu-divider {
+  height: 1px;
+  background: var(--color-border, #e5e7eb);
+  margin: 4px 8px;
+}

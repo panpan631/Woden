@@ -11,6 +11,8 @@ import { cn } from "../../../lib/utils";
 import type { Attachment } from "./types";
 import type { SlashCommand } from "./slash/slashCommands";
 import { AIWorkspaceSlashMenu } from "./slash/AIWorkspaceSlashMenu";
+import { ContextMenu } from "../../ui/ContextMenu";
+import type { ContextMenuItem } from "../../ui/ContextMenu";
 
 interface AIWorkspaceComposerProps {
   streaming: boolean;
@@ -121,14 +123,41 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
       })()
     : false;
 
-  const contextMenuItems = [
-    { label: "剪切", action: "cut" as const, disabled: !hasSelection },
-    { label: "复制", action: "copy" as const, disabled: !hasSelection },
-    { label: "粘贴", action: "paste" as const, disabled: false },
-    { label: "全选", action: "selectAll" as const, disabled: !composerValue },
+  const contextMenuItems: ContextMenuItem[] = [
+    {
+      label: "剪切",
+      action: () => handleContextAction("cut"),
+      disabled: !hasSelection,
+    },
+    {
+      label: "复制",
+      action: () => handleContextAction("copy"),
+      disabled: !hasSelection,
+    },
+    {
+      label: "粘贴",
+      action: () => handleContextAction("paste"),
+      disabled: false,
+    },
+    {
+      label: "全选",
+      action: () => handleContextAction("selectAll"),
+      disabled: !composerValue,
+    },
   ];
 
   return (
+    <>
+      {/* Render context menu when active */}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenuItems}
+          onClose={closeContextMenu}
+        />
+      )}
+
     <div
       className={cn(
         "shrink-0 px-4 py-3 pb-5 transition-all",
@@ -235,5 +264,6 @@ export function AIWorkspaceComposer(props: AIWorkspaceComposerProps) {
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
+import { ContextMenu } from "../ui/ContextMenu";
+import type { ContextMenuItem } from "../ui/ContextMenu";
 import { Maximize2, Minimize2, X, StickyNote } from "lucide-react";
 
 /**
@@ -43,6 +45,7 @@ export function ExpandedNoteEditor({
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [maximized, setMaximized] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const savingRef = useRef(false);
@@ -81,6 +84,85 @@ export function ExpandedNoteEditor({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, title, content, onSave]);
+
+  // ── Context menu for textarea ─────────────────────────────────────────
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  const handleTextareaContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const contextMenuItems: ContextMenuItem[] = [
+    {
+      label: "剪切",
+      action: () => {
+        const ta = textareaRef.current;
+        if (ta) {
+          const start = ta.selectionStart;
+          const end = ta.selectionEnd;
+          if (start !== null && end !== null && start !== end) {
+            const selected = ta.value.slice(start, end);
+            navigator.clipboard.writeText(selected).catch(console.error);
+            setContent(ta.value.slice(0, start) + ta.value.slice(end));
+          }
+        }
+      },
+    },
+    {
+      label: "复制",
+      action: () => {
+        const ta = textareaRef.current;
+        if (ta) {
+          const start = ta.selectionStart;
+          const end = ta.selectionEnd;
+          if (start !== null && end !== null && start !== end) {
+            navigator.clipboard.writeText(ta.value.slice(start, end)).catch(console.error);
+          }
+        }
+      },
+    },
+    {
+      label: "粘贴",
+      action: () => {
+        navigator.clipboard.readText().then((text) => {
+          const ta = textareaRef.current;
+          if (ta) {
+            const start = ta.selectionStart ?? 0;
+            const end = ta.selectionEnd ?? 0;
+            const before = ta.value.slice(0, start);
+            const after = ta.value.slice(end);
+            setContent(before + text + after);
+            // Restore cursor position after state update
+            requestAnimationFrame(() => {
+              const pos = start + text.length;
+              ta.setSelectionRange(pos, pos);
+              ta.focus();
+            });
+          }
+        }).catch(() => {
+          // Fallback for browsers that block clipboard read
+          const ta = textareaRef.current;
+          if (ta) {
+            ta.focus();
+            document.execCommand("paste");
+          }
+        });
+      },
+    },
+    {
+      label: "全选",
+      action: () => {
+        const ta = textareaRef.current;
+        if (ta) {
+          ta.focus();
+          ta.select();
+        }
+      },
+    },
+  ];
 
   // Track unsaved changes relative to initial values
   const hasChanges = title !== initialTitle || content !== initialContent;
@@ -154,10 +236,19 @@ export function ExpandedNoteEditor({
             ref={textareaRef}
             value={content}
             onChange={(e) => setContent(e.target.value)}
+            onContextMenu={handleTextareaContextMenu}
             placeholder="笔记内容（支持 Markdown 格式）…"
             className="h-full w-full resize-none rounded-lg border border-zinc-200 px-3 py-2.5 font-mono text-xs leading-relaxed text-zinc-700 outline-none focus:border-zinc-400"
             style={{ minHeight: maximized ? "40vh" : "300px" }}
           />
+          {contextMenu && (
+            <ContextMenu
+              x={contextMenu.x}
+              y={contextMenu.y}
+              items={contextMenuItems}
+              onClose={closeContextMenu}
+            />
+          )}
         </div>
 
         {/* ── Footer / actions ── */}

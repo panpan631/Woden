@@ -13,6 +13,7 @@ import { SkillsPage } from "./SkillsPage";
 import { SettingsPage } from "./SettingsPage";
 import { AIProviderPage } from "./AIProviderPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
+import { GlobalTextContextMenu } from "./components/common/GlobalTextContextMenu";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
 import { WorkspaceFormDialog } from "./components/app/WorkspaceFormDialog";
@@ -60,7 +61,12 @@ export function App() {
   // ── Route detection ──────────────────────────────────────────────────
   const hash = window.location.hash;
   if (hash.startsWith("#/ai-workspace")) {
-    return <AIWorkspaceWindow />;
+    return (
+      <>
+        <AIWorkspaceWindow />
+        <GlobalTextContextMenu />
+      </>
+    );
   }
   if (hash.startsWith("#/settings")) {
     // Clear hash so we don't loop
@@ -539,6 +545,9 @@ export function App() {
 
       {/* ── Toast notifications ── */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* ── Global right-click edit menu for text inputs ── */}
+      <GlobalTextContextMenu />
     </main>
   );
 }
