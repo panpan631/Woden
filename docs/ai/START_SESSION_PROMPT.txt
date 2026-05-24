@@ -1,26 +1,41 @@
-Please read all files in docs/ai/ first.
+ï»¿Purpose:
+This file is a routing/bootstrap layer for a new AI window.
+It is not a knowledge base and does not own project truth.
 
-These are the authoritative source for:
-- project state (PROJECT_STATUS.md, Woden_Project_Context.md)
-- engineering rules (Woden_Development_Rules.md)
-- architecture constraints
-- current active work (CURRENT_TASK.md)
-- product vision (WODEN_PRODUCT_VISION.md)
+Required read order:
+1. `docs/ai/CURRENT_TASK.md`
+2. `docs/ai/Woden_Project_Context.md`
+3. `docs/ai/Woden_Development_Rules.md`
+4. `docs/ai/Woden_Runtime_Roadmap_v2.md`
+5. `docs/ai/WODEN_PRODUCT_VISION.md`
 
-Key rules to observe:
+Canonical owner docs:
+- Current work and current phase: `docs/ai/CURRENT_TASK.md`
+- Stable project context: `docs/ai/Woden_Project_Context.md`
+- Development rules and constraints: `docs/ai/Woden_Development_Rules.md`
+- Runtime long-term roadmap: `docs/ai/Woden_Runtime_Roadmap_v2.md`
+- Product vision: `docs/ai/WODEN_PRODUCT_VISION.md`
 
-1. Official Skill registry  shared/skills/builtins/index.ts is the single canonical source of truth for all official skill definitions. Skill Center UI, IPC handlers, and execution engine all read from this registry. Database is NOT the source of truth.
+Non-negotiable principles:
+- Read owner docs first.
+- Do not treat this file as the source of truth.
+- Current task status comes only from `CURRENT_TASK.md`.
+- Long-term runtime direction comes from `Woden_Runtime_Roadmap_v2.md`.
+- Product positioning comes from `WODEN_PRODUCT_VISION.md`.
 
-2. Audit before implementation  before any skill-related work, read docs/ai/ files first and verify against the official Skill registry.
+The AI must NOT:
+- infer current status from archived or historical docs
+- treat archive files as active instructions
+- duplicate owner-doc content as new project truth
+- start implementation before reading the owner docs
 
-3. Do NOT build Store/upload/share/user Skill creation yet  these features are deferred to v2.0. Do not implement Skill marketplace, .wdskill import/export, user-created skills, or peer-to-peer skill sharing.
+Archive docs:
+- Files under `docs/ai/archive/` are historical reference only.
+- They are not current instructions unless explicitly requested for review.
 
-4. Adding an official skill requires only: create file in shared/skills/builtins/ ’ export HubSkillDefinition ’ register in index.ts.
-
-5. Current test baseline: 51 files / 703 tests. npm run build must pass.
-
-After reading:
-1. summarize the current phase
-2. summarize the active task
-3. identify current risks/backlog
-4. wait for implementation instructions
+Startup workflow:
+1. Read the owner docs in order.
+2. Summarize current phase and active task from `CURRENT_TASK.md`.
+3. Apply constraints from `Woden_Development_Rules.md`.
+4. Use other docs only through their owner boundaries.
+5. Wait for the implementation task or review request.
