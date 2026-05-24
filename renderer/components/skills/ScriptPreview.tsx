@@ -20,6 +20,123 @@
 
 export type ScriptLanguage = "python" | "powershell" | "bat";
 
+// ── Script Safety Skeleton Classification v0 ──────────────────────────────
+
+export type ScriptRiskType =
+  | "readonly"         // 只读类
+  | "new_output"       // 新建输出类
+  | "rename_move"      // 重命名/移动类
+  | "overwrite_modify" // 覆盖修改类
+  | "delete"           // 删除类
+  | "install_dep"      // 安装依赖类
+  | "unknown";         // 未识别
+
+export const RISK_PRIORITY: Record<ScriptRiskType, number> = {
+  "delete": 5,
+  "overwrite_modify": 4,
+  "rename_move": 3,
+  "install_dep": 2,
+  "new_output": 1,
+  "readonly": 0,
+  "unknown": -1,
+};
+
+export const RISK_LABELS: Record<ScriptRiskType, string> = {
+  "readonly": "只读类",
+  "new_output": "新建输出类",
+  "rename_move": "重命名移动类",
+  "overwrite_modify": "覆盖修改类",
+  "delete": "删除类",
+  "install_dep": "安装依赖类",
+  "unknown": "未识别",
+};
+
+export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
+  "readonly": ["不修改本地文件", "不创建输出文件", "只读取/统计/分析"],
+  "new_output": ["只生成新文件", "不覆盖原文件", "输出路径应清晰可见"],
+  "rename_move": ["先预览改名计划", "不覆盖已有文件", "必须处理重名冲突"],
+  "overwrite_modify": ["修改前应备份原文件", "优先写入副本", "明确提示会覆盖内容"],
+  "delete": ["默认禁止直接删除", "应移入回收站或生成待删除清单", "必须二次确认"],
+  "install_dep": ["必须用户确认", "显示安装日志", "不允许任意安装参数"],
+  "unknown": [],
+};
+
+export interface ScriptRiskClassification {
+  /** The highest-risk type detected. */
+  primaryRisk: ScriptRiskType;
+  /** Human-readable label for the primary risk type. */
+  primaryLabel: string;
+  /** Safety checklist items for the primary risk type. */
+  checklist: string[];
+  /** Additional risk types detected (lower priority). */
+  secondaryRisks: { type: ScriptRiskType; label: string }[];
+}
+
+const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
+  // 删除类 (highest priority)
+  { type: "delete", pattern: /os\.remove\b|os\.unlink\b|shutil\.rmtree\b/ },
+  // 覆盖修改类
+  { type: "overwrite_modify", pattern: /os\.replace\b/ },
+  // 重命名/移动类
+  { type: "rename_move", pattern: /os\.rename\b|shutil\.move\b/ },
+  // 安装依赖类
+  { type: "install_dep", pattern: /pip\s+install|subprocess\b[\s\S]*?pip/ },
+  // 新建输出类
+  { type: "new_output", pattern: /open\([^)]*,\s*['"]w['"]\)|\.save\(|workbook\.save\(/ },
+  // 只读类
+  { type: "readonly", pattern: /os\.listdir\b|glob\.glob\b|open\([^)]*,\s*['"]r['"]\)/ },
+];
+
+/**
+ * Detect risk types present in a script's source code via pattern matching.
+ * Returns all matched types (unsorted).
+ */
+export function detectRiskTypes(code: string): ScriptRiskType[] {
+  const matched: ScriptRiskType[] = [];
+  for (const { type, pattern } of RISK_PATTERNS) {
+    if (pattern.test(code)) {
+      matched.push(type);
+    }
+  }
+  return matched;
+}
+
+/**
+ * Classify a script's operation risk type based on its source code.
+ *
+ * Pattern-matches the code against known risk patterns and returns:
+ * - The highest-risk type as primary
+ * - Safety checklist for the primary risk
+ * - Lower-priority risks as secondary (if any)
+ *
+ * For unknown scripts (no patterns matched), returns "unknown".
+ */
+export function classifyScriptRisk(code: string): ScriptRiskClassification {
+  const types = detectRiskTypes(code);
+
+  if (types.length === 0) {
+    return {
+      primaryRisk: "unknown",
+      primaryLabel: RISK_LABELS.unknown,
+      checklist: [],
+      secondaryRisks: [],
+    };
+  }
+
+  // Sort by priority (highest first)
+  const sorted = [...types].sort((a, b) => RISK_PRIORITY[b] - RISK_PRIORITY[a]);
+
+  const primary = sorted[0];
+  const secondary = sorted.slice(1).map((t) => ({ type: t, label: RISK_LABELS[t] }));
+
+  return {
+    primaryRisk: primary,
+    primaryLabel: RISK_LABELS[primary],
+    checklist: RISK_CHECKLISTS[primary],
+    secondaryRisks: secondary,
+  };
+}
+
 export interface ScriptCandidate {
   code: string;
   language: ScriptLanguage;
@@ -548,6 +665,9 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 此脚本将在你的电脑上执行，请确认内容安全。
               </p>
             </div>
+
+            {/* ── Phase Script-Safety-Skeleton-v0: Safety Classification ─── */}
+            <SafetySkeleton code={candidate.code} />
 
             {/* ── Phase Python-Dep-Install-v0: Install UI ─────────────────── */}
             {installState && !installState.dismissed && (
@@ -1320,6 +1440,150 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
       })}
     </div>
   );
+}
+
+// ── Script Safety Skeleton UI Component ──────────────────────────────────
+
+interface SafetySkeletonProps {
+  code: string;
+}
+
+/**
+ * Renders the script safety classification result below the warning banner.
+ *
+ * v0: visibility-only — does not block execution.
+ */
+function SafetySkeleton({ code }: SafetySkeletonProps) {
+  const classification = classifyScriptRisk(code);
+
+  if (classification.primaryRisk === "unknown") {
+    return (
+      <div
+        className="flex items-start gap-2 rounded border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
+        data-testid="safety-skeleton"
+      >
+        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-gray-500" />
+        <div className="text-[11px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          <p className="font-semibold" style={{ color: "var(--text-primary)" }}>
+            风险类型：未识别
+          </p>
+          <p>请仔细检查脚本内容后再执行。</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Check if there are secondary risks
+  const hasSecondary = classification.secondaryRisks.length > 0;
+
+  return (
+    <div
+      className="flex items-start gap-2 rounded border px-3 py-2"
+      style={{
+        borderColor: getRiskBorderColor(classification.primaryRisk),
+        backgroundColor: getRiskBgColor(classification.primaryRisk),
+      }}
+      data-testid="safety-skeleton"
+    >
+      <AlertTriangle size={14} className="mt-0.5 shrink-0" style={{ color: getRiskIconColor(classification.primaryRisk) }} />
+      <div className="text-[11px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+        {/* Risk type label */}
+        <p className="font-semibold" style={{ color: getRiskTextColor(classification.primaryRisk) }}>
+          风险类型：{classification.primaryLabel}
+        </p>
+
+        {/* Safety checklist */}
+        <ul className="mt-1 list-disc list-inside space-y-0.5">
+          {classification.checklist.map((item, i) => (
+            <li key={i} style={{ color: "var(--text-primary)" }}>{item}</li>
+          ))}
+        </ul>
+
+        {/* Secondary risks */}
+        {hasSecondary && (
+          <p className="mt-1.5" style={{ color: "var(--text-secondary)" }}>
+            其他风险：{classification.secondaryRisks.map((r) => r.label).join("、")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function getRiskBorderColor(type: ScriptRiskType): string {
+  switch (type) {
+    case "delete":
+      return "#fca5a5";
+    case "overwrite_modify":
+      return "#fdba74";
+    case "rename_move":
+      return "#fde68a";
+    case "install_dep":
+      return "#fcd34d";
+    case "new_output":
+      return "#86efac";
+    case "readonly":
+      return "#93c5fd";
+    default:
+      return "var(--content-border)";
+  }
+}
+
+function getRiskBgColor(type: ScriptRiskType): string {
+  switch (type) {
+    case "delete":
+      return "rgba(239, 68, 68, 0.05)";
+    case "overwrite_modify":
+      return "rgba(249, 115, 22, 0.05)";
+    case "rename_move":
+      return "rgba(234, 179, 8, 0.05)";
+    case "install_dep":
+      return "rgba(251, 191, 36, 0.05)";
+    case "new_output":
+      return "rgba(34, 197, 94, 0.05)";
+    case "readonly":
+      return "rgba(59, 130, 246, 0.05)";
+    default:
+      return "transparent";
+  }
+}
+
+function getRiskIconColor(type: ScriptRiskType): string {
+  switch (type) {
+    case "delete":
+      return "#ef4444";
+    case "overwrite_modify":
+      return "#f97316";
+    case "rename_move":
+      return "#eab308";
+    case "install_dep":
+      return "#f59e0b";
+    case "new_output":
+      return "#22c55e";
+    case "readonly":
+      return "#3b82f6";
+    default:
+      return "var(--text-secondary)";
+  }
+}
+
+function getRiskTextColor(type: ScriptRiskType): string {
+  switch (type) {
+    case "delete":
+      return "#ef4444";
+    case "overwrite_modify":
+      return "#f97316";
+    case "rename_move":
+      return "#b45309";
+    case "install_dep":
+      return "#b45309";
+    case "new_output":
+      return "#16a34a";
+    case "readonly":
+      return "#2563eb";
+    default:
+      return "var(--text-primary)";
+  }
 }
 
 const MAX_OUTPUT_LENGTH = 5000;

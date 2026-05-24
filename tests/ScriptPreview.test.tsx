@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { detectScriptBlocks, detectOutputFiles } from "../renderer/components/skills/ScriptPreview";
+import { detectScriptBlocks, detectOutputFiles, classifyScriptRisk, detectRiskTypes, RISK_CHECKLISTS } from "../renderer/components/skills/ScriptPreview";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -2776,5 +2776,278 @@ describe("ScriptPreview component", () => {
     expect(mockCheckScriptDryRun).toHaveBeenCalledWith(
       'print("this should NOT execute during validation")'
     );
+  });
+});
+
+// ── Phase Script-Safety-Skeleton-v0: Safety Classification Tests ────────
+
+describe("classifyScriptRisk", () => {
+  it("classifies read-only script (os.listdir)", () => {
+    const result = classifyScriptRisk('import os\nitems = os.listdir(".")');
+    expect(result.primaryRisk).toBe("readonly");
+    expect(result.primaryLabel).toBe("只读类");
+    expect(result.checklist).toEqual(RISK_CHECKLISTS.readonly);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("classifies read-only script (glob.glob)", () => {
+    const result = classifyScriptRisk('import glob\nfiles = glob.glob("*.txt")');
+    expect(result.primaryRisk).toBe("readonly");
+    expect(result.primaryLabel).toBe("只读类");
+  });
+
+  it("classifies read-only script (read-only open)", () => {
+    const result = classifyScriptRisk('with open("data.txt", "r") as f:\n    print(f.read())');
+    expect(result.primaryRisk).toBe("readonly");
+  });
+
+  it("classifies new output script", () => {
+    const result = classifyScriptRisk('with open("output.txt", "w") as f:\n    f.write("hello")');
+    expect(result.primaryRisk).toBe("new_output");
+    expect(result.primaryLabel).toBe("新建输出类");
+    expect(result.checklist).toEqual(RISK_CHECKLISTS.new_output);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("classifies new output script (Document().save)", () => {
+    const result = classifyScriptRisk('doc = Document()\ndoc.save("report.docx")');
+    expect(result.primaryRisk).toBe("new_output");
+  });
+
+  it("classifies new output script (workbook.save)", () => {
+    const result = classifyScriptRisk('wb = Workbook()\nwb.save("data.xlsx")');
+    expect(result.primaryRisk).toBe("new_output");
+  });
+
+  it("classifies rename script (os.rename)", () => {
+    const result = classifyScriptRisk('import os\nos.rename("old.txt", "new.txt")');
+    expect(result.primaryRisk).toBe("rename_move");
+    expect(result.primaryLabel).toBe("重命名移动类");
+    expect(result.checklist).toEqual(RISK_CHECKLISTS.rename_move);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("classifies rename script (shutil.move)", () => {
+    const result = classifyScriptRisk('import shutil\nshutil.move("src.txt", "dst.txt")');
+    expect(result.primaryRisk).toBe("rename_move");
+  });
+
+  it("classifies delete script (os.remove)", () => {
+    const result = classifyScriptRisk('import os\nos.remove("temp.txt")');
+    expect(result.primaryRisk).toBe("delete");
+    expect(result.primaryLabel).toBe("删除类");
+    expect(result.checklist).toEqual(RISK_CHECKLISTS.delete);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("classifies delete script (os.unlink)", () => {
+    const result = classifyScriptRisk('import os\nos.unlink("file.txt")');
+    expect(result.primaryRisk).toBe("delete");
+  });
+
+  it("classifies delete script (shutil.rmtree)", () => {
+    const result = classifyScriptRisk('import shutil\nshutil.rmtree("folder")');
+    expect(result.primaryRisk).toBe("delete");
+  });
+
+  it("classifies install dep script (pip install)", () => {
+    const result = classifyScriptRisk('pip install pandas');
+    expect(result.primaryRisk).toBe("install_dep");
+    expect(result.primaryLabel).toBe("安装依赖类");
+    expect(result.checklist).toEqual(RISK_CHECKLISTS.install_dep);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("classifies install dep script (subprocess pip)", () => {
+    const result = classifyScriptRisk('import subprocess\nsubprocess.run(["pip", "install", "numpy"])');
+    expect(result.primaryRisk).toBe("install_dep");
+  });
+
+  it("delete outranks output (os.remove + open w)", () => {
+    const code = 'import os\nos.remove("temp.txt")\nwith open("out.txt", "w") as f:\n    f.write("data")';
+    const result = classifyScriptRisk(code);
+    // Delete is highest priority
+    expect(result.primaryRisk).toBe("delete");
+    expect(result.primaryLabel).toBe("删除类");
+    // new_output should be in secondary risks
+    expect(result.secondaryRisks.length).toBeGreaterThanOrEqual(1);
+    const secondaryTypes = result.secondaryRisks.map((r) => r.type);
+    expect(secondaryTypes).toContain("new_output");
+  });
+
+  it("rename outranks read-only (os.rename + os.listdir)", () => {
+    const code = 'import os\nos.listdir(".")\nos.rename("old.txt", "new.txt")';
+    const result = classifyScriptRisk(code);
+    // rename_move (priority 3) outranks readonly (priority 0)
+    expect(result.primaryRisk).toBe("rename_move");
+    expect(result.primaryLabel).toBe("重命名移动类");
+    // readonly should be in secondary risks
+    expect(result.secondaryRisks.length).toBeGreaterThanOrEqual(1);
+    const secondaryTypes = result.secondaryRisks.map((r) => r.type);
+    expect(secondaryTypes).toContain("readonly");
+  });
+
+  it("delete outranks install_dep (os.remove + pip install)", () => {
+    const code = 'import os\nos.remove("file.txt")\npip install pandas';
+    const result = classifyScriptRisk(code);
+    // delete (priority 5) outranks install_dep (priority 2)
+    expect(result.primaryRisk).toBe("delete");
+    expect(result.secondaryRisks.length).toBeGreaterThanOrEqual(1);
+    const secondaryTypes = result.secondaryRisks.map((r) => r.type);
+    expect(secondaryTypes).toContain("install_dep");
+  });
+
+  it("overwrite_modify outranks new_output", () => {
+    const code = 'import os\nos.replace("old.txt", "new.txt")\nwith open("out.txt", "w") as f:\n    f.write("data")';
+    const result = classifyScriptRisk(code);
+    // overwrite_modify (priority 4) outranks new_output (priority 1)
+    expect(result.primaryRisk).toBe("overwrite_modify");
+    expect(result.secondaryRisks.length).toBeGreaterThanOrEqual(1);
+    const secondaryTypes = result.secondaryRisks.map((r) => r.type);
+    expect(secondaryTypes).toContain("new_output");
+  });
+
+  it("unknown script shows 未识别", () => {
+    const result = classifyScriptRisk('print("hello world")');
+    expect(result.primaryRisk).toBe("unknown");
+    expect(result.primaryLabel).toBe("未识别");
+    expect(result.checklist).toEqual([]);
+    expect(result.secondaryRisks).toEqual([]);
+  });
+
+  it("detectRiskTypes returns only matched types", () => {
+    const types = detectRiskTypes('import os\nos.listdir(".")\nos.remove("temp.txt")');
+    expect(types).toContain("readonly");
+    expect(types).toContain("delete");
+    expect(types).not.toContain("new_output");
+    expect(types).not.toContain("rename_move");
+    expect(types).not.toContain("install_dep");
+  });
+});
+
+describe("SafetySkeleton component rendering", () => {
+  it("renders safety skeleton UI within ScriptPreview", async () => {
+    // Render a ScriptPreview with a known risky script and check for safety-skeleton
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'with open("output.txt", "w") as f:\n    f.write("hello")',
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ['with open("output.txt", "w") as f:', '    f.write("hello")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Safety skeleton should be rendered
+    expect(screen.getByTestId("safety-skeleton")).toBeTruthy();
+  });
+
+  it("shows risk type label for new_output script", async () => {
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'with open("out.txt", "w") as f:\n    f.write("data")',
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ['with open("out.txt", "w") as f:', '    f.write("data")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const skeleton = screen.getByTestId("safety-skeleton");
+    expect(skeleton.textContent).toContain("风险类型：新建输出类");
+  });
+
+  it("shows checklist items for new_output", async () => {
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'with open("out.txt", "w") as f:\n    f.write("data")',
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ['with open("out.txt", "w") as f:', '    f.write("data")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const skeleton = screen.getByTestId("safety-skeleton");
+    expect(skeleton.textContent).toContain("只生成新文件");
+    expect(skeleton.textContent).toContain("不覆盖原文件");
+    expect(skeleton.textContent).toContain("输出路径应清晰可见");
+  });
+
+  it("shows 未识别 for unknown script", async () => {
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'print("hello world")',
+          language: "python",
+          index: 0,
+          lineCount: 1,
+          previewLines: ['print("hello world")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const skeleton = screen.getByTestId("safety-skeleton");
+    expect(skeleton.textContent).toContain("风险类型：未识别");
+    expect(skeleton.textContent).toContain("请仔细检查脚本内容后再执行。");
+  });
+
+  it("shows secondary risks when multiple types detected", async () => {
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'import os\nos.listdir(".")\nwith open("out.txt", "w") as f:\n    f.write("data")',
+          language: "python",
+          index: 0,
+          lineCount: 4,
+          previewLines: ['import os', 'os.listdir(".")', 'with open("out.txt", "w") as f:', '    f.write("data")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const skeleton = screen.getByTestId("safety-skeleton");
+    // new_output is primary (priority 1) > readonly (priority 0)
+    expect(skeleton.textContent).toContain("风险类型：新建输出类");
+    // Secondary risks should list readonly
+    expect(skeleton.textContent).toContain("其他风险：");
+    expect(skeleton.textContent).toContain("只读类");
+  });
+
+  it("shows delete risk with red styling", async () => {
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: 'import os\nos.remove("temp.txt")',
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ['import os', 'os.remove("temp.txt")'],
+        }]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const skeleton = screen.getByTestId("safety-skeleton");
+    expect(skeleton.textContent).toContain("风险类型：删除类");
+    expect(skeleton.textContent).toContain("默认禁止直接删除");
+    expect(skeleton.textContent).toContain("应移入回收站或生成待删除清单");
+    expect(skeleton.textContent).toContain("必须二次确认");
   });
 });
