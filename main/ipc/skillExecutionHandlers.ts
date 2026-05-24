@@ -9,10 +9,11 @@ import { ipcMain, shell } from "electron";
 import { builtInSkills } from "../../shared/skills/builtins";
 import { executeSkill } from "../services/skillExecutor";
 import { formatVaultNotesForPrompt } from "../../shared/skills/vaultContext";
-import type { VaultItem, ScriptLanguage, ScriptPreflightResult } from "../../shared/types";
+import type { VaultItem, ScriptLanguage, ScriptPreflightResult, PythonDepCheckResult, PythonDepInstallResult, ScriptDryRunResult } from "../../shared/types";
 import type { VaultRepository } from "../../database/vaultRepository";
 import type { HubSkillDefinition, SkillExecuteRequest, SkillExecuteResult } from "../../shared/skills/types";
 import { runTool, createElectronToolRunnerDeps } from "../services/toolRunner";
+import { detectThirdPartyPackages } from "../../shared/pythonDepParser";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -24,6 +25,8 @@ const SKILL_EXECUTION_CHANNELS = {
   EXECUTE: "skill:execute",
   EXECUTE_SCRIPT: "skill:executeScript",
   CHECK_RUNTIME: "skill:checkRuntime",
+  CHECK_PYTHON_DEPS: "skill:checkPythonDeps",
+  CHECK_SCRIPT_DRY_RUN: "skill:checkScriptDryRun",
   GET_HUB_DEFINITION: "skill:getHubDefinition",
   LIST_HUB_SKILLS: "skill:listHubSkills",
   LIST_BUILTIN_SKILLS: "skill:listBuiltinSkills",
@@ -215,6 +218,150 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
         return { available: false, error: errorMsg };
+      }
+    },
+  );
+
+  // ── Phase Python-Dep-Check-v0: Check Python dependencies ────────────────
+  ipcMain.handle(
+    SKILL_EXECUTION_CHANNELS.CHECK_PYTHON_DEPS,
+    async (_event, code: string): Promise<PythonDepCheckResult> => {
+      if (!code || typeof code !== "string") {
+        return { allInstalled: false, missing: [], detected: [], error: "无效的脚本代码" };
+      }
+
+      // 1. Parse imports and detect third-party packages
+      const packages = detectThirdPartyPackages(code);
+      if (packages.length === 0) {
+        // No third-party packages detected — nothing to check
+        return { allInstalled: true, missing: [], detected: [] };
+      }
+
+      // 2. Check each package using `python -c "import PACKAGE"`
+      const missing: string[] = [];
+      const TIMEOUT = 10_000; // 10 seconds per check
+
+      for (const pkg of packages) {
+        try {
+          await execFileAsync("python", ["-c", `import ${pkg}`], { timeout: TIMEOUT });
+        } catch {
+          missing.push(pkg);
+        }
+      }
+
+      return {
+        allInstalled: missing.length === 0,
+        missing,
+        detected: packages,
+      };
+    },
+  );
+
+  // ── Phase Python-Dep-Install-v0: Install Python dependencies ────────────
+
+  const INSTALL_CHANNEL = "skill:installPythonDependencies";
+
+  ipcMain.handle(
+    INSTALL_CHANNEL,
+    async (_event, packages: string[]): Promise<PythonDepInstallResult> => {
+      // Validate: packages must be non-empty array
+      if (!Array.isArray(packages) || packages.length === 0) {
+        return { success: false, output: "", error: "包列表为空" };
+      }
+
+      // Safety: reject invalid package names (npm-like/pip-safe pattern)
+      const PACKAGE_PATTERN = /^[a-zA-Z0-9_.-]+$/;
+      const invalid = packages.filter((pkg) => !PACKAGE_PATTERN.test(pkg));
+      if (invalid.length > 0) {
+        return {
+          success: false,
+          output: "",
+          error: `包含无效的包名: ${invalid.join(", ")}。包名只能包含字母、数字、下划线、点和连字符。`,
+        };
+      }
+
+      // Safety: reject URLs or paths disguised as packages
+      const urlPattern = /^(https?|ftp|file):\/\//i;
+      const pathPattern = /^[/\\]|[a-zA-Z]:[/\\]/;
+      const hasUrl = packages.some((pkg) => urlPattern.test(pkg));
+      const hasPath = packages.some((pkg) => pathPattern.test(pkg));
+      if (hasUrl || hasPath) {
+        return { success: false, output: "", error: "不支持 URL 或路径作为包名" };
+      }
+
+      // Safety: reject -r requirements.txt flag disguised as package
+      if (packages.some((pkg) => pkg.startsWith("-"))) {
+        return { success: false, output: "", error: "不允许使用 pip 参数" };
+      }
+
+      try {
+        // Build command: python -m pip install PACKAGE1 PACKAGE2 ...
+        const args = ["-m", "pip", "install", ...packages];
+        const { stdout, stderr } = await execFileAsync("python", args, {
+          timeout: 120_000, // 120 seconds
+          maxBuffer: 10 * 1024 * 1024, // 10MB output buffer
+        });
+
+        const output = (stdout + stderr).trim();
+        return { success: true, output };
+      } catch (err: any) {
+        const output = err.stdout || err.stderr || "";
+        const errorMsg = err.message || String(err);
+        return {
+          success: false,
+          output: output,
+          error: `安装失败: ${errorMsg}`,
+        };
+      }
+    },
+  );
+
+  // ── Phase Script-Dry-Run-v0: Dry-run validation for scripts ────────────
+
+  ipcMain.handle(
+    SKILL_EXECUTION_CHANNELS.CHECK_SCRIPT_DRY_RUN,
+    async (_event, code: string): Promise<ScriptDryRunResult> => {
+      // Validate input
+      if (!code || typeof code !== "string" || code.trim().length === 0) {
+        return { success: false, output: "", error: "脚本代码为空" };
+      }
+
+      // Write script to a temp .py file
+      const timestamp = Date.now();
+      const tempDir = os.tmpdir();
+      const tempFilePath = path.join(tempDir, `woden_dryrun_${timestamp}.py`);
+
+      let tempFileCreated = false;
+
+      try {
+        fs.writeFileSync(tempFilePath, code, "utf-8");
+        tempFileCreated = true;
+
+        // Run: python -m py_compile TEMP_FILE
+        // Timeout: 10 seconds
+        const { stdout, stderr } = await execFileAsync("python", ["-m", "py_compile", tempFilePath], {
+          timeout: 10_000,
+        });
+
+        const output = (stdout + stderr).trim();
+        return { success: true, output };
+      } catch (err: any) {
+        const output = (err.stdout || err.stderr || "").trim();
+        const errorMsg = err.message || String(err);
+        return {
+          success: false,
+          output,
+          error: `语法检查失败: ${errorMsg}`,
+        };
+      } finally {
+        // Clean up temp file
+        if (tempFileCreated) {
+          try {
+            fs.unlinkSync(tempFilePath);
+          } catch {
+            // Ignore cleanup errors
+          }
+        }
       }
     },
   );

@@ -256,6 +256,38 @@ export interface ScriptPreflightResult {
   error?: string;
 }
 
+// ── Python Dependency Check types (Phase Python-Dep-Check-v0) ──────────────
+
+export interface PythonDepCheckResult {
+  /** Whether all detected third-party packages are installed. */
+  allInstalled: boolean;
+  /** List of missing third-party packages (empty if all installed). */
+  missing: string[];
+  /** Full list of detected third-party packages. */
+  detected: string[];
+  /** Error message if the check itself failed. */
+  error?: string;
+}
+
+// ── Python Dependency Install types (Phase Python-Dep-Install-v0) ──────────
+
+export interface PythonDepInstallResult {
+  success: boolean;
+  output: string;
+  error?: string;
+}
+
+// ── Script Dry-Run Validation types (Phase Script-Dry-Run-v0) ──────────────
+
+export interface ScriptDryRunResult {
+  /** Whether the dry-run validation passed (no syntax errors etc.). */
+  success: boolean;
+  /** stdout/stderr output from the validation tool. */
+  output: string;
+  /** Error message if validation failed or could not run. */
+  error?: string;
+}
+
 // ── Skill Hub API (Phase Skill-0 → Skill-2) ─────────────────────────────────
 
 export interface SkillApi {
@@ -270,6 +302,12 @@ export interface SkillApi {
   executeScript(code: string, language: ScriptLanguage): Promise<{ success: boolean; output: string; error?: string }>;
   /** Phase Skill-Script-Preflight-v0: Check whether the required runtime exists before executing a script. */
   checkRuntime(language: ScriptLanguage): Promise<ScriptPreflightResult>;
+  /** Phase Python-Dep-Check-v0: Check Python third-party dependencies before execution. */
+  checkPythonDeps(code: string): Promise<PythonDepCheckResult>;
+  /** Phase Python-Dep-Install-v0: Install missing Python dependencies with user confirmation. */
+  installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
+  /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
+  checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */

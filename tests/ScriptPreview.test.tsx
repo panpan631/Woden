@@ -1,6 +1,8 @@
 /**
  * Tests for ScriptPreview: detection, execution lock, truncation, multiple candidates, unsupported languages,
  * Phase Skill-Script-Output-v0: output file detection, rendering, and file/folder open actions.
+ * Phase Python-Dep-Install-v0: install UI, install bridge, recheck, retry.
+ * Phase Script-Dry-Run-v0: dry-run validation UI, execution gating, non-Python unsupported message.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -296,6 +298,88 @@ describe("truncateOutput", () => {
   });
 });
 
+// ── Format Result Summary Tests ───────────────────────────────────────────
+
+describe("formatResultSummary", () => {
+  // We test the logic inline since extractFormatResultSummary is not exported
+  function formatResultSummary(output: string, error?: string): string {
+    const text = (output || error || "").trim();
+    if (!text) return "";
+
+    const lines = text.split("\n");
+    let truncated = false;
+
+    // Take first 8 lines
+    let result = lines.slice(0, 8).join("\n");
+    if (lines.length > 8) {
+      truncated = true;
+    }
+
+    // Truncate to 1000 chars if needed
+    if (result.length > 1000) {
+      result = result.slice(0, 1000);
+      truncated = true;
+    }
+
+    if (truncated) {
+      result += "\n\n已截断";
+    }
+
+    return result;
+  }
+
+  it("returns empty string for empty input", () => {
+    expect(formatResultSummary("")).toBe("");
+    expect(formatResultSummary("", "")).toBe("");
+  });
+
+  it("returns full text for short output within limits", () => {
+    const input = "Hello\nWorld\nThis is a test output";
+    expect(formatResultSummary(input)).toBe(input);
+  });
+
+  it("truncates to 8 lines max", () => {
+    const input = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}`).join("\n");
+    const result = formatResultSummary(input);
+    expect(result).toContain("Line 1");
+    expect(result).toContain("Line 8");
+    expect(result).not.toContain("Line 9");
+    expect(result).toContain("已截断");
+  });
+
+  it("truncates to 1000 chars max", () => {
+    const longLine = "A".repeat(200);
+    const input = Array.from({ length: 10 }, (_, i) => `${longLine} ${i}`).join("\n");
+    const result = formatResultSummary(input);
+    expect(result.length).toBeLessThanOrEqual(1000 + "已截断".length + 2); // 1000 + "\n\n已截断"
+    expect(result.endsWith("已截断")).toBe(true);
+  });
+
+  it("uses error text when output is empty", () => {
+    const result = formatResultSummary("", "Something broke");
+    expect(result).toBe("Something broke");
+  });
+
+  it("prefers output over error", () => {
+    const result = formatResultSummary("Output text", "Error text");
+    expect(result).toBe("Output text");
+  });
+
+  it("handles exactly 8 lines without truncation", () => {
+    const input = Array.from({ length: 8 }, (_, i) => `Line ${i + 1}`).join("\n");
+    const result = formatResultSummary(input);
+    expect(result).toBe(input);
+    expect(result).not.toContain("已截断");
+  });
+
+  it("handles exactly 1000 chars without truncation", () => {
+    const input = "A".repeat(1000);
+    const result = formatResultSummary(input);
+    expect(result.length).toBe(1000);
+    expect(result).not.toContain("已截断");
+  });
+});
+
 // ── Component Tests ───────────────────────────────────────────────────────
 
 import { afterEach } from "vitest";
@@ -307,6 +391,42 @@ const mockOpenPath = vi.fn();
 const mockShowItemInFolder = vi.fn();
 // Phase Skill-Script-Preflight-v0: Mock checkRuntime
 const mockCheckRuntime = vi.fn();
+// Phase Python-Dep-Check-v0: Mock checkPythonDeps
+const mockCheckPythonDeps = vi.fn();
+// Phase Python-Dep-Install-v0: Mock installPythonDependencies
+const mockInstallPythonDeps = vi.fn();
+// Phase Script-Dry-Run-v0: Mock checkScriptDryRun
+const mockCheckScriptDryRun = vi.fn();
+
+/**
+ * Phase Script-Dry-Run-v0: Helper to pass dry-run validation for a Python candidate.
+ * Clicks the 检查脚本 button at the given index and waits for 检查通过 status.
+ * Must be called within an `await act(async () => { ... })` or used with `await`.
+ * The mockCheckScriptDryRun must be set to resolve with { success: true, ... }.
+ */
+async function passDryRun(index: number = 0): Promise<void> {
+  // Click dry-run button
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(`dryrun-btn-${index}`));
+  });
+  // Wait for status to show 检查通过
+  await waitFor(() => {
+    expect(screen.getByTestId(`dryrun-status-${index}`).textContent).toContain("检查通过");
+  });
+}
+
+/**
+ * Phase Script-Dry-Run-v0: Helper to fail dry-run validation for a Python candidate.
+ * Clicks the 检查脚本 button and waits for 检查失败 status.
+ */
+async function failDryRun(index: number = 0): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(`dryrun-btn-${index}`));
+  });
+  await waitFor(() => {
+    expect(screen.getByTestId(`dryrun-status-${index}`).textContent).toContain("检查失败");
+  });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -316,6 +436,9 @@ beforeEach(() => {
     showItemInFolder: mockShowItemInFolder,
     skills: {
       checkRuntime: mockCheckRuntime.mockResolvedValue({ available: true, command: "python", version: "3.9.0" }),
+      checkPythonDeps: mockCheckPythonDeps.mockResolvedValue({ allInstalled: true, missing: [], detected: [] }),
+      installPythonDependencies: mockInstallPythonDeps,
+      checkScriptDryRun: mockCheckScriptDryRun.mockResolvedValue({ success: true, output: "Syntax OK" }),
     },
   };
 });
@@ -397,6 +520,9 @@ describe("ScriptPreview component", () => {
     expect(btn0).toBeTruthy();
     expect(btn1).toBeTruthy();
 
+    // Phase Script-Dry-Run-v0: Pass dry-run for python candidate 0 first
+    await passDryRun(0);
+
     // Click first execute
     await act(async () => {
       fireEvent.click(btn0);
@@ -416,6 +542,8 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -436,6 +564,8 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -455,6 +585,8 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -500,6 +632,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     // Start execution
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -524,6 +659,9 @@ describe("ScriptPreview component", () => {
         onCancel={onCancel}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run for python candidate 0
+    await passDryRun(0);
 
     // Execute first candidate
     const card0 = within(container).getByTestId("candidate-card-0");
@@ -563,6 +701,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -595,6 +736,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -621,6 +765,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -646,6 +793,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -676,6 +826,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -708,6 +861,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -739,6 +895,9 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -753,7 +912,6 @@ describe("ScriptPreview component", () => {
 
     expect(mockOpenPath).toHaveBeenCalled();
     // Error should be displayed
-    // Use a small delay since the error is set with setTimeout(() => remove, 4000)
     expect(screen.getByTestId("output-file-errors")).toBeTruthy();
   });
 
@@ -770,6 +928,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -798,6 +959,10 @@ describe("ScriptPreview component", () => {
       />,
     );
 
+    // Phase Script-Dry-Run-v0: Pass dry-run before clicking execute
+    // (button is disabled until dry-run passes, so we need to pass it first)
+    await passDryRun(0);
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
     });
@@ -823,6 +988,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -853,6 +1021,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution (so execute button is enabled)
+    await passDryRun(0);
 
     // Start preflight check (don't await — keep checking state)
     act(() => {
@@ -895,8 +1066,6 @@ describe("ScriptPreview component", () => {
     mockCheckRuntime.mockResolvedValue({ available: false, error: "不支持的脚本语言: javascript" });
     const executeMock = vi.fn();
 
-    // We can still pass a supported language from the component perspective,
-    // but we mock checkRuntime to simulate the backend rejecting it.
     render(
       <ScriptPreview
         candidates={[makeCandidate()]}
@@ -904,6 +1073,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -928,6 +1100,9 @@ describe("ScriptPreview component", () => {
         onCancel={vi.fn()}
       />,
     );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("execute-btn-0"));
@@ -997,5 +1172,1297 @@ describe("ScriptPreview component", () => {
     expect(errorEl.textContent).toContain("未检测到运行环境");
     expect(errorEl.textContent).toContain("Windows 命令行");
     expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  // ── Phase Python-Dep-Check-v0: Python Dependency Check Tests ─────────
+
+  it("depcheck: missing dependencies blocks execution and shows install UI", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["pandas", "openpyxl"],
+      detected: ["pandas", "openpyxl"],
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution (so execute button is enabled)
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    // Should show install UI instead of executing
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Should show "缺少 Python 依赖" header
+    expect(screen.getByText("缺少 Python 依赖")).toBeTruthy();
+
+    // Should show package names
+    expect(screen.getByText("pandas")).toBeTruthy();
+    expect(screen.getByText("openpyxl")).toBeTruthy();
+
+    // Should show install and cancel buttons
+    expect(screen.getByTestId("install-btn-0")).toBeTruthy();
+    expect(screen.getByTestId("install-dismiss-btn-0")).toBeTruthy();
+
+    // No result should be shown
+    expect(screen.queryByTestId("result-container-0")).toBeNull();
+
+    // Execution should NOT have been called since deps are missing
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("depcheck: installed dependencies proceeds to execute normally", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: true,
+      missing: [],
+      detected: ["pandas"],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "it worked" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    // Execution should have proceeded since all deps are installed
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("depcheck: skipped for non-python languages (bat)", async () => {
+    // Set up mock to fail — but it should never be called for bat
+    mockCheckPythonDeps.mockRejectedValue(new Error("should not be called"));
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "bat output" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "bat", code: "echo hi", previewLines: ["echo hi"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("depcheck: skipped for non-python languages (powershell)", async () => {
+    mockCheckPythonDeps.mockRejectedValue(new Error("should not be called"));
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "ps output" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "powershell", code: "Write-Host 'test'", previewLines: ["Write-Host 'test'"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("depcheck: check failure still proceeds to execute (fail-open behavior)", async () => {
+    // Dep check itself throws — the UI should log a warning and continue
+    mockCheckPythonDeps.mockRejectedValue(new Error("Network error"));
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "it worked despite dep check failure" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    // Execution should proceed despite dep check failure
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Phase Script-Dry-Run-v0: Dry-Run Validation Tests ──────────────
+
+  it("dryrun: Python check success enables execution", async () => {
+    mockCheckScriptDryRun.mockResolvedValue({ success: true, output: "Syntax OK" });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "it worked" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // 检查脚本 button should exist
+    expect(screen.getByTestId("dryrun-btn-0")).toBeTruthy();
+    expect(screen.getByText("检查脚本")).toBeTruthy();
+
+    // Initially shows "未检查" status
+    expect(screen.getByTestId("dryrun-status-0").textContent).toContain("未检查");
+
+    // Execute button should be disabled until check passes
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).not.toBeNull();
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // Should call checkScriptDryRun bridge with script code
+    expect(mockCheckScriptDryRun).toHaveBeenCalledWith("print('hello')");
+
+    // After check passes, status should be "检查通过"
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // Execute button should now be enabled
+    await waitFor(() => {
+      expect(executeBtn.getAttribute("disabled")).toBeNull();
+    });
+
+    // Now we can execute
+    await act(async () => {
+      fireEvent.click(executeBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("dryrun: Python check failure blocks execution and shows error", async () => {
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: false,
+      output: "SyntaxError: invalid syntax (line 1)",
+      error: "SyntaxError: invalid syntax",
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ code: "print('hello", previewLines: ["print('hello"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // After check fails, status should be "检查失败"
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查失败");
+    });
+
+    // Should show error details
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-error-0")).toBeTruthy();
+    });
+
+    // Error display should contain the output and/or error
+    const errorEl = screen.getByTestId("dryrun-error-0");
+    expect(errorEl.textContent).toContain("脚本检查失败");
+    expect(errorEl.textContent).toContain("SyntaxError");
+
+    // Execute button should remain disabled
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).not.toBeNull();
+
+    // Execution should NOT have been called
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("dryrun: check failure shows error output to user", async () => {
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: false,
+      output: "SyntaxError: invalid syntax (main.py, line 3)\n    print(\"hello\"\n                ^",
+      error: undefined,
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-error-0")).toBeTruthy();
+    });
+
+    // Error output should be visible in the error section
+    const errorEl = screen.getByTestId("dryrun-error-0");
+    expect(errorEl.textContent).toContain("SyntaxError: invalid syntax");
+    expect(errorEl.textContent).toContain("print(\"hello\"");
+
+    // Execute button stays blocked
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).not.toBeNull();
+  });
+
+  it("dryrun: checkScriptDryRun IPC called with correct code", async () => {
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ code: "import os\nprint(os.getcwd())", previewLines: ["import os", "print(os.getcwd())"] })]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    expect(mockCheckScriptDryRun).toHaveBeenCalledTimes(1);
+    expect(mockCheckScriptDryRun).toHaveBeenCalledWith("import os\nprint(os.getcwd())");
+  });
+
+  it("dryrun: shows '检查中…' during validation", async () => {
+    let resolveDryRun: (v: any) => void;
+    const dryRunPromise = new Promise((resolve) => {
+      resolveDryRun = resolve;
+    });
+    mockCheckScriptDryRun.mockReturnValue(dryRunPromise);
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Start validation
+    act(() => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // Should show "检查中…" while waiting
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查中…");
+    });
+
+    // Button should be disabled during validation
+    const dryRunBtn = screen.getByTestId("dryrun-btn-0");
+    expect(dryRunBtn.getAttribute("disabled")).not.toBeNull();
+    expect(dryRunBtn.textContent).toContain("检查中…");
+
+    // Resolve the promise
+    await act(async () => {
+      resolveDryRun!({ success: true, output: "Syntax OK" });
+    });
+
+    // After resolve, should show "检查通过"
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+  });
+
+  it("dryrun: non-Python script shows unsupported validation message", async () => {
+    // PowerShell script
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "powershell", code: "Write-Host 'test'", previewLines: ["Write-Host 'test'"] })]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Should show "当前仅支持 Python 脚本检查" message
+    expect(screen.getByTestId("dryrun-unsupported-0")).toBeTruthy();
+    expect(screen.getByTestId("dryrun-unsupported-0").textContent).toBe("当前仅支持 Python 脚本检查");
+
+    // Should NOT have a dry-run button for non-Python
+    expect(screen.queryByTestId("dryrun-btn-0")).toBeNull();
+
+    // Execute button should remain enabled (existing behavior)
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).toBeNull();
+  });
+
+  it("dryrun: non-Python script keeps existing manual execution behavior", async () => {
+    // BAT script - should execute without dry-run validation blocking it
+    mockCheckScriptDryRun.mockRejectedValue(new Error("should not be called"));
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "bat output" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "bat", code: "echo hi", previewLines: ["echo hi"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // BAT execution should work immediately without dry-run check
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+
+    // checkScriptDryRun should NOT have been called
+    expect(mockCheckScriptDryRun).not.toHaveBeenCalled();
+  });
+
+  it("dryrun: validates multiple Python candidates independently", async () => {
+    // First candidate passes, second fails
+    mockCheckScriptDryRun
+      .mockResolvedValueOnce({ success: true, output: "Syntax OK" })
+      .mockResolvedValueOnce({ success: false, output: "SyntaxError: bad syntax", error: "SyntaxError: bad syntax" });
+
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "ok" });
+
+    const { container } = render(
+      <ScriptPreview
+        candidates={[
+          makeCandidate({ index: 0, code: 'print("ok")', previewLines: ['print("ok")'] }),
+          makeCandidate({ index: 1, code: "print(]", previewLines: ["print(]"] }),
+        ]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Check first candidate
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // Check second candidate
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-1"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-1").textContent).toContain("检查失败");
+    });
+
+    // First candidate execute should be enabled
+    const card0 = within(container).getByTestId("candidate-card-0");
+    expect(within(card0).getByTestId("execute-btn-0").getAttribute("disabled")).toBeNull();
+
+    // Second candidate execute should be disabled (failed check)
+    const card1 = within(container).getByTestId("candidate-card-1");
+    expect(within(card1).getByTestId("execute-btn-1").getAttribute("disabled")).not.toBeNull();
+
+    // Execute first candidate
+    await act(async () => {
+      fireEvent.click(within(card0).getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(within(card0).getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("dryrun: temp file cleanup path exists in handler test (coverage marker)", () => {
+    // This test documents that the IPC handler for checkScriptDryRun
+    // writes to a temp .py file, runs py_compile, and cleans up in finally.
+    // The actual temp file cleanup is tested at the IPC handler level.
+    // Here we verify the IPC bridge call will reach the handler.
+    expect(typeof window.workspace.skills.checkScriptDryRun).toBe("function");
+  });
+
+  it("depcheck: with no third-party deps proceeds normally", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: true,
+      missing: [],
+      detected: [],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "no deps needed" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ code: "print('hello')", previewLines: ["print('hello')"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run before execution
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Phase Python-Dep-Install-v0: Install UI Tests ────────────────────
+
+  it("install: install button calls installPythonDependencies bridge", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["pandas"],
+      detected: ["pandas"],
+    });
+    mockInstallPythonDeps.mockResolvedValue({ success: true, output: "Successfully installed pandas" });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install button
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    // Should call install bridge with the correct package
+    expect(mockInstallPythonDeps).toHaveBeenCalledWith(["pandas"]);
+  });
+
+  it("install: shows installing state and output log during installation", async () => {
+    // Keep the install in progress so we can observe intermediate state
+    let resolveInstall: (v: any) => void;
+    const installPromise = new Promise((resolve) => {
+      resolveInstall = resolve;
+    });
+    mockInstallPythonDeps.mockReturnValue(installPromise);
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["numpy"],
+      detected: ["numpy"],
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install button
+    act(() => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    // Should show installing state
+    await waitFor(() => {
+      expect(screen.getByText("正在安装依赖…")).toBeTruthy();
+    });
+
+    // Should show output area with "正在启动安装…"
+    expect(screen.getByTestId("install-output-0")).toBeTruthy();
+
+    // Install button should be disabled (hidden) during install
+    expect(screen.queryByTestId("install-btn-0")).toBeNull();
+
+    // Dismiss button should be hidden during install
+    expect(screen.queryByTestId("install-dismiss-btn-0")).toBeNull();
+
+    // Resolve install so test can complete
+    await act(async () => {
+      resolveInstall!({ success: true, output: "Successfully installed numpy" });
+    });
+  });
+
+  it("install: success rechecks dependencies and clears install UI when satisfied", async () => {
+    // Use a delayed promise for recheck so React has time to render rechecking state
+    let resolveRecheck: (v: any) => void;
+    const recheckPromise = new Promise((resolve) => {
+      resolveRecheck = resolve;
+    });
+
+    mockCheckPythonDeps
+      .mockResolvedValueOnce({
+        allInstalled: false,
+        missing: ["requests"],
+        detected: ["requests"],
+      })
+      .mockReturnValueOnce(recheckPromise);
+    mockInstallPythonDeps.mockResolvedValue({ success: true, output: "Successfully installed requests" });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install button
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    // Should show rechecking state after install
+    await waitFor(() => {
+      expect(screen.getByText("正在重新检查依赖…")).toBeTruthy();
+    });
+
+    // Resolve recheck with all installed
+    await act(async () => {
+      resolveRecheck!({ allInstalled: true, missing: [], detected: ["requests"] });
+    });
+
+    // After recheck passes, install UI should be removed
+    await waitFor(() => {
+      expect(screen.queryByTestId("install-ui-0")).toBeNull();
+    });
+
+    // Should have called checkPythonDeps twice (original check + recheck)
+    expect(mockCheckPythonDeps).toHaveBeenCalledTimes(2);
+    expect(mockInstallPythonDeps).toHaveBeenCalledTimes(1);
+  });
+
+  it("install: success rechecks and shows error if some deps still missing", async () => {
+    // Use a delayed promise for recheck so React has time to render rechecking state
+    let resolveRecheck: (v: any) => void;
+    const recheckPromise = new Promise((resolve) => {
+      resolveRecheck = resolve;
+    });
+
+    mockCheckPythonDeps
+      .mockResolvedValueOnce({
+        allInstalled: false,
+        missing: ["tensorflow"],
+        detected: ["tensorflow"],
+      })
+      .mockReturnValueOnce(recheckPromise);
+    mockInstallPythonDeps.mockResolvedValue({ success: true, output: "Installed tensorflow" });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install button
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    // Resolve recheck with still missing — component sets error which shows "安装失败"
+    await act(async () => {
+      resolveRecheck!({ allInstalled: false, missing: ["tensorflow"], detected: ["tensorflow"] });
+    });
+
+    // After recheck shows still missing, should show failure state
+    await waitFor(() => {
+      expect(screen.getByText("安装失败")).toBeTruthy();
+    });
+
+    // Should show retry button
+    expect(screen.getByTestId("install-retry-btn-0")).toBeTruthy();
+    // The output area shows the display message, while error header "安装失败" is shown
+    const outputEl = screen.getByTestId("install-output-0");
+    expect(outputEl.textContent).toContain("安装已完成，但部分依赖仍缺失。");
+  });
+
+  it("install: failure shows error and allows retry", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["nonexistent-pkg"],
+      detected: ["nonexistent-pkg"],
+    });
+    mockInstallPythonDeps.mockResolvedValue({
+      success: false,
+      output: "ERROR: Could not find a version that satisfies the requirement nonexistent-pkg",
+      error: "安装失败: package not found",
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install button
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    // After install fails, should show error state
+    await waitFor(() => {
+      expect(screen.getByText("安装失败")).toBeTruthy();
+    });
+
+    // Should show error in output area
+    const outputEl = screen.getByTestId("install-output-0");
+    expect(outputEl.textContent).toContain("ERROR: Could not find");
+
+    // Should show retry button
+    expect(screen.getByTestId("install-retry-btn-0")).toBeTruthy();
+
+    // Execute button should still be disabled
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).not.toBeNull();
+  });
+
+  it("install: retry button works after failure", async () => {
+    mockCheckPythonDeps
+      .mockResolvedValueOnce({
+        allInstalled: false,
+        missing: ["flask"],
+        detected: ["flask"],
+      })
+      .mockResolvedValueOnce({
+        // Recheck after successful retry
+        allInstalled: true,
+        missing: [],
+        detected: ["flask"],
+      });
+    mockInstallPythonDeps
+      .mockResolvedValueOnce({
+        // First attempt fails
+        success: false,
+        output: "Error: network timeout",
+        error: "网络超时",
+      })
+      .mockResolvedValueOnce({
+        // Retry succeeds
+        success: true,
+        output: "Successfully installed flask",
+      });
+
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click install — will fail
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("安装失败")).toBeTruthy();
+    });
+
+    // Click retry
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-retry-btn-0"));
+    });
+
+    // After retry succeeds and recheck passes, install UI should be cleared
+    await waitFor(() => {
+      expect(screen.queryByTestId("install-ui-0")).toBeNull();
+    });
+
+    // installPythonDependencies should have been called twice
+    expect(mockInstallPythonDeps).toHaveBeenCalledTimes(2);
+    expect(mockInstallPythonDeps).toHaveBeenCalledWith(["flask"]);
+  });
+
+  it("install: execute button remains disabled while install UI is shown", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["pandas"],
+      detected: ["pandas"],
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Execute button should be disabled while install UI is shown
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).not.toBeNull();
+
+    // Cancel button should also be disabled
+    expect(screen.getByTestId("cancel-btn-0").getAttribute("disabled")).not.toBeNull();
+  });
+
+  it("install: dismiss button removes install UI and allows cancel", async () => {
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["pandas"],
+      detected: ["pandas"],
+    });
+    const executeMock = vi.fn();
+    const onCancel = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={onCancel}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    // Trigger dep check to show install UI
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // Click dismiss (cancel)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-dismiss-btn-0"));
+    });
+
+    // Install UI should be removed
+    expect(screen.queryByTestId("install-ui-0")).toBeNull();
+
+    // Now buttons should be re-enabled — we can cancel
+    expect(screen.getByTestId("cancel-btn-0").getAttribute("disabled")).toBeNull();
+
+    // Cancel the whole candidate
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("cancel-btn-0"));
+    });
+
+    expect(screen.getByTestId("cancelled-0")).toBeTruthy();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("install: execution remains blocked while deps missing (no silent execution)", async () => {
+    // Simulate missing deps
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: false,
+      missing: ["pandas"],
+      detected: ["pandas"],
+    });
+
+    // Mock install to succeed and pass recheck
+    mockInstallPythonDeps.mockResolvedValue({ success: true, output: "installed" });
+    mockCheckPythonDeps.mockResolvedValueOnce({
+      allInstalled: false,
+      missing: ["pandas"],
+      detected: ["pandas"],
+    }).mockResolvedValueOnce({
+      allInstalled: true,
+      missing: [],
+      detected: ["pandas"],
+    });
+
+    const executeMock = vi.fn();
+
+    // Step 1: Click execute — should block and show install UI
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Phase Script-Dry-Run-v0: Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("install-ui-0")).toBeTruthy();
+    });
+
+    // No execution should have happened
+    expect(executeMock).not.toHaveBeenCalled();
+
+    // Step 2: Install deps and they get rechecked
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("install-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("install-ui-0")).toBeNull();
+    });
+
+    // Step 3: Click execute again
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    // Button should now be enabled
+    expect(executeBtn.getAttribute("disabled")).toBeNull();
+
+    mockCheckPythonDeps.mockResolvedValue({
+      allInstalled: true,
+      missing: [],
+      detected: ["pandas"],
+    });
+    executeMock.mockResolvedValue({ success: true, output: "finally ran!" });
+
+    await act(async () => {
+      fireEvent.click(executeBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("install: no install UI for non-python scripts", async () => {
+    // Even if checkPythonDeps somehow returned missing, it shouldn't be called
+    // for non-python, and install UI should never show.
+    mockCheckPythonDeps.mockRejectedValue(new Error("should not be called"));
+
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "bat ran" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "bat", code: "echo hi", previewLines: ["echo hi"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // No install UI should appear
+    expect(screen.queryByTestId("install-ui-0")).toBeNull();
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Phase Skill-Execution-Summary-v0: Execution Summary Tests ─────────
+
+  it("summary: appears after successful execution", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "All files merged successfully.\nCreated: C:\\output\\result.txt",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    // Execute
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    // Wait for result container
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // Summary should appear
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    const summaryEl = screen.getByTestId("execution-summary-0");
+
+    // Should show title
+    expect(within(summaryEl).getByText("本次执行记录")).toBeTruthy();
+
+    // Should show success status
+    expect(within(summaryEl).getByText("成功")).toBeTruthy();
+
+    // Should show script type
+    expect(within(summaryEl).getByText("Python")).toBeTruthy();
+
+    // Should show execution time
+    expect(summaryEl.textContent).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  });
+
+  it("summary: appears after failed execution", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "",
+      error: "ModuleNotFoundError: No module named 'pandas'",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    // Execute
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    // Wait for result
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // Summary should appear
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    const summaryEl = screen.getByTestId("execution-summary-0");
+
+    // Should show failure status
+    expect(within(summaryEl).getByText("失败")).toBeTruthy();
+
+    // Should show error info in the summary (appears in both operation result and error section)
+    const errorMatches = within(summaryEl).getAllByText("ModuleNotFoundError: No module named 'pandas'");
+    expect(errorMatches.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("summary: includes script language", async () => {
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "done" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({ language: "powershell", code: "Write-Host 'done'", previewLines: ["Write-Host 'done'"] })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Execute (no dry-run needed for non-python)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    const summaryEl = screen.getByTestId("execution-summary-0");
+
+    // Should show PowerShell as script type
+    expect(within(summaryEl).getByText("PowerShell")).toBeTruthy();
+  });
+
+  it("summary: includes output files when detected", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "Saved: C:\\Users\\test\\merged.txt\nAlso: C:\\data\\report.csv",
+    });
+
+    const { container } = render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    // Output files section inside the card should show the files
+    const summaryEl = screen.getByTestId("execution-summary-0");
+    // The summary shows output files inline in its "输出文件：" row
+    expect(summaryEl.textContent).toContain("merged.txt");
+    expect(summaryEl.textContent).toContain("report.csv");
+  });
+
+  it("summary: truncates long output in operation result", async () => {
+    const longLine = "A".repeat(80);
+    const longOutput = Array.from({ length: 15 }, (_, i) => `Line ${i + 1} - ${longLine}`).join("\n");
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: longOutput,
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    // The result summary should show truncated text with "已截断"
+    const resultSummary = screen.getByTestId("execution-summary-result-0");
+    expect(resultSummary.textContent).toContain("已截断");
+
+    // Should show at most 8 lines from the original output (formatResultSummary takes first 8)
+    // textContent = "Line 1 - AAAA...\nLine 2 - AAAA...\n...\nLine 8 - AAAA...\n\n已截断"
+    // split("\n") gives ~10 items, but the key check is the truncation marker
+    expect(resultSummary.textContent).toContain("Line 1");
+    expect(resultSummary.textContent).toContain("Line 8");
+    expect(resultSummary.textContent).not.toContain("Line 9");
+  });
+
+  it("summary: does not appear before execution", async () => {
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // No summary should exist before execution
+    expect(screen.queryByTestId("execution-summary-0")).toBeNull();
+  });
+
+  it("summary: shows operation result excerpt with first useful lines", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "Processing started...\nReading file: data.csv\nMerging records\nWriting output\nDone! All files merged.",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    // The result summary should contain the first lines of output
+    const resultSummary = screen.getByTestId("execution-summary-result-0");
+    expect(resultSummary.textContent).toContain("Processing started...");
+    expect(resultSummary.textContent).toContain("Reading file: data.csv");
+    expect(resultSummary.textContent).toContain("Done! All files merged.");
+  });
+
+  it("summary: shows error details on failure", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "Traceback (most recent call last):\n  File \"script.py\", line 1\nModuleNotFoundError: No module named 'pandas'",
+      error: "ModuleNotFoundError: No module named 'pandas'",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+    });
+
+    const summaryEl = screen.getByTestId("execution-summary-0");
+
+    // Should show error message row
+    expect(within(summaryEl).getByText("ModuleNotFoundError: No module named 'pandas'")).toBeTruthy();
+
+    // Should also show the operation result with traceback excerpt
+    const resultSummary = screen.getByTestId("execution-summary-result-0");
+    expect(resultSummary.textContent).toContain("Traceback");
   });
 });

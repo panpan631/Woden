@@ -274,3 +274,165 @@ describe("Skill File Input v0", () => {
     expect(text).toBe("2 / 2 必填项");
   });
 });
+
+// ── Skill Multi-Field Input v1 tests ───────────────────────────────────────
+
+describe("Skill Multi-Field Input v1", () => {
+  // ── 1. Optional text field does not block submit ────────────────────────
+  it("does not block submit when optional text field is empty", () => {
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+    ]);
+
+    const onSubmit = vi.fn();
+    render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
+
+    // Initially disabled because required folder is empty
+    expect(getGenerateBtn().disabled).toBe(true);
+  });
+
+  it("enables submit when required folder is set and optional text is empty", async () => {
+    mockPickFolder.mockResolvedValue("C:/Users/test/txtFiles");
+
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+    ]);
+
+    const onSubmit = vi.fn();
+    render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
+
+    // Select folder (required)
+    await clickButton("选择文件夹");
+    expect(mockPickFolder).toHaveBeenCalledTimes(1);
+
+    // Submit should be enabled even though optional text is empty
+    expect(getGenerateBtn().disabled).toBe(false);
+
+    // Submit and verify payload
+    fireEvent.click(getGenerateBtn());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
+    expect(submittedValues.targetFolder).toBe("C:/Users/test/txtFiles");
+    expect(submittedValues.outputFileName).toBe("");
+  });
+
+  // ── 2. Optional textarea does not block submit ─────────────────────────
+  it("does not block submit when optional textarea field is empty", async () => {
+    mockPickFolder.mockResolvedValue("C:/Users/test/txtFiles");
+
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "extraInstructions", label: "附加要求", type: "textarea", required: false },
+    ]);
+
+    const onSubmit = vi.fn();
+    render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
+
+    // Select folder (required)
+    await clickButton("选择文件夹");
+    expect(mockPickFolder).toHaveBeenCalledTimes(1);
+
+    // Submit should be enabled even though optional textarea is empty
+    expect(getGenerateBtn().disabled).toBe(false);
+
+    // Submit and verify payload
+    fireEvent.click(getGenerateBtn());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
+    expect(submittedValues.targetFolder).toBe("C:/Users/test/txtFiles");
+    expect(submittedValues.extraInstructions).toBe("");
+  });
+
+  // ── 3. Required folder still blocks submit when empty ──────────────────
+  it("blocks submit when required folder is empty even if optional fields are filled", () => {
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+      { id: "extraInstructions", label: "附加要求", type: "textarea", required: false },
+    ]);
+
+    const onSubmit = vi.fn();
+    render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
+
+    // Fill optional text field
+    const textInput = document.querySelector("input[id='outputFileName']") as HTMLInputElement;
+    expect(textInput).not.toBeNull();
+    fireEvent.change(textInput, { target: { value: "result.txt" } });
+
+    // Still disabled because required folder is empty
+    expect(getGenerateBtn().disabled).toBe(true);
+  });
+
+  // ── 4. Payload includes all three fields ───────────────────────────────
+  it("includes targetFolder, outputFileName, and extraInstructions in payload", async () => {
+    mockPickFolder.mockResolvedValue("C:/Users/test/myDocs");
+
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+      { id: "extraInstructions", label: "附加要求", type: "textarea", required: false },
+    ]);
+
+    const onSubmit = vi.fn();
+    render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
+
+    // Select folder
+    await clickButton("选择文件夹");
+
+    // Fill optional text field
+    const textInput = document.querySelector("input[id='outputFileName']") as HTMLInputElement;
+    expect(textInput).not.toBeNull();
+    fireEvent.change(textInput, { target: { value: "result.txt" } });
+
+    // Fill optional textarea
+    const textarea = document.querySelector("textarea[id='extraInstructions']") as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+    fireEvent.change(textarea, { target: { value: "按文件名排序" } });
+
+    // Submit
+    fireEvent.click(getGenerateBtn());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
+    expect(submittedValues.targetFolder).toBe("C:/Users/test/myDocs");
+    expect(submittedValues.outputFileName).toBe("result.txt");
+    expect(submittedValues.extraInstructions).toBe("按文件名排序");
+  });
+
+  // ── 5. Required count shows correct count with optional fields ─────────
+  it("required count shows 1 / 1 when only folder is required", () => {
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+      { id: "extraInstructions", label: "附加要求", type: "textarea", required: false },
+    ]);
+
+    render(<GenericSkillForm skill={skill} onSubmit={vi.fn()} />);
+
+    const countEl = getRequiredCount();
+    expect(countEl).not.toBeNull();
+    const text = countEl!.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    expect(text).toBe("0 / 1 必填项");
+  });
+
+  it("required count shows 1 / 1 after selecting folder", async () => {
+    mockPickFolder.mockResolvedValue("C:/Users/test/myDocs");
+
+    const skill = createSkillWithFields([
+      { id: "targetFolder", label: "选择文件夹", type: "folder", required: true },
+      { id: "outputFileName", label: "输出文件名", type: "text", required: false },
+      { id: "extraInstructions", label: "附加要求", type: "textarea", required: false },
+    ]);
+
+    render(<GenericSkillForm skill={skill} onSubmit={vi.fn()} />);
+
+    // Select folder
+    await clickButton("选择文件夹");
+
+    const countEl = getRequiredCount();
+    expect(countEl).not.toBeNull();
+    const text = countEl!.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    expect(text).toBe("1 / 1 必填项");
+  });
+});

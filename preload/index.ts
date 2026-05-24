@@ -35,6 +35,15 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Skill-Script-Preflight-v0: Check if the required runtime exists. */
     checkRuntime: (language: "python" | "powershell" | "bat") =>
       ipcRenderer.invoke("skill:checkRuntime", language),
+    /** Phase Python-Dep-Check-v0: Check Python dependencies before execution. */
+    checkPythonDeps: (code: string) =>
+      ipcRenderer.invoke("skill:checkPythonDeps", code),
+    /** Phase Python-Dep-Install-v0: Install missing Python dependencies with user confirmation. */
+    installPythonDependencies: (packages: string[]) =>
+      ipcRenderer.invoke("skill:installPythonDependencies", packages),
+    /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
+    checkScriptDryRun: (code: string) =>
+      ipcRenderer.invoke("skill:checkScriptDryRun", code),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

@@ -4,8 +4,16 @@
  * Displays detected script code blocks from Skill results and allows
  * the user to manually confirm execution. Never auto-executes.
  *
+ * Phase Python-Dep-Install-v0: When missing Python dependencies are found,
+ * shows a user-facing install UI (package list, install button, progress log).
+ * Execution remains blocked until dependencies are installed and re-checked.
+ *
  * Phase Skill-Script-Output-v0: Detects local file paths in execution
  * output and renders clickable result-file sections.
+ *
+ * Phase Skill-Execution-Summary-v0: After execution, shows a clear execution
+ * summary with status, script type, execution time, output files, and result
+ * excerpt.
  */
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -206,10 +214,31 @@ export function detectScriptBlocks(content: string): Omit<ScriptCandidate, "canc
   return blocks;
 }
 
+// ── Install state type ────────────────────────────────────────────────────
+
+/**
+ * Tracks Python dependency install flow per candidate.
+ * null = no install UI shown (deps passed or not Python).
+ */
+interface InstallState {
+  /** Missing packages that triggered the install UI. */
+  packages: string[];
+  /** Whether install is currently in progress. */
+  installing: boolean;
+  /** Whether deps are being re-checked after install. */
+  rechecking: boolean;
+  /** Final pip install output (success or failure). */
+  output: string;
+  /** Error message if install failed. */
+  error: string | null;
+  /** Whether the user cancelled / dismissed the install UI. */
+  dismissed: boolean;
+}
+
 // ── Component ──────────────────────────────────────────────────────────────
 
-import { useRef, useState } from "react";
-import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2 } from "lucide-react";
+import { useRef, useState, useCallback } from "react";
+import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2, Package, Download, Clock, Code, ListChecks } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 
@@ -244,9 +273,103 @@ export interface ScriptPreviewProps {
   onCancel: (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => void;
 }
 
+/**
+ * Format execution timestamp to local date-time string.
+ */
+function formatTimestamp(iso: string): string {
+  try {
+    const d = new Date(iso);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const h = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    const s = String(d.getSeconds()).padStart(2, "0");
+    return `${y}-${m}-${day} ${h}:${min}:${s}`;
+  } catch {
+    return iso;
+  }
+}
+
+/**
+ * Build a short readable excerpt from execution output/error.
+ * - max 8 lines
+ * - max 1000 characters
+ * - if longer or more lines, append "已截断"
+ */
+function formatResultSummary(output: string, error?: string): string {
+  const text = (output || error || "").trim();
+  if (!text) return "";
+
+  const lines = text.split("\n");
+  let truncated = false;
+
+  // Take first 8 lines
+  let result = lines.slice(0, 8).join("\n");
+  if (lines.length > 8) {
+    truncated = true;
+  }
+
+  // Truncate to 1000 chars if needed
+  if (result.length > 1000) {
+    result = result.slice(0, 1000);
+    truncated = true;
+  }
+
+  if (truncated) {
+    result += "\n\n已截断";
+  }
+
+  return result;
+}
+
 export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreviewProps) {
   const [states, setStates] = useState<
-    Map<number, { cancelled: boolean; checking: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>
+    Map<number, {
+      cancelled: boolean;
+      checking: boolean;
+      executing: boolean;
+      result: { success: boolean; output: string; error?: string } | null;
+      /** ISO timestamp when execution completed (result received). */
+      executedAt: string | null;
+      /** Phase Script-Dry-Run-v0: dry-run validation state */
+      dryRunValidating: boolean;
+      dryRunResult: { success: boolean; output: string; error?: string } | null;
+    }>
+  >(() => new Map());
+
+  /** Map of candidate index → dry-run validation state (some candidates may not yet have an entry) */
+  const dryRunStatesMap = useRef<Map<number, "idle" | "validating" | "passed" | "failed">>(new Map());
+
+  /** Get dry-run state for a candidate index (default: "idle") */
+  function getDryRunState(index: number): "idle" | "validating" | "passed" | "failed" {
+    return dryRunStatesMap.current.get(index) ?? "idle";
+  }
+
+  /** Set dry-run state for a candidate index */
+  function setDryRunState(index: number, value: "idle" | "validating" | "passed" | "failed") {
+    dryRunStatesMap.current.set(index, value);
+    // Force re-render by updating React state
+    setStates((prev) => {
+      const next = new Map(prev);
+      const existing = next.get(index) ?? {
+        cancelled: false, checking: false, executing: false, result: null, executedAt: null,
+        dryRunValidating: false, dryRunResult: null,
+      };
+      if (value === "validating") {
+        existing.dryRunValidating = true;
+      } else {
+        existing.dryRunValidating = false;
+      }
+      next.set(index, existing);
+      return next;
+    });
+  }
+
+
+  /** Phase Python-Dep-Install-v0: Per-candidate install state. */
+  const [installStates, setInstallStates] = useState<
+    Map<number, InstallState>
   >(() => new Map());
 
   /** Track open-path errors per file path for user feedback */
@@ -261,25 +384,80 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
   const executingRefs = useRef<Set<number>>(new Set());
 
   function getState(index: number) {
-    return states.get(index) ?? { cancelled: false, checking: false, executing: false, result: null };
+    return states.get(index) ?? {
+      cancelled: false,
+      checking: false,
+      executing: false,
+      result: null,
+      executedAt: null,
+      dryRunValidating: false,
+      dryRunResult: null,
+    };
   }
 
   function updateState(
     index: number,
-    partial: Partial<{ cancelled: boolean; checking: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>,
+    partial: Partial<{
+      cancelled: boolean;
+      checking: boolean;
+      executing: boolean;
+      result: { success: boolean; output: string; error?: string } | null;
+      executedAt: string | null;
+      dryRunValidating: boolean;
+      dryRunResult: { success: boolean; output: string; error?: string } | null;
+    }>,
   ) {
     setStates((prev) => {
       const next = new Map(prev);
-      const existing = next.get(index) ?? { cancelled: false, checking: false, executing: false, result: null };
+      const existing = next.get(index) ?? {
+        cancelled: false,
+        checking: false,
+        executing: false,
+        result: null,
+        executedAt: null,
+        dryRunValidating: false,
+        dryRunResult: null,
+      };
       next.set(index, { ...existing, ...partial });
       return next;
     });
   }
 
-  /** True if ANY candidate is currently executing or checking (used to lock UI) */
+  /** Get install state for a candidate index. */
+  function getInstallState(index: number): InstallState | undefined {
+    return installStates.get(index);
+  }
+
+  /** Update install state for a candidate index. */
+  function setInstallState(index: number, partial: Partial<InstallState>) {
+    setInstallStates((prev) => {
+      const next = new Map(prev);
+      const existing = next.get(index);
+      if (!existing) {
+        // Cannot update non-existent install state
+        return prev;
+      }
+      next.set(index, { ...existing, ...partial });
+      return next;
+    });
+  }
+
+  /** Clear (remove) install state — user dismissed or deps now satisfied. */
+  function clearInstallState(index: number) {
+    setInstallStates((prev) => {
+      const next = new Map(prev);
+      next.delete(index);
+      return next;
+    });
+  }
+
+  /** True if ANY candidate is currently executing, checking, installing, or rechecking (used to lock UI) */
   const anyExecuting = (() => {
     for (const [, s] of states) {
       if (s.executing || s.checking) return true;
+    }
+    for (const [, is] of installStates) {
+      if (is.installing || is.rechecking) return true;
     }
     return false;
   })();
@@ -309,6 +487,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
 
       {candidates.map((candidate) => {
         const state = getState(candidate.index);
+        const installState = getInstallState(candidate.index);
 
         if (state.cancelled) {
           return (
@@ -369,17 +548,395 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
               </p>
             </div>
 
+            {/* ── Phase Python-Dep-Install-v0: Install UI ─────────────────── */}
+            {installState && !installState.dismissed && (
+              <div
+                className="rounded border px-3 py-2.5"
+                style={{
+                  borderColor: installState.error ? "var(--error-border, #fca5a5)" : "var(--content-border)",
+                  backgroundColor: installState.error ? "rgba(239, 68, 68, 0.05)" : "var(--input-bg)",
+                }}
+                data-testid={`install-ui-${candidate.index}`}
+              >
+                {/* Header */}
+                <div className="flex items-center gap-2 mb-2">
+                  <Package size={14} style={{ color: "var(--accent)" }} />
+                  <span className="text-[12px] font-semibold" style={{ color: "var(--text-primary)" }}>
+                    缺少 Python 依赖
+                  </span>
+                </div>
+
+                {/* Package list */}
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {installState.packages.map((pkg) => (
+                    <span
+                      key={pkg}
+                      className="inline-block rounded px-2 py-0.5 text-[11px] font-mono font-semibold text-white"
+                      style={{ backgroundColor: LANGUAGE_COLORS.python }}
+                    >
+                      {pkg}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Installing state */}
+                {installState.installing && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <Loader2 size={14} className="animate-spin" style={{ color: "var(--accent)" }} />
+                    <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+                      正在安装依赖…
+                    </span>
+                  </div>
+                )}
+
+                {/* Log/output area */}
+                {(installState.installing || installState.output) && (
+                  <pre
+                    className="mb-2 max-h-32 overflow-auto rounded border px-2.5 py-1.5 text-[10px] font-mono leading-relaxed whitespace-pre-wrap"
+                    style={{
+                      borderColor: "var(--content-border)",
+                      backgroundColor: "var(--code-bg, #1e1e2e)",
+                      color: installState.error ? "#ef4444" : "#a0a0a0",
+                    }}
+                    data-testid={`install-output-${candidate.index}`}
+                  >
+                    {installState.output || "正在启动安装…"}
+                  </pre>
+                )}
+
+                {/* Rechecking state */}
+                {installState.rechecking && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <Loader2 size={14} className="animate-spin" style={{ color: "var(--accent)" }} />
+                    <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+                      正在重新检查依赖…
+                    </span>
+                  </div>
+                )}
+
+                {/* Success state */}
+                {!installState.installing && !installState.rechecking && !installState.error && installState.output && (
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <CheckCircle size={14} className="text-emerald-500" />
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      安装完成
+                    </span>
+                  </div>
+                )}
+
+                {/* Error state */}
+                {!installState.installing && !installState.rechecking && installState.error && (
+                  <div className="mb-2 flex items-center gap-1.5">
+                    <XCircle size={14} className="text-red-500" />
+                    <span className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                      安装失败
+                    </span>
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex items-center gap-2">
+                  {/* Install button — shown when not installing and not rechecking */}
+                  {!installState.installing && !installState.rechecking && (
+                    <>
+                      {!installState.error && !installState.output && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="gap-1.5"
+                          data-testid={`install-btn-${candidate.index}`}
+                          onClick={async () => {
+                            // Mark installing state
+                            setInstallState(candidate.index, {
+                              installing: true,
+                              output: "",
+                              error: null,
+                            });
+
+                            try {
+                              // Call install bridge
+                              const result = await window.workspace.skills.installPythonDependencies(installState.packages);
+
+                              if (!result.success) {
+                                // Install failed
+                                setInstallState(candidate.index, {
+                                  installing: false,
+                                  output: result.output || "",
+                                  error: result.error || "安装失败",
+                                });
+                                return;
+                              }
+
+                              // Install succeeded — show output, then re-check
+                              setInstallState(candidate.index, {
+                                installing: false,
+                                output: result.output || "依赖安装成功",
+                                error: null,
+                              });
+
+                              // Auto re-check dependencies
+                              setInstallState(candidate.index, { rechecking: true });
+                              try {
+                                const recheck = await window.workspace.skills.checkPythonDeps(candidate.code);
+                                if (recheck.allInstalled) {
+                                  // Dependencies now satisfied — clear install UI
+                                  clearInstallState(candidate.index);
+                                } else {
+                                  // Some still missing
+                                  setInstallState(candidate.index, {
+                                    rechecking: false,
+                                    packages: recheck.missing,
+                                    output: "安装已完成，但部分依赖仍缺失。",
+                                    error: `仍缺少: ${recheck.missing.join(", ")}`,
+                                  });
+                                }
+                              } catch {
+                                setInstallState(candidate.index, {
+                                  rechecking: false,
+                                  error: "重新检查依赖时出错",
+                                });
+                              }
+                            } catch (err) {
+                              setInstallState(candidate.index, {
+                                installing: false,
+                                output: "",
+                                error: `安装请求失败: ${err instanceof Error ? err.message : String(err)}`,
+                              });
+                            }
+                          }}
+                        >
+                          <Download size={12} />
+                          安装依赖
+                        </Button>
+                      )}
+
+                      {/* Retry button — shown after failure */}
+                      {installState.error && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="gap-1.5"
+                          data-testid={`install-retry-btn-${candidate.index}`}
+                          onClick={async () => {
+                            setInstallState(candidate.index, {
+                              installing: true,
+                              output: "",
+                              error: null,
+                            });
+
+                            try {
+                              const result = await window.workspace.skills.installPythonDependencies(installState.packages);
+
+                              if (!result.success) {
+                                setInstallState(candidate.index, {
+                                  installing: false,
+                                  output: result.output || "",
+                                  error: result.error || "安装失败",
+                                });
+                                return;
+                              }
+
+                              setInstallState(candidate.index, {
+                                installing: false,
+                                output: result.output || "依赖安装成功",
+                                error: null,
+                              });
+
+                              setInstallState(candidate.index, { rechecking: true });
+                              try {
+                                const recheck = await window.workspace.skills.checkPythonDeps(candidate.code);
+                                if (recheck.allInstalled) {
+                                  clearInstallState(candidate.index);
+                                } else {
+                                  setInstallState(candidate.index, {
+                                    rechecking: false,
+                                    packages: recheck.missing,
+                                    output: "安装已完成，但部分依赖仍缺失。",
+                                    error: `仍缺少: ${recheck.missing.join(", ")}`,
+                                  });
+                                }
+                              } catch {
+                                setInstallState(candidate.index, {
+                                  rechecking: false,
+                                  error: "重新检查依赖时出错",
+                                });
+                              }
+                            } catch (err) {
+                              setInstallState(candidate.index, {
+                                installing: false,
+                                output: "",
+                                error: `安装请求失败: ${err instanceof Error ? err.message : String(err)}`,
+                              });
+                            }
+                          }}
+                        >
+                          <Download size={12} />
+                          重试安装
+                        </Button>
+                      )}
+
+                      {/* Cancel button — dismiss install UI */}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="gap-1.5"
+                        data-testid={`install-dismiss-btn-${candidate.index}`}
+                        onClick={() => {
+                          clearInstallState(candidate.index);
+                        }}
+                      >
+                        <X size={12} />
+                        取消
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ── Phase Script-Dry-Run-v0: Dry-Run Validation ──────────────── */}
+            <div className="flex items-center justify-between gap-2" data-testid={`dryrun-section-${candidate.index}`}>
+              {/* Dry-Run Validate button + status */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {candidate.language === "python" ? (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={state.dryRunValidating || state.executing}
+                      data-testid={`dryrun-btn-${candidate.index}`}
+                      onClick={async () => {
+                        // Guard: prevent double-clicks
+                        if (state.dryRunValidating) return;
+                        setDryRunState(candidate.index, "validating");
+
+                        try {
+                          const result = await window.workspace.skills.checkScriptDryRun(candidate.code);
+                          if (result.success) {
+                            setDryRunState(candidate.index, "passed");
+                          } else {
+                            setDryRunState(candidate.index, "failed");
+                          }
+                          // Store result for display
+                          setStates((prev) => {
+                            const next = new Map(prev);
+                            const existing = next.get(candidate.index) ?? {
+                              cancelled: false, checking: false, executing: false, result: null, executedAt: null,
+                              dryRunValidating: false, dryRunResult: null,
+                            };
+                            existing.dryRunResult = result;
+                            next.set(candidate.index, existing);
+                            return next;
+                          });
+                        } catch (err) {
+                          setDryRunState(candidate.index, "failed");
+                          setStates((prev) => {
+                            const next = new Map(prev);
+                            const existing = next.get(candidate.index) ?? {
+                              cancelled: false, checking: false, executing: false, result: null, executedAt: null,
+                              dryRunValidating: false, dryRunResult: null,
+                            };
+                            existing.dryRunResult = {
+                              success: false,
+                              output: "",
+                              error: `验证请求失败: ${err instanceof Error ? err.message : String(err)}`,
+                            };
+                            next.set(candidate.index, existing);
+                            return next;
+                          });
+                        }
+                      }}
+                    >
+                      {state.dryRunValidating ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <CheckCircle size={12} />
+                      )}
+                      {state.dryRunValidating ? "检查中…" : "检查脚本"}
+                    </Button>
+
+                    {/* Dry-run status badge */}
+                    <div data-testid={`dryrun-status-${candidate.index}`}>
+                      {getDryRunState(candidate.index) === "idle" && (
+                        <span className="text-[11px] px-2 py-0.5 rounded" style={{ color: "var(--text-secondary)", border: "1px solid var(--content-border)" }}>
+                          未检查
+                        </span>
+                      )}
+                      {getDryRunState(candidate.index) === "validating" && (
+                        <span className="text-[11px] px-2 py-0.5 rounded" style={{ color: "var(--accent)", border: "1px solid var(--accent)" }}>
+                          检查中…
+                        </span>
+                      )}
+                      {getDryRunState(candidate.index) === "passed" && (
+                        <span className="text-[11px] px-2 py-0.5 rounded text-emerald-700 bg-emerald-50 border border-emerald-300 dark:text-emerald-300 dark:bg-emerald-950 dark:border-emerald-700">
+                          <CheckCircle size={10} className="inline mr-1" />
+                          检查通过
+                        </span>
+                      )}
+                      {getDryRunState(candidate.index) === "failed" && (
+                        <span className="text-[11px] px-2 py-0.5 rounded text-red-700 bg-red-50 border border-red-300 dark:text-red-300 dark:bg-red-950 dark:border-red-700">
+                          <XCircle size={10} className="inline mr-1" />
+                          检查失败
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  /* Phase Script-Dry-Run-v0: Non-Python scripts show unsupported message */
+                  <span className="text-[11px]" style={{ color: "var(--text-secondary)" }} data-testid={`dryrun-unsupported-${candidate.index}`}>
+                    当前仅支持 Python 脚本检查
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Phase Script-Dry-Run-v0: Dry-run failure details */}
+            {getDryRunState(candidate.index) === "failed" && state.dryRunResult && (
+              <div
+                className="mt-0 rounded border px-3 py-2 text-[11px] font-mono leading-relaxed max-h-32 overflow-auto"
+                style={{
+                  borderColor: "#fca5a5",
+                  backgroundColor: "rgba(239, 68, 68, 0.05)",
+                }}
+                data-testid={`dryrun-error-${candidate.index}`}
+              >
+                <div className="flex items-center gap-1.5 text-red-600 mb-1">
+                  <XCircle size={12} />
+                  <span className="font-semibold">脚本检查失败</span>
+                </div>
+                {state.dryRunResult.output && (
+                  <pre className="whitespace-pre-wrap" style={{ color: "var(--text-primary)" }}>
+                    {truncateOutput(state.dryRunResult.output)}
+                  </pre>
+                )}
+                {state.dryRunResult.error && (
+                  <pre className="whitespace-pre-wrap text-red-600">{truncateOutput(state.dryRunResult.error)}</pre>
+                )}
+              </div>
+            )}
+
             {/* Action buttons */}
             {/* Phase Skill-Stabilize: Each candidate controls its own buttons independently.
                 Execute button disabled only when this candidate is already executing/checking.
                 Cancel button disabled only when this candidate is executing/checking.
-                This ensures "Executing one candidate must not affect others." */}
+                This ensures "Executing one candidate must not affect others."
+
+                Phase Script-Dry-Run-v0: For Python scripts, 确认执行 is disabled until
+                dry-run validation passes (success = true). For non-Python scripts,
+                keep existing manual execution behavior unchanged. */}
             <div className="flex items-center gap-2">
               <Button
                 variant="primary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.checking || state.executing}
+                disabled={
+                  state.checking ||
+                  state.executing ||
+                  (installState !== undefined && !installState.dismissed) ||
+                  /* Phase Script-Dry-Run-v0: Python execution gate */
+                  (candidate.language === "python" && getDryRunState(candidate.index) !== "passed")
+                }
                 data-testid={`execute-btn-${candidate.index}`}
                 onClick={async () => {
                   // Prevents rapid double-clicks via ref (only this candidate)
@@ -401,6 +958,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                           output: "",
                           error: `未检测到运行环境，请先安装：${RUNTIME_LABELS[candidate.language]}`,
                         },
+                        executedAt: new Date().toISOString(),
                       });
                       executionLockRef.current = false;
                       executingRefs.current.delete(candidate.index);
@@ -416,10 +974,48 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                         output: "",
                         error: `运行环境检查失败：${err instanceof Error ? err.message : String(err)}`,
                       },
+                      executedAt: new Date().toISOString(),
                     });
                     executionLockRef.current = false;
                     executingRefs.current.delete(candidate.index);
                     return;
+                  }
+
+                  // Phase Python-Dep-Check-v0: Check Python dependencies before executing
+                  if (candidate.language === "python") {
+                    try {
+                      const depCheck = await window.workspace.skills.checkPythonDeps(candidate.code);
+                      if (!depCheck.allInstalled) {
+                        // Missing dependencies — block execution, show install UI
+                        updateState(candidate.index, {
+                          checking: false,
+                          executing: false,
+                          result: null,
+                          executedAt: null,
+                        });
+
+                        // Create install state for this candidate
+                        setInstallStates((prev) => {
+                          const next = new Map(prev);
+                          next.set(candidate.index, {
+                            packages: depCheck.missing.slice(),
+                            installing: false,
+                            rechecking: false,
+                            output: "",
+                            error: null,
+                            dismissed: false,
+                          });
+                          return next;
+                        });
+
+                        executionLockRef.current = false;
+                        executingRefs.current.delete(candidate.index);
+                        return;
+                      }
+                    } catch (err) {
+                      // Dep check itself failed unexpectedly — still allow execution
+                      console.warn("Python dependency check failed, proceeding with execution:", err);
+                    }
                   }
 
                   // Runtime available — proceed with execution
@@ -431,7 +1027,11 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                     const current = getState(candidate.index);
                     if (current.cancelled) return;
 
-                    updateState(candidate.index, { executing: false, result });
+                    updateState(candidate.index, {
+                      executing: false,
+                      result,
+                      executedAt: new Date().toISOString(),
+                    });
                   } catch (err) {
                     const current = getState(candidate.index);
                     if (current.cancelled) return;
@@ -443,6 +1043,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                         output: "",
                         error: err instanceof Error ? err.message : "执行异常",
                       },
+                      executedAt: new Date().toISOString(),
                     });
                   } finally {
                     executionLockRef.current = false;
@@ -461,12 +1062,12 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 variant="secondary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.checking || state.executing}
+                disabled={state.checking || state.executing || (installState !== undefined && !installState.dismissed)}
                 data-testid={`cancel-btn-${candidate.index}`}
                 onClick={() => {
                   // Mark cancelled immediately — the executing guard will
                   // prevent any in-flight result from rendering
-                  updateState(candidate.index, { cancelled: true, checking: false, executing: false, result: null });
+                  updateState(candidate.index, { cancelled: true, checking: false, executing: false, result: null, executedAt: null });
                   executingRefs.current.delete(candidate.index);
                   onCancel(candidate);
                 }}
@@ -571,6 +1172,107 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                       ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ── Phase Skill-Execution-Summary-v0: Execution Summary ──────── */}
+            {state.result && state.executedAt && (
+              <div
+                className="mt-1 rounded border px-3 py-2.5"
+                style={{ borderColor: "var(--content-border)", backgroundColor: "var(--input-bg)" }}
+                data-testid={`execution-summary-${candidate.index}`}
+              >
+                {/* Title */}
+                <div className="flex items-center gap-1.5 mb-2.5">
+                  <ListChecks size={14} style={{ color: "var(--accent)" }} />
+                  <span className="text-[12px] font-semibold" style={{ color: "var(--text-primary)" }}>
+                    本次执行记录
+                  </span>
+                </div>
+
+                {/* Summary rows */}
+                <div className="space-y-1.5 text-[11px]">
+                  {/* Status */}
+                  <div className="flex items-center gap-2">
+                    <span style={{ color: "var(--text-secondary)", minWidth: 60 }}>状态：</span>
+                    {state.result.success ? (
+                      <span className="flex items-center gap-1 text-emerald-600 font-medium">
+                        <CheckCircle size={11} />
+                        成功
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-red-600 font-medium">
+                        <XCircle size={11} />
+                        失败
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Script type */}
+                  <div className="flex items-center gap-2">
+                    <span style={{ color: "var(--text-secondary)", minWidth: 60 }}>脚本类型：</span>
+                    <span className="flex items-center gap-1" style={{ color: "var(--text-primary)" }}>
+                      <Code size={11} />
+                      {LANGUAGE_LABELS[candidate.language]}
+                    </span>
+                  </div>
+
+                  {/* Execution time */}
+                  <div className="flex items-center gap-2">
+                    <span style={{ color: "var(--text-secondary)", minWidth: 60 }}>执行时间：</span>
+                    <span className="flex items-center gap-1" style={{ color: "var(--text-primary)" }}>
+                      <Clock size={11} />
+                      {formatTimestamp(state.executedAt)}
+                    </span>
+                  </div>
+
+                  {/* Output files */}
+                  {outputFiles.length > 0 && (
+                    <div className="flex items-start gap-2">
+                      <span style={{ color: "var(--text-secondary)", minWidth: 60, paddingTop: 1 }}>输出文件：</span>
+                      <div className="flex flex-wrap gap-1">
+                        {outputFiles.map((file, fi) => (
+                          <span
+                            key={fi}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono"
+                            style={{
+                              backgroundColor: "var(--hover-bg, rgba(0,0,0,0.04))",
+                              border: "1px solid var(--content-border)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <FileIcon size={9} />
+                            {file.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Operation result summary */}
+                  <div className="flex items-start gap-2">
+                    <span style={{ color: "var(--text-secondary)", minWidth: 60, paddingTop: 1 }}>操作结果：</span>
+                    <pre
+                      className="flex-1 rounded px-2 py-1 text-[10px] font-mono leading-relaxed whitespace-pre-wrap max-h-32 overflow-auto"
+                      style={{
+                        backgroundColor: "var(--hover-bg, rgba(0,0,0,0.03))",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--content-border)",
+                      }}
+                      data-testid={`execution-summary-result-${candidate.index}`}
+                    >
+                      {formatResultSummary(state.result.output, state.result.error) || "（无输出）"}
+                    </pre>
+                  </div>
+
+                  {/* Error summary for failure */}
+                  {!state.result.success && state.result.error && (
+                    <div className="flex items-start gap-2">
+                      <span style={{ color: "var(--text-secondary)", minWidth: 60, paddingTop: 1 }}>错误信息：</span>
+                      <span className="text-red-600 font-medium">{state.result.error}</span>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </Card>
