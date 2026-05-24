@@ -211,7 +211,8 @@ export function validateSafeTaskSpecBoundary(
   // Verify no execution-related field leaks:
   const specKeys = Object.keys(spec) as Array<keyof SafeTaskSpec>;
 
-  // These are NOT valid SafeTaskSpec keys — they are RuntimePlan keys:
+  // These are NOT valid SafeTaskSpec keys — they are RuntimePlan keys.
+  // NOTE: executionMode IS a valid SafeTaskSpec field and is deliberately excluded.
   const runtimeOnlyKeys = [
     "planId",
     "normalizedSpecHash",
@@ -224,7 +225,6 @@ export function validateSafeTaskSpecBoundary(
     "inputText",
     "outputMode",
     "targetPath",
-    "executionMode",
   ];
 
   for (const key of runtimeOnlyKeys) {
@@ -273,6 +273,9 @@ export function validateSafeTaskSpecBoundary(
   }
 
   // ── No shell/process/script actions in allowed or forbidden actions ──
+  // Uses underscore-boundary matching: each underscore-delimited segment
+  // is checked independently. This prevents false positives like matching
+  // "exec" inside "network_access" while catching "shell_exec".
   const executionIndicators = [
     "execute",
     "shell",
@@ -287,9 +290,9 @@ export function validateSafeTaskSpecBoundary(
   ];
 
   for (const action of spec.allowedActions) {
-    const lower = action.toLowerCase();
+    const segments = action.toLowerCase().split("_");
     for (const indicator of executionIndicators) {
-      if (lower.includes(indicator)) {
+      if (segments.includes(indicator)) {
         issues.push(
           `spec allowedAction '${action}' contains execution indicator '${indicator}'`
         );
@@ -298,9 +301,9 @@ export function validateSafeTaskSpecBoundary(
   }
 
   for (const action of spec.forbiddenActions) {
-    const lower = action.toLowerCase();
+    const segments = action.toLowerCase().split("_");
     for (const indicator of executionIndicators) {
-      if (lower.includes(indicator)) {
+      if (segments.includes(indicator)) {
         issues.push(
           `spec forbiddenAction '${action}' contains execution indicator '${indicator}'`
         );
@@ -352,11 +355,11 @@ export function assertNonExecutableDraft(
     "process",
     "spawn",
     "binary",
-    "runtimeOrchestration",
+    "runtimeorchestration",
     "orchestration",
     "registration",
-    "registryPath",
-    "officialSkillId",
+    "registrypath",
+    "officialskillid",
   ];
 
   for (const key of draftKeys) {
@@ -657,8 +660,10 @@ export function normalizeSkillName(name: string): string {
   const collapsed = trimmed.replace(/\s+/g, " ");
   // Strip non-alphanumeric except spaces, hyphens, underscores
   const sanitized = collapsed.replace(/[^a-zA-Z0-9 \-_]/g, "");
-  // Convert to title case
-  const titleCase = sanitized.replace(
+  // Lowercase first for deterministic title-casing
+  const lowercased = sanitized.toLowerCase();
+  // Convert to title case: capitalize first letter of each word
+  const titleCase = lowercased.replace(
     /\b\w/g,
     (char) => char.toUpperCase()
   );

@@ -52,8 +52,8 @@ function makeDraft(overrides: Partial<SkillDraft> = {}): SkillDraft {
   };
 }
 
-function makeSpec(overrides: Partial<SafeTaskSpec> = {}): SafeTaskSpec {
-  return createSafeTaskSpec({
+function makeSpec(overrides: Partial<SafeTaskSpec> = {}, rawOverrides?: Partial<SafeTaskSpec>): SafeTaskSpec {
+  const spec = createSafeTaskSpec({
     id: "sd_sd_test_draft",
     userGoal: "DXF Viewer: View a DXF file",
     category: "document",
@@ -68,9 +68,15 @@ function makeSpec(overrides: Partial<SafeTaskSpec> = {}): SafeTaskSpec {
       "permission_bypass",
       "hidden_background_execution",
       "network_access",
+      "install_dependency",
     ],
     ...overrides,
   });
+  // Apply raw overrides after createSafeTaskSpec to bypass derived defaults
+  if (rawOverrides) {
+    return { ...spec, ...rawOverrides } as SafeTaskSpec;
+  }
+  return spec;
 }
 
 // ── validateDraftForRuntimeMapping ──────────────────────────────────────────
@@ -324,7 +330,8 @@ describe("validateSafeTaskSpecBoundary", () => {
   });
 
   it("detects missing requiresConfirmation for high-risk types", () => {
-    const spec = makeSpec({ riskType: "delete" as const, requiresConfirmation: false });
+    // Use rawOverride to bypass createSafeTaskSpec's derived requiresConfirmation
+    const spec = makeSpec({ riskType: "delete" as const }, { requiresConfirmation: false });
     const result = validateSafeTaskSpecBoundary(spec);
 
     expect(result.valid).toBe(false);
@@ -332,7 +339,8 @@ describe("validateSafeTaskSpecBoundary", () => {
   });
 
   it("detects missing requiresPreview for non-read-only types", () => {
-    const spec = makeSpec({ riskType: "new_output" as const, requiresPreview: false });
+    // Use rawOverride to bypass createSafeTaskSpec's derived requiresPreview
+    const spec = makeSpec({ riskType: "new_output" as const }, { requiresPreview: false });
     const result = validateSafeTaskSpecBoundary(spec);
 
     expect(result.valid).toBe(false);
@@ -340,7 +348,8 @@ describe("validateSafeTaskSpecBoundary", () => {
   });
 
   it("rejects spec with no forbidden actions", () => {
-    const spec = makeSpec({ forbiddenActions: [] });
+    // Use rawOverride to bypass createSafeTaskSpec's DEFAULT_FORBIDDEN_ACTIONS merge
+    const spec = makeSpec({}, { forbiddenActions: [] });
     const result = validateSafeTaskSpecBoundary(spec);
 
     expect(result.valid).toBe(false);
@@ -377,7 +386,9 @@ describe("validateSafeTaskSpecBoundary", () => {
     const result = validateSafeTaskSpecBoundary(spec);
 
     expect(result.valid).toBe(false);
-    expect(result.issues.filter((i) => i.includes("execution indicator"))).toHaveLength(3);
+    // shell_exec matches 'shell' and 'exec'; spawn_worker matches 'spawn';
+    // run_process matches 'run' and 'process' → 5 total execution indicator issues
+    expect(result.issues.filter((i) => i.includes("execution indicator"))).toHaveLength(5);
   });
 
   it("accepts valid non-read-only specs (requiresConfirmation and requiresPreview set correctly)", () => {
@@ -569,7 +580,8 @@ describe("verifyRuntimeConsumptionInvariants", () => {
 
   it("detects approvalState 'approved' with auditRequired=false", () => {
     const draft = makeDraft({ approvalState: "approved" as const });
-    const spec = makeSpec({ auditRequired: false });
+    // Use rawOverride to bypass createSafeTaskSpec's derived auditRequired=true
+    const spec = makeSpec({}, { auditRequired: false });
     const result = verifyRuntimeConsumptionInvariants(draft, spec);
 
     expect(result.consistent).toBe(false);
@@ -618,8 +630,10 @@ describe("verifyRuntimeConsumptionInvariants", () => {
       authorityBoundary: "local_modify" as const,
       forbiddenActions: ["delete", "install_dependency", "network_access"],
     });
+    // Use rawOverride to bypass createSafeTaskSpec's DEFAULT_FORBIDDEN_ACTIONS merge
     const spec = makeSpec({
       riskType: "new_output" as const,
+    }, {
       forbiddenActions: ["delete", "overwrite_without_confirmation", "permission_bypass", "hidden_background_execution"],
     });
     const result = verifyRuntimeConsumptionInvariants(draft, spec);
@@ -696,17 +710,27 @@ describe("verifyRuntimeConsumptionInvariants", () => {
   it("reports multiple failing invariants simultaneously", () => {
     const draft = makeDraft({
       riskType: "new_output" as const,
-      authorityBoundary: "local_modify" as const,
+      authorityBoundary: "shell_system_access" as const,
       approvalState: "approved" as const,
       requiresPreview: true,
       requiresUserConfirmation: true,
     });
-    const spec = makeSpec({
-      riskType: "read_only" as const,
+    // Use rawOverride to bypass createSafeTaskSpec's derived defaults
+    const spec = makeSpec({}, {
+      id: "sd_sd_test_draft",
+      userGoal: "DXF Viewer: View a DXF file",
+      category: "document",
+      riskType: "read_only",
       auditRequired: false,
       requiresConfirmation: false,
       requiresPreview: false,
-    });
+      allowedActions: ["read_file", "generate_preview"],
+      forbiddenActions: ["delete", "network_access", "install_dependency"],
+      inputScope: { files: ["*.dxf"], folders: [] },
+      outputPolicy: { mode: "none", allowOverwrite: false },
+      executionMode: "dry_run_first",
+      missingInfo: [],
+    } as SafeTaskSpec);
     const result = verifyRuntimeConsumptionInvariants(draft, spec);
 
     expect(result.consistent).toBe(false);
