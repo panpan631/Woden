@@ -24,8 +24,6 @@ import {
   type SafeTaskRiskType,
   type SafeTaskExecutionMode,
   type SafeTaskOutputMode,
-  type SafeTaskOutputPolicy,
-  type SafeTaskInputScope,
   validateSafeTaskSpec,
   DEFAULT_FORBIDDEN_ACTIONS,
 } from "./safeTaskSpec";

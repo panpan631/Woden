@@ -55,6 +55,8 @@ Phase Official Skill Registry & Skill Center Stabilization - COMPLETE
 
 ## 当前 Knowledge Vault 架构位
 
+SafeTaskSpec Normalizer v0 must follow the Woden Runtime Philosophy in Woden_Project_Context.md.
+
 ### 稳定
 - Note 创建/编辑
 - Link 创建

@@ -124,6 +124,25 @@ shared/skills/builtins/
 - `webSecurity` enabled
 - Deeper IPC/path/sandbox hardening deferred
 
+## Woden Runtime Philosophy
+
+- Woden is a Local AI Runtime, Safe Runtime Protocol System, and human-confirmed execution platform.
+- Woden is not a generic chatbot, autonomous agent, or invisible automation system.
+- The runtime must not trust AI by default.
+- Assume AI can be wrong, prompts can drift, runtime checks can fail, and classifications can be misjudged.
+- Therefore Woden must rely on layered protocol boundaries and cross-checking instead of AI freedom.
+- SafeTaskSpec is the core runtime protocol boundary.
+- Prompt is not the core. SafeTaskSpec is the core.
+- The intended flow is: User Goal -> SafeTaskSpec -> Runtime Plan -> Execution.
+- Do not regress to: User Goal -> Prompt -> AI freely writes and executes.
+- Task Graph must not be implemented yet because it is a Runtime Orchestrator layer.
+- Current phase is still Runtime Kernel stabilization.
+- Stabilize SafeTaskSpec, Risk, Repair, Approval, Audit, and Runtime Boundary first.
+- Next sequence: SafeTaskSpec Normalizer -> Runtime Mapper -> Skill Center AI Entry -> Runtime Plan -> Controlled Repair Loop -> Audit / Replay / Rollback -> Task Graph Runtime.
+- Most important principle:
+  Woden's goal is not to make AI more free.
+  Woden's goal is that even when AI makes mistakes, the runtime does not lose control.
+
 ## 📝 Phase Conventions
 
 Each phase must include:
