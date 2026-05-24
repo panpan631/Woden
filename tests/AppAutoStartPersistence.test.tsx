@@ -51,8 +51,8 @@ describe("App autoStart persistence", () => {
     // (spreading loses prototype properties like getComputedStyle in jsdom)
     const realGetComputedStyle = window.getComputedStyle;
     vi.stubGlobal("window", {
-      getComputedStyle: realGetComputedStyle,
       ...window,
+      getComputedStyle: realGetComputedStyle,
       location: { ...window.location, hash: "" },
       workspace: {
         onboarding: {

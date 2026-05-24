@@ -9,7 +9,8 @@ import { ipcMain, shell } from "electron";
 import { builtInSkills } from "../../shared/skills/builtins";
 import { executeSkill } from "../services/skillExecutor";
 import { formatVaultNotesForPrompt } from "../../shared/skills/vaultContext";
-import type { VaultItem, ScriptLanguage, ScriptPreflightResult, PythonDepCheckResult, PythonDepInstallResult, ScriptDryRunResult } from "../../shared/types";
+import { classifyScriptError } from "../../shared/scriptErrorClassifier";
+import type { VaultItem, ScriptLanguage, ScriptPreflightResult, PythonDepCheckResult, PythonDepInstallResult, ScriptDryRunResult, ScriptResult } from "../../shared/types";
 import type { VaultRepository } from "../../database/vaultRepository";
 import type { HubSkillDefinition, SkillExecuteRequest, SkillExecuteResult } from "../../shared/skills/types";
 import { runTool, createElectronToolRunnerDeps } from "../services/toolRunner";
@@ -468,9 +469,11 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
   );
 
   // ── Phase Skill-Script-v0: Execute a script code block ──────────────────
+  // Phase Runtime-Error-Classification-v0: On failure, classify error text
+  // and attach structured errorClassification to the ScriptResult.
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.EXECUTE_SCRIPT,
-    async (_event, params: { code: string; language: "python" | "powershell" | "bat" }): Promise<{ success: boolean; output: string; error?: string }> => {
+    async (_event, params: { code: string; language: "python" | "powershell" | "bat" }): Promise<ScriptResult> => {
       // Validate language allowlist
       const ALLOWED_LANGUAGES = ["python", "powershell", "bat"] as const;
       if (!ALLOWED_LANGUAGES.includes(params.language)) {
@@ -535,11 +538,27 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
         if (result.success) {
           return { success: true, output: result.output };
         } else {
-          return { success: false, output: "", error: result.output };
+          // Phase Runtime-Error-Classification-v0: On failure, classify the error
+          // Extract error text: priority = stderr from result.output > error.message
+          const errorText = result.output || "";
+          const classification = classifyScriptError(errorText);
+          return {
+            success: false,
+            output: "",
+            error: result.output,
+            errorClassification: classification,
+          };
         }
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
-        return { success: false, output: "", error: errorMsg };
+        // Phase Runtime-Error-Classification-v0: Classify the thrown error
+        const classification = classifyScriptError(errorMsg);
+        return {
+          success: false,
+          output: "",
+          error: errorMsg,
+          errorClassification: classification,
+        };
       } finally {
         // Clean up temp file
         if (tempFileCreated) {

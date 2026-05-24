@@ -11,6 +11,7 @@ import type {
   AIConversationMessage,
 } from './coreTypes';
 import type { FileReadResult } from './fileTypes';
+import type { ScriptErrorClassification } from './scriptErrorClassifier';
 
 // Re-export for backward compatibility (all existing importers from shared/types)
 export type {
@@ -26,6 +27,8 @@ export type {
   AIConversationMessage,
   FileReadResult,
 };
+
+export type { ScriptErrorClassification };
 
 export interface VaultSearchResult {
   item: VaultItem;
@@ -57,6 +60,24 @@ export interface ExportResult {
 export interface ToolRunResult {
   success: boolean;
   output: string;
+}
+
+/**
+ * Runtime script execution result.
+ *
+ * Extended with optional errorClassification for structured error diagnosis.
+ * errorClassification is only present when success === false.
+ */
+export interface ScriptResult {
+  success: boolean;
+  output: string;
+  error?: string;
+  /**
+   * Structured error classification.
+   * Only present on failed executions. Derived from stderr / error.message / stdout.
+   * Added by skillExecutionHandlers.ts via classifyScriptError().
+   */
+  errorClassification?: ScriptErrorClassification;
 }
 
 // ── AI / chat types ───────────────────────────────────────────────────────────
@@ -311,8 +332,8 @@ export interface SkillApi {
   delete(id: string): Promise<boolean>;
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
   execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
-  /** Phase Skill-Script-v0: Execute a script code block and return output. */
-  executeScript(code: string, language: ScriptLanguage): Promise<{ success: boolean; output: string; error?: string }>;
+  /** Phase Skill-Script-v0: Execute a script code block and return output. Extended with errorClassification. */
+  executeScript(code: string, language: ScriptLanguage): Promise<ScriptResult>;
   /** Phase Skill-Script-Preflight-v0: Check whether the required runtime exists before executing a script. */
   checkRuntime(language: ScriptLanguage): Promise<ScriptPreflightResult>;
   /** Phase Python-Dep-Check-v0: Check Python third-party dependencies before execution. */

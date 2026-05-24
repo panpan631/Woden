@@ -2466,7 +2466,182 @@ describe("ScriptPreview component", () => {
     expect(resultSummary.textContent).toContain("Traceback");
   });
 
-  // ── Phase Script-Dry-Run-v1: Path Check + Write-Risk Tests ──────────
+  // ── Phase ErrorClassification UI: Error Diagnostic Block Tests ─────
+
+describe("ErrorDiagnosticBlock - errorClassification UI integration", () => {
+
+  it("SyntaxError diagnostic renders error type, summary, line number", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "",
+      error: 'SyntaxError: invalid syntax (line 2)',
+      errorClassification: {
+        type: "syntax_error",
+        summary: "第 2 行存在语法错误：缺少右括号",
+        line: 2,
+        canRetry: true,
+      },
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: "print('hello\nprint('world')",
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ["print('hello", "print('world')"],
+        }]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // ErrorDiagnosticBlock should be rendered
+    const diagnostic = screen.getByTestId("error-diagnostic-0");
+    expect(diagnostic).toBeTruthy();
+
+    // Should show SyntaxError badge
+    expect(diagnostic.textContent).toContain("SyntaxError");
+
+    // Should show summary
+    const summary = screen.getByTestId("error-summary-0");
+    expect(summary.textContent).toContain("第 2 行存在语法错误：缺少右括号");
+
+    // Should show line number
+    expect(diagnostic.textContent).toContain("行 2");
+
+    // Should show canRetry true
+    expect(screen.getByTestId("can-retry-true-0")).toBeTruthy();
+  });
+
+  it("PermissionError shows canRetry false", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "",
+      error: "Permission denied: 'C:\\Windows\\system32\\config'",
+      errorClassification: {
+        type: "permission_error",
+        summary: "没有权限访问 C:\\Windows\\system32\\config，请以管理员身份运行",
+        canRetry: false,
+      },
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: "import os\nos.listdir('C:\\\\Windows\\\\system32\\\\config')",
+          language: "python",
+          index: 0,
+          lineCount: 2,
+          previewLines: ["import os", "os.listdir('C:\\Windows\\system32\\config')"],
+        }]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // ErrorDiagnosticBlock should be rendered
+    const diagnostic = screen.getByTestId("error-diagnostic-0");
+    expect(diagnostic).toBeTruthy();
+
+    // Should show PermissionError badge
+    expect(diagnostic.textContent).toContain("PermissionError");
+
+    // Should show summary
+    const summary = screen.getByTestId("error-summary-0");
+    expect(summary.textContent).toContain("没有权限访问");
+
+    // Should NOT have line number (not provided) — "行" alone appears in "运行" summary text
+    expect(diagnostic.textContent).not.toMatch(/行 \d/);
+
+    // Should show canRetry false
+    expect(screen.getByTestId("can-retry-false-0")).toBeTruthy();
+  });
+
+  it("unknown_error does not break UI", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "",
+      error: "Something unexpected happened",
+      errorClassification: {
+        type: "unknown_error",
+        summary: "发生了未知错误，请查看错误详情",
+        canRetry: false,
+      },
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[{
+          code: "print('hello')",
+          language: "python",
+          index: 0,
+          lineCount: 1,
+          previewLines: ["print('hello')"],
+        }]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Pass dry-run first
+    await passDryRun(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // ErrorDiagnosticBlock should be rendered even for unknown_error
+    const diagnostic = screen.getByTestId("error-diagnostic-0");
+    expect(diagnostic).toBeTruthy();
+
+    // Should show UnknownError badge
+    expect(diagnostic.textContent).toContain("UnknownError");
+
+    // Should show summary
+    const summary = screen.getByTestId("error-summary-0");
+    expect(summary.textContent).toContain("发生了未知错误，请查看错误详情");
+
+    // Should show canRetry false
+    expect(screen.getByTestId("can-retry-false-0")).toBeTruthy();
+
+    // UI should not crash — result container and status should still render
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行失败");
+    expect(screen.getByTestId("result-error-0").textContent).toBe("Something unexpected happened");
+
+    // Execution summary should still be rendered
+    expect(screen.getByTestId("execution-summary-0")).toBeTruthy();
+  });
+});
+
+// ── Phase Script-Dry-Run-v1: Path Check + Write-Risk Tests ──────────
 
   it("dryrun v1: existing path passes validation", async () => {
     // Script with a path that exists

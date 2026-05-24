@@ -12,7 +12,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import type { VaultItem, VaultItemType } from "../../../shared/coreTypes";
+import type { VaultItem, VaultItemType } from "../../../../shared/coreTypes";
 
 const MAX_SELECTION = 5;
 

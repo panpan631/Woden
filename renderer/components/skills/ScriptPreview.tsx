@@ -23,6 +23,101 @@ export type ScriptLanguage = "python" | "powershell" | "bat";
 // ── Script Safety Skeleton Classification v0 ──────────────────────────────
 
 export type ScriptRiskType =
+  | "readonly"
+  | "new_output"
+  | "rename_move"
+  | "overwrite_modify"
+  | "delete"
+  | "install_dep"
+  | "unknown";
+
+export const RISK_PRIORITY: Record<ScriptRiskType, number> = {
+  "delete": 5,
+  "overwrite_modify": 4,
+  "rename_move": 3,
+  "install_dep": 2,
+  "new_output": 1,
+  "readonly": 0,
+  "unknown": -1,
+};
+
+/*
+export const RISK_LABELS: Record<ScriptRiskType, string> = {
+  "readonly": "只读类",
+  "new_output": "新建输出类",
+  "rename_move": "重命名移动类",
+  "overwrite_modify": "覆盖修改类",
+  "delete": "删除类",
+  "install_dep": "安装依赖类",
+  "unknown": "未知",
+};
+
+export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
+  "readonly": ["不修改本地文件", "不创建输出文件", "只做读取、统计或分析"],
+  "new_output": ["只生成新文件", "不覆盖原文件", "输出路径应清晰可见"],
+  "rename_move": ["先预览改名计划", "不覆盖已有文件", "必须处理重名冲突"],
+  "overwrite_modify": ["修改前应备份原文件", "优先写入副本", "明确提示会覆盖内容"],
+  "delete": ["默认禁止直接删除", "应移入回收站或生成待删除清单", "必须二次确认"],
+  "install_dep": ["必须用户确认", "显示安装日志", "不允许任意安装参数"],
+  "unknown": [],
+};
+
+*/
+export const RISK_LABELS: Record<ScriptRiskType, string> = {
+  "readonly": "\u53ea\u8bfb\u7c7b",
+  "new_output": "\u65b0\u5efa\u8f93\u51fa\u7c7b",
+  "rename_move": "\u91cd\u547d\u540d\u79fb\u52a8\u7c7b",
+  "overwrite_modify": "\u8986\u76d6\u4fee\u6539\u7c7b",
+  "delete": "\u5220\u9664\u7c7b",
+  "install_dep": "\u5b89\u88c5\u4f9d\u8d56\u7c7b",
+  "unknown": "\u672a\u8bc6\u522b",
+};
+
+export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
+  "readonly": [
+    "\u4e0d\u4fee\u6539\u672c\u5730\u6587\u4ef6",
+    "\u4e0d\u521b\u5efa\u8f93\u51fa\u6587\u4ef6",
+    "\u53ea\u505a\u8bfb\u53d6\u3001\u7edf\u8ba1\u6216\u5206\u6790",
+  ],
+  "new_output": [
+    "\u53ea\u751f\u6210\u65b0\u6587\u4ef6",
+    "\u4e0d\u8986\u76d6\u539f\u6587\u4ef6",
+    "\u8f93\u51fa\u8def\u5f84\u5e94\u6e05\u6670\u53ef\u89c1",
+  ],
+  "rename_move": [
+    "\u5148\u9884\u89c8\u6539\u540d\u8ba1\u5212",
+    "\u4e0d\u8986\u76d6\u5df2\u6709\u6587\u4ef6",
+    "\u5fc5\u987b\u5904\u7406\u91cd\u540d\u51b2\u7a81",
+  ],
+  "overwrite_modify": [
+    "\u4fee\u6539\u524d\u5e94\u5907\u4efd\u539f\u6587\u4ef6",
+    "\u4f18\u5148\u5199\u5165\u526f\u672c",
+    "\u660e\u786e\u63d0\u793a\u4f1a\u8986\u76d6\u5185\u5bb9",
+  ],
+  "delete": [
+    "\u9ed8\u8ba4\u7981\u6b62\u76f4\u63a5\u5220\u9664",
+    "\u5e94\u79fb\u5165\u56de\u6536\u7ad9\u6216\u751f\u6210\u5f85\u5220\u9664\u6e05\u5355",
+    "\u5fc5\u987b\u4e8c\u6b21\u786e\u8ba4",
+  ],
+  "install_dep": [
+    "\u5fc5\u987b\u7528\u6237\u786e\u8ba4",
+    "\u663e\u793a\u5b89\u88c5\u65e5\u5fd7",
+    "\u4e0d\u5141\u8bb8\u4efb\u610f\u5b89\u88c5\u53c2\u6570",
+  ],
+  "unknown": [],
+};
+
+const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
+  { type: "delete", pattern: /os\.remove\b|os\.unlink\b|shutil\.rmtree\b/ },
+  { type: "overwrite_modify", pattern: /os\.replace\b/ },
+  { type: "rename_move", pattern: /os\.rename\b|shutil\.move\b/ },
+  { type: "install_dep", pattern: /pip\s+install|subprocess\b[\s\S]*?pip/ },
+  { type: "new_output", pattern: /open\([^)]*,\s*['"]w['"]\)|\.save\(|workbook\.save\(/ },
+  { type: "readonly", pattern: /os\.listdir\b|glob\.glob\b|open\([^)]*,\s*['"]r['"]\)/ },
+];
+
+/*
+export type ScriptRiskType =
   | "readonly"         // 只读类
   | "new_output"       // 新建输出类
   | "rename_move"      // 重命名/移动类
@@ -61,6 +156,7 @@ export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
   "unknown": [],
 };
 
+*/
 export interface ScriptRiskClassification {
   /** The highest-risk type detected. */
   primaryRisk: ScriptRiskType;
@@ -72,6 +168,7 @@ export interface ScriptRiskClassification {
   secondaryRisks: { type: ScriptRiskType; label: string }[];
 }
 
+/*
 const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
   // 删除类 (highest priority)
   { type: "delete", pattern: /os\.remove\b|os\.unlink\b|shutil\.rmtree\b/ },
@@ -85,8 +182,8 @@ const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
   { type: "new_output", pattern: /open\([^)]*,\s*['"]w['"]\)|\.save\(|workbook\.save\(/ },
   // 只读类
   { type: "readonly", pattern: /os\.listdir\b|glob\.glob\b|open\([^)]*,\s*['"]r['"]\)/ },
-];
-
+};
+*/
 /**
  * Detect risk types present in a script's source code via pattern matching.
  * Returns all matched types (unsorted).
@@ -156,6 +253,16 @@ export interface DetectedOutputFile {
   path: string;
   /** File name extracted from the path (basename). */
   name: string;
+}
+
+function getDryRunDetailText(result: ScriptDryRunResult | null): string {
+  if (!result) return "";
+  if (typeof result.error === "string" && result.error.trim()) {
+    return result.error;
+  }
+
+  const maybeOutput = (result as ScriptDryRunResult & { output?: unknown }).output;
+  return typeof maybeOutput === "string" ? maybeOutput : "";
 }
 
 // ── Detection ─────────────────────────────────────────────────────────────
@@ -355,10 +462,11 @@ interface InstallState {
 // ── Component ──────────────────────────────────────────────────────────────
 
 import { useRef, useState, useCallback } from "react";
-import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2, Package, Download, Clock, Code, ListChecks } from "lucide-react";
+import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2, Package, Download, Clock, Code, ListChecks, RefreshCw } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
-import type { ScriptDryRunResult } from "../../../shared/types";
+import type { ScriptDryRunResult, ScriptResult } from "../../../shared/types";
+import type { ScriptErrorClassification } from "../../../shared/scriptErrorClassifier";
 
 const LANGUAGE_LABELS: Record<ScriptLanguage, string> = {
   python: "Python",
@@ -387,7 +495,7 @@ interface PathErrorState {
 
 export interface ScriptPreviewProps {
   candidates: Omit<ScriptCandidate, "cancelled" | "executing" | "result">[];
-  onExecute: (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => Promise<{ success: boolean; output: string; error?: string }>;
+  onExecute: (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => Promise<ScriptResult>;
   onCancel: (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => void;
 }
 
@@ -441,13 +549,92 @@ function formatResultSummary(output: string, error?: string): string {
   return result;
 }
 
+// ── ErrorDiagnosticBlock ──────────────────────────────────────────────────
+
+interface ErrorDiagnosticBlockProps {
+  classification: ScriptErrorClassification;
+  candidateIndex: number;
+}
+
+/**
+ * Renders a compact diagnostic block for classified script errors.
+ *
+ * Phase ScriptPreview-errorClassification UI integration:
+ * Shown inside the result container when result.errorClassification exists.
+ * Displays: error type, summary, line number (if present), canRetry flag.
+ */
+function ErrorDiagnosticBlock({ classification, candidateIndex }: ErrorDiagnosticBlockProps) {
+  const typeLabelMap: Record<string, string> = {
+    syntax_error: "SyntaxError",
+    module_not_found: "ModuleNotFound",
+    import_error: "ImportError",
+    file_not_found: "FileNotFound",
+    permission_error: "PermissionError",
+    path_error: "PathError",
+    unknown_error: "UnknownError",
+  };
+
+  const typeColorMap: Record<string, string> = {
+    syntax_error: "#ef4444",
+    module_not_found: "#f97316",
+    import_error: "#f97316",
+    file_not_found: "#eab308",
+    permission_error: "#ef4444",
+    path_error: "#eab308",
+    unknown_error: "#6b7280",
+  };
+
+  const label = typeLabelMap[classification.type] ?? classification.type;
+  const color = typeColorMap[classification.type] ?? "#6b7280";
+
+  return (
+    <div
+      className="mt-2 rounded border px-2.5 py-2 text-[11px] leading-relaxed"
+      style={{
+        borderColor: color + "44",
+        backgroundColor: color + "0a",
+      }}
+      data-testid={`error-diagnostic-${candidateIndex}`}
+    >
+      {/* Header: error type badge */}
+      <div className="flex items-center gap-1.5 mb-1">
+        <span
+          className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+          style={{ backgroundColor: color }}
+        >
+          {label}
+        </span>
+        {classification.canRetry ? (
+          <span className="text-[10px] text-amber-600 font-medium" data-testid={`can-retry-true-${candidateIndex}`}>
+            可重试
+          </span>
+        ) : (
+          <span className="text-[10px] text-red-600 font-medium" data-testid={`can-retry-false-${candidateIndex}`}>
+            不可重试
+          </span>
+        )}
+        {classification.line !== undefined && (
+          <span className="text-[10px] ml-auto font-mono" style={{ color: "var(--text-secondary)" }}>
+            行 {classification.line}
+          </span>
+        )}
+      </div>
+
+      {/* Summary */}
+      <div style={{ color: "var(--text-primary)" }} data-testid={`error-summary-${candidateIndex}`}>
+        {classification.summary}
+      </div>
+    </div>
+  );
+}
+
 export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreviewProps) {
   const [states, setStates] = useState<
     Map<number, {
       cancelled: boolean;
       checking: boolean;
       executing: boolean;
-      result: { success: boolean; output: string; error?: string } | null;
+      result: ScriptResult | null;
       /** ISO timestamp when execution completed (result received). */
       executedAt: string | null;
       /** Phase Script-Dry-Run-v1: dry-run validation state */
@@ -519,7 +706,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
       cancelled: boolean;
       checking: boolean;
       executing: boolean;
-      result: { success: boolean; output: string; error?: string } | null;
+      result: ScriptResult | null;
       executedAt: string | null;
       dryRunValidating: boolean;
       dryRunResult: ScriptDryRunResult | null;
@@ -1049,7 +1236,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 )}
 
                 {(() => {
-                  const detailText = state.dryRunResult.error || state.dryRunResult.output || "";
+                  const detailText = getDryRunDetailText(state.dryRunResult);
                   if (!detailText) {
                     return <pre className="whitespace-pre-wrap text-red-600">验证失败</pre>;
                   }
@@ -1265,6 +1452,11 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 )}
                 {state.result.error && (
                   <pre className="whitespace-pre-wrap text-red-600" data-testid={`result-error-${candidate.index}`}>{truncateOutput(state.result.error)}</pre>
+                )}
+
+                {/* ── Phase ErrorClassification UI: Error Diagnostic Block ────────────── */}
+                {!state.result.success && state.result.errorClassification && (
+                  <ErrorDiagnosticBlock classification={state.result.errorClassification} candidateIndex={candidate.index} />
                 )}
               </div>
             )}
