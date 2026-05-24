@@ -277,14 +277,27 @@ export interface PythonDepInstallResult {
   error?: string;
 }
 
-// ── Script Dry-Run Validation types (Phase Script-Dry-Run-v0) ──────────────
+// ── Script Dry-Run Validation v1 (Phase Script-Dry-Run-v1) ─────────────────
 
+/**
+ * Result of a dry-run validation for a Python script.
+ *
+ * - success: true if no missing paths and no hard errors.
+ * - missingPaths: list of extracted absolute Windows paths that do not exist on disk.
+ * - writeRisks: list of detected write/modify/delete operations found in the script code.
+ * - error: a general error message if validation itself failed.
+ *
+ * Validation may pass (success = true) even with writeRisks present.
+ * Execution should be allowed when success = true, but the warning should remain visible.
+ */
 export interface ScriptDryRunResult {
-  /** Whether the dry-run validation passed (no syntax errors etc.). */
+  /** Whether the dry-run validation passed (no missing paths, no fatal errors). */
   success: boolean;
-  /** stdout/stderr output from the validation tool. */
-  output: string;
-  /** Error message if validation failed or could not run. */
+  /** List of extracted absolute Windows paths that do not exist on disk. */
+  missingPaths: string[];
+  /** Detected write/modify/delete operations found in the script code. */
+  writeRisks: string[];
+  /** Error message if validation itself failed. */
   error?: string;
 }
 
@@ -306,7 +319,7 @@ export interface SkillApi {
   checkPythonDeps(code: string): Promise<PythonDepCheckResult>;
   /** Phase Python-Dep-Install-v0: Install missing Python dependencies with user confirmation. */
   installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
-  /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
+  /** Phase Script-Dry-Run-v1: Dry-run validation (path check + write-risk warning) for Python scripts. */
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;

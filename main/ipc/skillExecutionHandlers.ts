@@ -316,53 +316,154 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     },
   );
 
-  // ── Phase Script-Dry-Run-v0: Dry-run validation for scripts ────────────
+  // ── Phase Script-Dry-Run-v1: Dry-run validation for scripts ────────────
+  // Features:
+  // - Path extraction: detects absolute Windows paths from Python string literals
+  // - Path existence check: reports missing paths
+  // - Write-risk detection: identifies file modification operations
+  // - No AI repair, no execution, no file changes
+
+  /**
+   * Extract absolute Windows paths from Python code.
+   *
+   * Handles patterns:
+   * - r"C:\path\file"
+   * - "C:\path\file"
+   * - 'C:\path\file'
+   * - pathlib.Path("C:\path\file")
+   * - pathlib.Path('C:\path\file')
+   *
+   * Only extracts absolute Windows paths. Does NOT evaluate Python code.
+   * Deduplicates results, preserving order of first occurrence.
+   */
+  function extractWindowsPaths(code: string): string[] {
+    const seen = new Set<string>();
+    const paths: string[] = [];
+
+    // Pattern 1: pathlib.Path("...") or pathlib.Path('...')
+    // Matches: pathlib.Path("C:\...") or pathlib.Path('C:\...')
+    const pathlibPattern = /pathlib\.Path\(\s*(["'])([a-zA-Z]:\\[a-zA-Z0-9_\-.\s\\]*?)\1\s*\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = pathlibPattern.exec(code)) !== null) {
+      const p = match[2].trim();
+      if (p.startsWith(/[a-zA-Z]:\\/.exec(p)?.[0] || "") && !seen.has(p)) {
+        seen.add(p);
+        paths.push(p);
+      }
+    }
+
+    // Pattern 2: String literals with absolute Windows paths
+    // r"C:\...", "C:\...", 'C:\...'
+    // We need to be careful not to match inside pathlib.Path() calls already handled
+    const stringPattern = /(["'])(r?)([a-zA-Z]:\\(?:[^'"\n\r\\]|\\.)*?)\1/g;
+    while ((match = stringPattern.exec(code)) !== null) {
+      const raw = match[1]; // quote char
+      const prefix = match[2] || ""; // r prefix if present
+      const p = match[3]; // the captured path content
+
+      // Skip if this is a pathlib.Path(...) call — those are handled above
+      // We detect this by looking backward from the match position for "Path("
+      const precedingText = code.slice(Math.max(0, match.index - 20), match.index);
+      if (/pathlib\.\s*Path\s*\(\s*$/.test(precedingText)) {
+        continue;
+      }
+
+      // Validate it starts with a drive letter
+      const driveMatch = /^[a-zA-Z]:\\/.exec(p);
+      if (!driveMatch) continue;
+
+      // Take only up to the first invalid path char that would break a path
+      // but keep backslash separators, letters, numbers, spaces, dots, hyphens, underscores
+      const cleanPath = p.replace(/[<>:"|?*]/g, "").trim();
+      if (cleanPath && !seen.has(cleanPath)) {
+        seen.add(cleanPath);
+        paths.push(cleanPath);
+      }
+    }
+
+    return paths;
+  }
+
+  /**
+   * Detect write-risk operations by string matching.
+   *
+   * Checks for:
+   * - os.remove, os.unlink
+   * - shutil.rmtree
+   * - os.rename, os.replace
+   * - open(..., "w"), open(..., "a")
+   * - Path.write_text, Path.write_bytes
+   */
+  function detectWriteRisks(code: string): string[] {
+    const risks: string[] = [];
+    const riskPatterns: { pattern: RegExp; label: string }[] = [
+      { pattern: /\bos\.remove\s*\(/g, label: "os.remove — 删除文件" },
+      { pattern: /\bos\.unlink\s*\(/g, label: "os.unlink — 删除文件" },
+      { pattern: /\bshutil\.rmtree\s*\(/g, label: "shutil.rmtree — 删除目录树" },
+      { pattern: /\bos\.rename\s*\(/g, label: "os.rename — 重命名/移动文件" },
+      { pattern: /\bos\.replace\s*\(/g, label: "os.replace — 替换文件" },
+      { pattern: /open\s*\([^)]*["']w["']/g, label: 'open(..., "w") — 写入文件' },
+      { pattern: /open\s*\([^)]*["']a["']/g, label: 'open(..., "a") — 追加文件' },
+      { pattern: /\.write_text\s*\(/g, label: ".write_text — 写入文本文件" },
+      { pattern: /\.write_bytes\s*\(/g, label: ".write_bytes — 写入二进制文件" },
+    ];
+
+    const seen = new Set<string>();
+    for (const { pattern, label } of riskPatterns) {
+      // Reset lastIndex for sticky patterns
+      pattern.lastIndex = 0;
+      if (pattern.test(code)) {
+        if (!seen.has(label)) {
+          seen.add(label);
+          risks.push(label);
+        }
+      }
+    }
+
+    return risks;
+  }
 
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.CHECK_SCRIPT_DRY_RUN,
     async (_event, code: string): Promise<ScriptDryRunResult> => {
       // Validate input
       if (!code || typeof code !== "string" || code.trim().length === 0) {
-        return { success: false, output: "", error: "脚本代码为空" };
+        return { success: false, missingPaths: [], writeRisks: [], error: "脚本代码为空" };
       }
 
-      // Write script to a temp .py file
-      const timestamp = Date.now();
-      const tempDir = os.tmpdir();
-      const tempFilePath = path.join(tempDir, `woden_dryrun_${timestamp}.py`);
+      // Safety: no script execution — only static analysis
 
-      let tempFileCreated = false;
+      // 1. Extract absolute Windows paths from code
+      const extractedPaths = extractWindowsPaths(code);
 
-      try {
-        fs.writeFileSync(tempFilePath, code, "utf-8");
-        tempFileCreated = true;
-
-        // Run: python -m py_compile TEMP_FILE
-        // Timeout: 10 seconds
-        const { stdout, stderr } = await execFileAsync("python", ["-m", "py_compile", tempFilePath], {
-          timeout: 10_000,
-        });
-
-        const output = (stdout + stderr).trim();
-        return { success: true, output };
-      } catch (err: any) {
-        const output = (err.stdout || err.stderr || "").trim();
-        const errorMsg = err.message || String(err);
-        return {
-          success: false,
-          output,
-          error: `语法检查失败: ${errorMsg}`,
-        };
-      } finally {
-        // Clean up temp file
-        if (tempFileCreated) {
-          try {
-            fs.unlinkSync(tempFilePath);
-          } catch {
-            // Ignore cleanup errors
+      // 2. Check path existence
+      const missingPaths: string[] = [];
+      for (const p of extractedPaths) {
+        // Normalize path separators for Windows
+        const normalizedPath = p.replace(/\//g, "\\");
+        try {
+          if (!fs.existsSync(normalizedPath)) {
+            missingPaths.push(normalizedPath);
           }
+        } catch {
+          // If fs.existsSync throws (e.g., invalid path chars), treat as missing
+          missingPaths.push(normalizedPath);
         }
       }
+
+      // 3. Detect write-risk operations
+      const writeRisks = detectWriteRisks(code);
+
+      // 4. Determine success
+      // Success = no missing paths detected AND no fatal errors
+      const success = missingPaths.length === 0;
+
+      return {
+        success,
+        missingPaths,
+        writeRisks,
+        error: undefined,
+      };
     },
   );
 

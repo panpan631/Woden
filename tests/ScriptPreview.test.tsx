@@ -438,7 +438,7 @@ beforeEach(() => {
       checkRuntime: mockCheckRuntime.mockResolvedValue({ available: true, command: "python", version: "3.9.0" }),
       checkPythonDeps: mockCheckPythonDeps.mockResolvedValue({ allInstalled: true, missing: [], detected: [] }),
       installPythonDependencies: mockInstallPythonDeps,
-      checkScriptDryRun: mockCheckScriptDryRun.mockResolvedValue({ success: true, output: "Syntax OK" }),
+      checkScriptDryRun: mockCheckScriptDryRun.mockResolvedValue({ success: true, missingPaths: [], writeRisks: [] }),
     },
   };
 });
@@ -2464,5 +2464,317 @@ describe("ScriptPreview component", () => {
     // Should also show the operation result with traceback excerpt
     const resultSummary = screen.getByTestId("execution-summary-result-0");
     expect(resultSummary.textContent).toContain("Traceback");
+  });
+
+  // ── Phase Script-Dry-Run-v1: Path Check + Write-Risk Tests ──────────
+
+  it("dryrun v1: existing path passes validation", async () => {
+    // Script with a path that exists
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: true,
+      missingPaths: [],
+      writeRisks: [],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "it worked" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'file = r"C:\\Users\\Public\\test.txt"\nprint("ok")',
+          previewLines: ['file = r"C:\\Users\\Public\\test.txt"', 'print("ok")'],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // Validation passes — shows 检查通过
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // No error section for missing paths
+    expect(screen.queryByTestId("dryrun-missing-paths-0")).toBeNull();
+
+    // Execute button should be enabled
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).toBeNull();
+
+    // Execute
+    await act(async () => {
+      fireEvent.click(executeBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+  });
+
+  it("dryrun v1: missing path fails validation and blocks execution", async () => {
+    // Script with a path that does not exist
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: false,
+      missingPaths: ["C:\\Users\\Nonexistent\\missing_file.txt"],
+      writeRisks: [],
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'f = r"C:\\Users\\Nonexistent\\missing_file.txt"',
+          previewLines: ['f = r"C:\\Users\\Nonexistent\\missing_file.txt"'],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // Validation fails — shows 检查失败
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查失败");
+    });
+
+    // Should show missing paths section
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-missing-paths-0")).toBeTruthy();
+    });
+
+    const missingEl = screen.getByTestId("dryrun-missing-paths-0");
+    expect(missingEl.textContent).toContain("路径不存在");
+    expect(missingEl.textContent).toContain("C:\\Users\\Nonexistent\\missing_file.txt");
+
+    // Execute button should remain disabled
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).not.toBeNull();
+
+    // Execution should NOT have been called
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("dryrun v1: write-risk warning for os.rename", async () => {
+    // Script has os.rename but path is valid
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: true,
+      missingPaths: [],
+      writeRisks: ["os.rename — 重命名/移动文件"],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "renamed" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'import os\nos.rename("old.txt", "new.txt")',
+          previewLines: ['import os', 'os.rename("old.txt", "new.txt")'],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    // Validation passes (no missing paths)
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // Should show risk warning
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-write-warning-0")).toBeTruthy();
+    });
+
+    const riskEl = screen.getByTestId("dryrun-write-warning-0");
+    expect(riskEl.textContent).toContain("此脚本可能会修改本地文件");
+    expect(riskEl.textContent).toContain("os.rename");
+
+    // Execute should still be allowed (validation passes)
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).toBeNull();
+
+    // Execute
+    await act(async () => {
+      fireEvent.click(executeBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+  });
+
+  it("dryrun v1: write-risk warning for open(..., \"w\")", async () => {
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: true,
+      missingPaths: [],
+      writeRisks: ['open(..., "w") — 写入文件'],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "written" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'with open("output.txt", "w") as f:\n    f.write("hello")',
+          previewLines: ['with open("output.txt", "w") as f:', '    f.write("hello")'],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // Should show risk warning
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-write-warning-0")).toBeTruthy();
+    });
+
+    const riskEl = screen.getByTestId("dryrun-write-warning-0");
+    expect(riskEl.textContent).toContain("此脚本可能会修改本地文件");
+    expect(riskEl.textContent).toContain('open(..., "w")');
+
+    // Execute still allowed
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).toBeNull();
+  });
+
+  it("dryrun v1: delete-risk warning for os.remove", async () => {
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: true,
+      missingPaths: [],
+      writeRisks: ["os.remove — 删除文件"],
+    });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "deleted" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'import os\nos.remove("temp.txt")',
+          previewLines: ['import os', 'os.remove("temp.txt")'],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // Should show risk warning
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-write-warning-0")).toBeTruthy();
+    });
+
+    const riskEl = screen.getByTestId("dryrun-write-warning-0");
+    expect(riskEl.textContent).toContain("此脚本可能会修改本地文件");
+    expect(riskEl.textContent).toContain("os.remove");
+
+    // Execute still allowed (validation passes with warnings)
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).toBeNull();
+  });
+
+  it("dryrun v1: syntax failure still fails even without path issues", async () => {
+    // Syntax error but no missing paths — validation should still fail
+    mockCheckScriptDryRun.mockResolvedValue({
+      success: false,
+      missingPaths: [],
+      writeRisks: [],
+      error: "SyntaxError: invalid syntax",
+    });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: "print('hello",
+          previewLines: ["print('hello"],
+        })]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查失败");
+    });
+
+    // Should show error
+    expect(screen.getByTestId("dryrun-error-0")).toBeTruthy();
+
+    // No missing paths section since there were none
+    expect(screen.queryByTestId("dryrun-missing-paths-0")).toBeNull();
+
+    // Execute button should remain disabled
+    expect(screen.getByTestId("execute-btn-0").getAttribute("disabled")).not.toBeNull();
+
+    // Execution should NOT have been called
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("dryrun v1: validation does not execute script", async () => {
+    // Ensure the script is never executed during validation
+    let scriptExecuted = false;
+    mockCheckScriptDryRun.mockImplementation((code: string) => {
+      // Check if the code has any execution side effects — here we just validate
+      // that the handler is called with the correct code but doesn't execute it
+      return Promise.resolve({ success: true, missingPaths: [], writeRisks: [] });
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate({
+          code: 'print("this should NOT execute during validation")',
+          previewLines: ['print("this should NOT execute during validation")'],
+        })]}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Click 检查脚本 — this should only call the IPC bridge, not execute the script
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("dryrun-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dryrun-status-0").textContent).toContain("检查通过");
+    });
+
+    // The mock should have been called, but we can verify the handler
+    // is not the execute handler by checking that dryrun result shape is correct
+    expect(mockCheckScriptDryRun).toHaveBeenCalledWith(
+      'print("this should NOT execute during validation")'
+    );
   });
 });

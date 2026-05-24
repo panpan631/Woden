@@ -241,6 +241,7 @@ import { useRef, useState, useCallback } from "react";
 import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2, Package, Download, Clock, Code, ListChecks } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import type { ScriptDryRunResult } from "../../../shared/types";
 
 const LANGUAGE_LABELS: Record<ScriptLanguage, string> = {
   python: "Python",
@@ -332,9 +333,9 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
       result: { success: boolean; output: string; error?: string } | null;
       /** ISO timestamp when execution completed (result received). */
       executedAt: string | null;
-      /** Phase Script-Dry-Run-v0: dry-run validation state */
+      /** Phase Script-Dry-Run-v1: dry-run validation state */
       dryRunValidating: boolean;
-      dryRunResult: { success: boolean; output: string; error?: string } | null;
+      dryRunResult: ScriptDryRunResult | null;
     }>
   >(() => new Map());
 
@@ -404,7 +405,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
       result: { success: boolean; output: string; error?: string } | null;
       executedAt: string | null;
       dryRunValidating: boolean;
-      dryRunResult: { success: boolean; output: string; error?: string } | null;
+      dryRunResult: ScriptDryRunResult | null;
     }>,
   ) {
     setStates((prev) => {
@@ -839,7 +840,8 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                             };
                             existing.dryRunResult = {
                               success: false,
-                              output: "",
+                              missingPaths: [],
+                              writeRisks: [],
                               error: `验证请求失败: ${err instanceof Error ? err.message : String(err)}`,
                             };
                             next.set(candidate.index, existing);
@@ -891,10 +893,10 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
               </div>
             </div>
 
-            {/* Phase Script-Dry-Run-v0: Dry-run failure details */}
+            {/* Phase Script-Dry-Run-v1: Dry-run failure details with missing paths */}
             {getDryRunState(candidate.index) === "failed" && state.dryRunResult && (
               <div
-                className="mt-0 rounded border px-3 py-2 text-[11px] font-mono leading-relaxed max-h-32 overflow-auto"
+                className="mt-0 rounded border px-3 py-2 text-[11px] font-mono leading-relaxed max-h-64 overflow-auto"
                 style={{
                   borderColor: "#fca5a5",
                   backgroundColor: "rgba(239, 68, 68, 0.05)",
@@ -905,14 +907,52 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                   <XCircle size={12} />
                   <span className="font-semibold">脚本检查失败</span>
                 </div>
-                {state.dryRunResult.output && (
-                  <pre className="whitespace-pre-wrap" style={{ color: "var(--text-primary)" }}>
-                    {truncateOutput(state.dryRunResult.output)}
-                  </pre>
+
+                {/* Phase Script-Dry-Run-v1: Missing paths section */}
+                {state.dryRunResult.missingPaths && state.dryRunResult.missingPaths.length > 0 && (
+                  <div className="mb-1.5" data-testid={`dryrun-missing-paths-${candidate.index}`}>
+                    <span className="font-semibold text-red-600">路径不存在：</span>
+                    {state.dryRunResult.missingPaths.map((p, i) => (
+                      <div key={i} className="ml-3 text-red-600">- {p}</div>
+                    ))}
+                  </div>
                 )}
-                {state.dryRunResult.error && (
-                  <pre className="whitespace-pre-wrap text-red-600">{truncateOutput(state.dryRunResult.error)}</pre>
+
+                {/* Write-risk warnings — shown even when validation fails */}
+                {state.dryRunResult.writeRisks && state.dryRunResult.writeRisks.length > 0 && (
+                  <div className="mb-1.5" data-testid={`dryrun-write-risks-${candidate.index}`}>
+                    <span className="font-semibold text-amber-600">检测到文件操作：</span>
+                    {state.dryRunResult.writeRisks.map((r, i) => (
+                      <div key={i} className="ml-3 text-amber-600">- {r}</div>
+                    ))}
+                  </div>
                 )}
+
+                {(() => {
+                  const detailText = state.dryRunResult.error || state.dryRunResult.output || "";
+                  if (!detailText) {
+                    return <pre className="whitespace-pre-wrap text-red-600">验证失败</pre>;
+                  }
+                  return <pre className="whitespace-pre-wrap text-red-600">{truncateOutput(detailText)}</pre>;
+                })()}
+              </div>
+            )}
+
+            {/* Phase Script-Dry-Run-v1: Write-risk warning when validation passes but write operations detected */}
+            {getDryRunState(candidate.index) === "passed" && state.dryRunResult && state.dryRunResult.writeRisks && state.dryRunResult.writeRisks.length > 0 && (
+              <div
+                className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-950"
+                data-testid={`dryrun-write-warning-${candidate.index}`}
+              >
+                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  <p className="font-semibold mb-0.5">此脚本可能会修改本地文件，请确认后再执行。</p>
+                  <ul className="list-disc list-inside space-y-0.5">
+                    {state.dryRunResult.writeRisks.map((risk, i) => (
+                      <li key={i}>{risk}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             )}
 
