@@ -41,7 +41,6 @@ export const RISK_PRIORITY: Record<ScriptRiskType, number> = {
   "unknown": -1,
 };
 
-/*
 export const RISK_LABELS: Record<ScriptRiskType, string> = {
   "readonly": "只读类",
   "new_output": "新建输出类",
@@ -49,60 +48,39 @@ export const RISK_LABELS: Record<ScriptRiskType, string> = {
   "overwrite_modify": "覆盖修改类",
   "delete": "删除类",
   "install_dep": "安装依赖类",
-  "unknown": "未知",
-};
-
-export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
-  "readonly": ["不修改本地文件", "不创建输出文件", "只做读取、统计或分析"],
-  "new_output": ["只生成新文件", "不覆盖原文件", "输出路径应清晰可见"],
-  "rename_move": ["先预览改名计划", "不覆盖已有文件", "必须处理重名冲突"],
-  "overwrite_modify": ["修改前应备份原文件", "优先写入副本", "明确提示会覆盖内容"],
-  "delete": ["默认禁止直接删除", "应移入回收站或生成待删除清单", "必须二次确认"],
-  "install_dep": ["必须用户确认", "显示安装日志", "不允许任意安装参数"],
-  "unknown": [],
-};
-
-*/
-export const RISK_LABELS: Record<ScriptRiskType, string> = {
-  "readonly": "\u53ea\u8bfb\u7c7b",
-  "new_output": "\u65b0\u5efa\u8f93\u51fa\u7c7b",
-  "rename_move": "\u91cd\u547d\u540d\u79fb\u52a8\u7c7b",
-  "overwrite_modify": "\u8986\u76d6\u4fee\u6539\u7c7b",
-  "delete": "\u5220\u9664\u7c7b",
-  "install_dep": "\u5b89\u88c5\u4f9d\u8d56\u7c7b",
-  "unknown": "\u672a\u8bc6\u522b",
+  "unknown": "未识别",
 };
 
 export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
   "readonly": [
-    "\u4e0d\u4fee\u6539\u672c\u5730\u6587\u4ef6",
-    "\u4e0d\u521b\u5efa\u8f93\u51fa\u6587\u4ef6",
-    "\u53ea\u505a\u8bfb\u53d6\u3001\u7edf\u8ba1\u6216\u5206\u6790",
+    "不修改本地文件",
+    "不创建输出文件",
+    "只做读取、统计或分析",
   ],
   "new_output": [
-    "\u53ea\u751f\u6210\u65b0\u6587\u4ef6",
-    "\u4e0d\u8986\u76d6\u539f\u6587\u4ef6",
-    "\u8f93\u51fa\u8def\u5f84\u5e94\u6e05\u6670\u53ef\u89c1",
+    "只生成新文件",
+    "不覆盖原文件",
+    "输出路径应清晰可见",
   ],
   "rename_move": [
-    "\u5148\u9884\u89c8\u6539\u540d\u8ba1\u5212",
-    "\u4e0d\u8986\u76d6\u5df2\u6709\u6587\u4ef6",
-    "\u5fc5\u987b\u5904\u7406\u91cd\u540d\u51b2\u7a81",
+    "先预览改名计划",
+    "不覆盖已有文件",
+    "必须处理重名冲突",
   ],
   "overwrite_modify": [
-    "\u4fee\u6539\u524d\u5e94\u5907\u4efd\u539f\u6587\u4ef6",
-    "\u4f18\u5148\u5199\u5165\u526f\u672c",
-    "\u660e\u786e\u63d0\u793a\u4f1a\u8986\u76d6\u5185\u5bb9",
+    "修改前应备份原文件",
+    "优先写入副本",
+    "明确提示会覆盖内容",
   ],
   "delete": [
-    "\u9ed8\u8ba4\u7981\u6b62\u76f4\u63a5\u5220\u9664",
-    "\u5e94\u79fb\u5165\u56de\u6536\u7ad9\u6216\u751f\u6210\u5f85\u5220\u9664\u6e05\u5355",
-    "\u5fc5\u987b\u4e8c\u6b21\u786e\u8ba4",
+    "默认禁止直接删除",
+    "应移入回收站或生成待删除清单",
+    "必须二次确认",
   ],
   "install_dep": [
-    "\u5fc5\u987b\u7528\u6237\u786e\u8ba4",
-    "\u663e\u793a\u5b89\u88c5\u65e5\u5fd7",
-    "\u4e0d\u5141\u8bb8\u4efb\u610f\u5b89\u88c5\u53c2\u6570",
+    "必须用户确认",
+    "显示安装日志",
+    "不允许任意安装参数",
   ],
   "unknown": [],
 };
@@ -116,47 +94,6 @@ const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
   { type: "readonly", pattern: /os\.listdir\b|glob\.glob\b|open\([^)]*,\s*['"]r['"]\)/ },
 ];
 
-/*
-export type ScriptRiskType =
-  | "readonly"         // 只读类
-  | "new_output"       // 新建输出类
-  | "rename_move"      // 重命名/移动类
-  | "overwrite_modify" // 覆盖修改类
-  | "delete"           // 删除类
-  | "install_dep"      // 安装依赖类
-  | "unknown";         // 未识别
-
-export const RISK_PRIORITY: Record<ScriptRiskType, number> = {
-  "delete": 5,
-  "overwrite_modify": 4,
-  "rename_move": 3,
-  "install_dep": 2,
-  "new_output": 1,
-  "readonly": 0,
-  "unknown": -1,
-};
-
-export const RISK_LABELS: Record<ScriptRiskType, string> = {
-  "readonly": "只读类",
-  "new_output": "新建输出类",
-  "rename_move": "重命名移动类",
-  "overwrite_modify": "覆盖修改类",
-  "delete": "删除类",
-  "install_dep": "安装依赖类",
-  "unknown": "未识别",
-};
-
-export const RISK_CHECKLISTS: Record<ScriptRiskType, string[]> = {
-  "readonly": ["不修改本地文件", "不创建输出文件", "只读取/统计/分析"],
-  "new_output": ["只生成新文件", "不覆盖原文件", "输出路径应清晰可见"],
-  "rename_move": ["先预览改名计划", "不覆盖已有文件", "必须处理重名冲突"],
-  "overwrite_modify": ["修改前应备份原文件", "优先写入副本", "明确提示会覆盖内容"],
-  "delete": ["默认禁止直接删除", "应移入回收站或生成待删除清单", "必须二次确认"],
-  "install_dep": ["必须用户确认", "显示安装日志", "不允许任意安装参数"],
-  "unknown": [],
-};
-
-*/
 export interface ScriptRiskClassification {
   /** The highest-risk type detected. */
   primaryRisk: ScriptRiskType;
@@ -168,22 +105,6 @@ export interface ScriptRiskClassification {
   secondaryRisks: { type: ScriptRiskType; label: string }[];
 }
 
-/*
-const RISK_PATTERNS: { type: ScriptRiskType; pattern: RegExp }[] = [
-  // 删除类 (highest priority)
-  { type: "delete", pattern: /os\.remove\b|os\.unlink\b|shutil\.rmtree\b/ },
-  // 覆盖修改类
-  { type: "overwrite_modify", pattern: /os\.replace\b/ },
-  // 重命名/移动类
-  { type: "rename_move", pattern: /os\.rename\b|shutil\.move\b/ },
-  // 安装依赖类
-  { type: "install_dep", pattern: /pip\s+install|subprocess\b[\s\S]*?pip/ },
-  // 新建输出类
-  { type: "new_output", pattern: /open\([^)]*,\s*['"]w['"]\)|\.save\(|workbook\.save\(/ },
-  // 只读类
-  { type: "readonly", pattern: /os\.listdir\b|glob\.glob\b|open\([^)]*,\s*['"]r['"]\)/ },
-};
-*/
 /**
  * Detect risk types present in a script's source code via pattern matching.
  * Returns all matched types (unsorted).
