@@ -2,12 +2,26 @@
 /**
  * devSkillCreationSimulation.ts — Manual test CLI for the Skill Center AI button flow.
  *
- * Usage:
+ * SINGLE-TURN MODE:
  *   npm run dev:skill-creation-sim -- --user-message "..." --ai-response "..."
  *   npm run dev:skill-creation-sim -- --show-prompt   # also prints generated prompt
  *
- * Stdin (JSON):
  *   echo '{"userMessage":"...","aiResponse":"..."}' | npm run dev:skill-creation-sim
+ *
+ * CONVERSATION MODE:
+ *   echo '{"userMessage":"...","aiResponse":"..."}' | npm run dev:skill-creation-sim -- --conversation
+ *
+ *   echo '{
+ *     "existingConversation": { ... },
+ *     "userMessage": "...",
+ *     "aiResponse": "..."
+ *   }' | npm run dev:skill-creation-sim -- --conversation
+ *
+ *   # Load a previous conversation from file and continue it:
+ *   type conversation.json | npm run dev:skill-creation-sim -- --conversation
+ *
+ *   # Save the resulting conversation for later use:
+ *   type input.json | npm run dev:skill-creation-sim -- --conversation --conversation-out result.json
  *
  * Exit codes:
  *   0 — Parse + state transition succeeded (draft_ready, clarification_required)
@@ -16,10 +30,15 @@
  * No UI, no IPC, no real AI, no DB writes. Pure local test harness.
  */
 
-import { readFileSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import type { SkillCreationState } from "../shared/skillCreationState";
 import { simulateSkillCreationTurn } from "../shared/skillCreationSimulation";
 import type { SkillCreationSimulationResult } from "../shared/skillCreationSimulation";
+import {
+  startSkillCreationConversation,
+  continueSkillCreationConversation,
+} from "../shared/skillCreationConversation";
+import type { SkillCreationConversationState } from "../shared/skillCreationConversation";
 
 // ── Help ──────────────────────────────────────────────────────────────────────
 
@@ -29,22 +48,29 @@ devSkillCreationSimulation.ts — Skill Creation flow manual test CLI
 
 USAGE:
   npm run dev:skill-creation-sim -- [options]
-  npx tsx scripts/devSkillCreationSimulation.ts [options]   (for --show-prompt)
+  npx tsx scripts/devSkillCreationSimulation.ts [options]
 
 OPTIONS:
-  --user-message "<text>"     User's natural language request (required)
-  --ai-response "<json>"      Simulated AI SkillIntent JSON response (required)
+  --user-message "<text>"     User's natural language request (required in CLI mode)
+  --ai-response "<json>"      Simulated AI SkillIntent JSON response (required in CLI mode)
   --show-prompt               Print the generated prompt (default: hidden)
+  --conversation              Enable multi-turn conversation mode (uses conversation module)
+  --conversation-out <path>   Save the resulting conversation state to a JSON file
   --help                      Show this help message
 
 STDIN MODE:
   If --user-message and --ai-response are omitted, reads JSON from stdin:
     {"userMessage":"...","aiResponse":"..."}
 
-NOTE:
-  The --show-prompt flag must be passed directly to tsx, not through npm run.
-  Use: npx tsx scripts/devSkillCreationSimulation.ts --show-prompt < input.json
-  or: type input.json | npx tsx scripts/devSkillCreationSimulation.ts --show-prompt
+  In conversation mode, stdin JSON may include an existing conversation:
+    {
+      "existingConversation": { ... },
+      "userMessage": "...",
+      "aiResponse": "..."
+    }
+
+  If no existingConversation is provided, a new conversation is started.
+  If an existingConversation is provided, the turn continues it.
 
 EXIT CODES:
   0  Parse + state transition succeeded → draft_ready or clarification_required
@@ -58,11 +84,13 @@ interface CliArgs {
   userMessage?: string;
   aiResponse?: string;
   showPrompt: boolean;
+  conversation: boolean;
+  conversationOut?: string;
   help: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { showPrompt: false, help: false };
+  const args: CliArgs = { showPrompt: false, conversation: false, help: false };
 
   for (let i = 2; i < argv.length; i++) {
     switch (argv[i]) {
@@ -74,6 +102,12 @@ function parseArgs(argv: string[]): CliArgs {
         break;
       case "--show-prompt":
         args.showPrompt = true;
+        break;
+      case "--conversation":
+        args.conversation = true;
+        break;
+      case "--conversation-out":
+        args.conversationOut = argv[++i];
         break;
       case "--help":
         args.help = true;
@@ -93,7 +127,73 @@ function readStdin(): string {
   return readFileSync(process.stdin.fd, "utf-8");
 }
 
-// ── Pretty printer ────────────────────────────────────────────────────────────
+// ── Shape guard for existingConversation ─────────────────────────────────────
+
+/**
+ * Validate that an unknown value is a well-formed SkillCreationConversationState.
+ * Does NOT validate nested fields inside conversationHistory entries —
+ * only top-level required fields with correct types.
+ *
+ * Required fields:
+ *  - currentPhase: string
+ *  - conversationHistory: array
+ *  - clarificationCount: number
+ *  - isComplete: boolean
+ */
+export function isValidConversationState(
+  value: unknown,
+): value is SkillCreationConversationState {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const obj = value as Record<string, unknown>;
+
+  if (typeof obj.currentPhase !== "string") {
+    return false;
+  }
+  if (!Array.isArray(obj.conversationHistory)) {
+    return false;
+  }
+  if (typeof obj.clarificationCount !== "number") {
+    return false;
+  }
+  if (typeof obj.isComplete !== "boolean") {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Shape-guard the parsed stdin for conversation mode.
+ * If an existingConversation is present, it must pass the shape check.
+ * Prints error and exits with code 1 on failure.
+ */
+function guardExistingConversation(
+  parsed: Record<string, unknown>,
+): void {
+  if (!("existingConversation" in parsed)) {
+    return; // optional — not present is fine
+  }
+
+  const existingConv = parsed.existingConversation;
+
+  if (!isValidConversationState(existingConv)) {
+    console.error(
+      "Error: Malformed existingConversation in stdin JSON.\n" +
+      "The existingConversation field must be a valid SkillCreationConversationState " +
+      "with the following required fields:\n" +
+      "  - currentPhase (string)\n" +
+      "  - conversationHistory (array)\n" +
+      "  - clarificationCount (number)\n" +
+      "  - isComplete (boolean)",
+    );
+    process.exit(1);
+  }
+}
+
+// ── Pretty printer — single turn ──────────────────────────────────────────────
 
 function printResult(result: SkillCreationSimulationResult, showPrompt: boolean): void {
   console.log("");
@@ -135,6 +235,62 @@ function printResult(result: SkillCreationSimulationResult, showPrompt: boolean)
   console.log(`  missingInfoCount:   ${result.debugSummary.missingInfoCount}`);
 }
 
+// ── Pretty printer — conversation ─────────────────────────────────────────────
+
+function printConversationResult(
+  conv: SkillCreationConversationState,
+  showPrompt: boolean,
+): void {
+  const lastTurn =
+    conv.conversationHistory.length > 0
+      ? conv.conversationHistory[conv.conversationHistory.length - 1]
+      : undefined;
+
+  console.log("");
+  console.log("── CONVERSATION STATE ──");
+  console.log(`  currentPhase:       ${conv.currentPhase}`);
+  console.log(`  clarificationCount: ${conv.clarificationCount}`);
+  console.log(`  isComplete:         ${conv.isComplete}`);
+  console.log(`  totalTurns:         ${conv.conversationHistory.length}`);
+
+  if (conv.latestIntent) {
+    console.log(`  latestIntent:`);
+    console.log(`    userGoal:           ${conv.latestIntent.userGoal}`);
+    console.log(`    proposedSkillName:  ${conv.latestIntent.proposedSkillName ?? "(none)"}`);
+    console.log(`    capabilityType:     ${conv.latestIntent.capabilityType}`);
+    console.log(`    riskLevel:          ${conv.latestIntent.riskLevel}`);
+    console.log(`    missingInfo:        [${conv.latestIntent.missingInfo.join(", ")}]`);
+    console.log(`    canProceedToDraft:  ${conv.latestIntent.canProceedToDraft}`);
+  }
+
+  console.log("");
+  console.log("── LAST TURN ──");
+  if (lastTurn) {
+    console.log(`  userMessage:        ${lastTurn.userMessage}`);
+    console.log(`  resultingPhase:     ${lastTurn.resultingPhase}`);
+    console.log(`  parseSuccess:       ${lastTurn.parseResult.success}`);
+
+    if (showPrompt) {
+      console.log("");
+      console.log(`  simulatedAiResponse (raw):`);
+      console.log(`    ${lastTurn.simulatedAiResponse.replace(/\n/g, "\n    ")}`);
+    }
+  }
+
+  console.log("");
+  console.log("── ALL TURN PHASES ──");
+  conv.conversationHistory.forEach((turn, i) => {
+    console.log(`  Turn ${i + 1}: "${truncate(turn.userMessage, 50)}" → ${turn.resultingPhase}`);
+  });
+}
+
+function truncate(text: string, maxLen: number): string {
+  if (text.length <= maxLen) {
+    return text;
+  }
+  return text.slice(0, maxLen) + "...";
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 function main(): void {
@@ -145,6 +301,97 @@ function main(): void {
     process.exit(0);
   }
 
+  // ── Conversation mode ─────────────────────────────────────────────────
+  if (args.conversation) {
+    let stdinData: string;
+    let existingConversation: SkillCreationConversationState | undefined;
+    let userMessage: string;
+    let aiResponse: string;
+
+    if (args.userMessage !== undefined && args.aiResponse !== undefined) {
+      userMessage = args.userMessage;
+      aiResponse = args.aiResponse;
+      // No existing conversation in CLI args mode — start fresh
+    } else {
+      try {
+        stdinData = readStdin();
+      } catch {
+        console.error("Error: No input provided. Pipe JSON via stdin or use --user-message and --ai-response.");
+        console.error("");
+        printHelp();
+        process.exit(1);
+      }
+
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(stdinData);
+      } catch {
+        console.error("Error: Stdin input must be valid JSON.");
+        process.exit(1);
+      }
+
+      // Validate existingConversation shape before trusting it
+      guardExistingConversation(parsed);
+
+      if (typeof parsed.userMessage !== "string" || typeof parsed.aiResponse !== "string") {
+        console.error("Error: Stdin JSON must include both 'userMessage' and 'aiResponse' string fields.");
+        process.exit(1);
+      }
+
+      existingConversation = parsed.existingConversation as SkillCreationConversationState | undefined;
+      userMessage = parsed.userMessage as string;
+      aiResponse = parsed.aiResponse as string;
+    }
+
+    // Check for --conversation-out overwrite before running the conversation
+    if (args.conversationOut && existsSync(args.conversationOut)) {
+      console.error(
+        `Error: Output file already exists: ${args.conversationOut}\n` +
+        "Use a different path or remove the existing file first.",
+      );
+      process.exit(1);
+    }
+
+    let conv: SkillCreationConversationState;
+
+    if (existingConversation) {
+      // Continue existing conversation
+      try {
+        conv = continueSkillCreationConversation(
+          existingConversation,
+          userMessage,
+          aiResponse,
+        );
+      } catch (err) {
+        console.error(`Error: ${(err as Error).message}`);
+        process.exit(1);
+      }
+    } else {
+      // Start new conversation
+      conv = startSkillCreationConversation(userMessage, aiResponse);
+    }
+
+    // Print result
+    printConversationResult(conv, args.showPrompt);
+
+    // Save conversation output if requested
+    if (args.conversationOut) {
+      try {
+        writeFileSync(args.conversationOut, JSON.stringify(conv, null, 2), "utf-8");
+        console.log(`\nConversation state saved to: ${args.conversationOut}`);
+      } catch (err) {
+        console.error(`Error writing conversation out file: ${(err as Error).message}`);
+      }
+    }
+
+    // Exit code — clarification_required is healthy protocol flow, not an error
+    const success =
+      conv.currentPhase === "draft_ready" ||
+      conv.currentPhase === "clarification_required";
+    process.exit(success ? 0 : 1);
+  }
+
+  // ── Single-turn mode (original behavior) ──────────────────────────────
   let userMessage: string;
   let aiResponse: string;
 
@@ -203,4 +450,13 @@ function main(): void {
   process.exit(success ? 0 : 1);
 }
 
-main();
+// Only run main() when executed directly, not when imported by tests
+const isDirectExecution =
+  process.argv.length >= 2 &&
+  (process.argv[1]?.endsWith("devSkillCreationSimulation.ts") ||
+   process.argv[1]?.endsWith("devSkillCreationSimulation.js") ||
+   process.argv[1]?.endsWith("/devSkillCreationSimulation"));
+
+if (isDirectExecution) {
+  main();
+}
