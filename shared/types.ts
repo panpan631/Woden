@@ -241,6 +241,21 @@ export interface CrashLogApi {
   getFilePath(): Promise<string>;
 }
 
+// ── Script Preflight Check types (Phase Skill-Script-Preflight-v0) ──────────
+
+export type ScriptLanguage = "python" | "powershell" | "bat";
+
+export interface ScriptPreflightResult {
+  /** Whether the required runtime is available. */
+  available: boolean;
+  /** The command that would be used (e.g. "python" or "py"). */
+  command?: string;
+  /** Version string if detected. */
+  version?: string;
+  /** Error message if check failed. */
+  error?: string;
+}
+
 // ── Skill Hub API (Phase Skill-0 → Skill-2) ─────────────────────────────────
 
 export interface SkillApi {
@@ -252,7 +267,9 @@ export interface SkillApi {
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
   execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
   /** Phase Skill-Script-v0: Execute a script code block and return output. */
-  executeScript(code: string, language: "python" | "powershell" | "bat"): Promise<{ success: boolean; output: string; error?: string }>;
+  executeScript(code: string, language: ScriptLanguage): Promise<{ success: boolean; output: string; error?: string }>;
+  /** Phase Skill-Script-Preflight-v0: Check whether the required runtime exists before executing a script. */
+  checkRuntime(language: ScriptLanguage): Promise<ScriptPreflightResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */
@@ -321,17 +338,17 @@ export interface AiConversationApi {
   export(conversationId: string, format: "md" | "txt" | "json"): Promise<{ success: boolean; filePath?: string; error?: string }>;
   /** Phase AI-Chat-Enhanced Sprint 2: Search conversations by title and message content. */
   search(workspaceId: number | null, query: string): Promise<ConversationSearchResult[]>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Bookmark a message. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Bookmark a message. */
   bookmarkMessage(messageId: string): Promise<void>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Remove bookmark from a message. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Remove bookmark from a message. */
   unbookmarkMessage(messageId: string): Promise<void>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Pin a message. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Pin a message. */
   pinMessage(messageId: string): Promise<void>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Unpin a message. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Unpin a message. */
   unpinMessage(messageId: string): Promise<void>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Get all bookmarked messages in a conversation. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Get all bookmarked messages in a conversation. */
   getBookmarkedMessages(conversationId: string): Promise<AIConversationMessage[]>;
-  /** Phase AI-Chat-Enhanced Sprint 3: Get all pinned messages in a conversation. */
+  /** Phase AI-Chat-Enhanced Sprint 2: Get all pinned messages in a conversation. */
   getPinnedMessages(conversationId: string): Promise<AIConversationMessage[]>;
 }
 

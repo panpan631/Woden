@@ -9,7 +9,7 @@ import { ipcMain, shell } from "electron";
 import { builtInSkills } from "../../shared/skills/builtins";
 import { executeSkill } from "../services/skillExecutor";
 import { formatVaultNotesForPrompt } from "../../shared/skills/vaultContext";
-import type { VaultItem } from "../../shared/types";
+import type { VaultItem, ScriptLanguage, ScriptPreflightResult } from "../../shared/types";
 import type { VaultRepository } from "../../database/vaultRepository";
 import type { HubSkillDefinition, SkillExecuteRequest, SkillExecuteResult } from "../../shared/skills/types";
 import { runTool, createElectronToolRunnerDeps } from "../services/toolRunner";
@@ -17,10 +17,13 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import { app } from "electron";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const SKILL_EXECUTION_CHANNELS = {
   EXECUTE: "skill:execute",
   EXECUTE_SCRIPT: "skill:executeScript",
+  CHECK_RUNTIME: "skill:checkRuntime",
   GET_HUB_DEFINITION: "skill:getHubDefinition",
   LIST_HUB_SKILLS: "skill:listHubSkills",
   LIST_BUILTIN_SKILLS: "skill:listBuiltinSkills",
@@ -118,6 +121,103 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     }
     shell.showItemInFolder(filePath);
   });
+
+  // ── Phase Skill-Script-Preflight-v0: Preflight runtime check ────────────
+
+  const execFileAsync = promisify(execFile);
+
+  interface CheckResult {
+    available: boolean;
+    command?: string;
+    version?: string;
+    error?: string;
+  }
+
+  async function checkPythonRuntime(): Promise<CheckResult> {
+    const TIMEOUT = 5000; // 5 seconds
+
+    // Try "python --version" first
+    try {
+      const { stdout, stderr } = await execFileAsync("python", ["--version"], {
+        timeout: TIMEOUT,
+      });
+      const version = (stdout || stderr || "").trim().replace(/^Python /i, "");
+      return { available: true, command: "python", version };
+    } catch {
+      // Fallback: "py --version" on Windows
+      try {
+        const { stdout, stderr } = await execFileAsync("py", ["--version"], {
+          timeout: TIMEOUT,
+        });
+        const version = (stdout || stderr || "").trim().replace(/^Python /i, "");
+        return { available: true, command: "py", version };
+      } catch {
+        return { available: false, error: "未检测到 Python，请安装 Python" };
+      }
+    }
+  }
+
+  async function checkPowerShellRuntime(): Promise<CheckResult> {
+    const TIMEOUT = 5000;
+
+    try {
+      const { stdout } = await execFileAsync(
+        "powershell",
+        ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"],
+        { timeout: TIMEOUT },
+      );
+      const version = stdout.trim();
+      return { available: true, command: "powershell", version };
+    } catch {
+      return { available: false, error: "未检测到 PowerShell" };
+    }
+  }
+
+  async function checkBatRuntime(): Promise<CheckResult> {
+    const TIMEOUT = 5000;
+
+    try {
+      const { stdout } = await execFileAsync(
+        "cmd",
+        ["/c", "ver"],
+        { timeout: TIMEOUT },
+      );
+      const version = stdout.trim();
+      return { available: true, command: "cmd", version };
+    } catch {
+      return { available: false, error: "未检测到 Windows 命令行" };
+    }
+  }
+
+  const RUNTIME_CHECKERS: Record<ScriptLanguage, () => Promise<CheckResult>> = {
+    python: checkPythonRuntime,
+    powershell: checkPowerShellRuntime,
+    bat: checkBatRuntime,
+  };
+
+  ipcMain.handle(
+    SKILL_EXECUTION_CHANNELS.CHECK_RUNTIME,
+    async (_event, language: ScriptLanguage): Promise<ScriptPreflightResult> => {
+      // Validate language allowlist
+      const ALLOWED_LANGUAGES: ScriptLanguage[] = ["python", "powershell", "bat"];
+      if (!ALLOWED_LANGUAGES.includes(language)) {
+        return { available: false, error: `不支持的脚本语言: ${language}` };
+      }
+
+      const checker = RUNTIME_CHECKERS[language];
+      if (!checker) {
+        return { available: false, error: `不支持的脚本语言: ${language}` };
+      }
+
+      try {
+        const result = await checker();
+        return result;
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        return { available: false, error: errorMsg };
+      }
+    },
+  );
 
   // ── Phase Skill-Script-v0: Execute a script code block ──────────────────
   ipcMain.handle(

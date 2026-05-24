@@ -305,13 +305,18 @@ import { ScriptPreview } from "../renderer/components/skills/ScriptPreview";
 // Phase Skill-Script-Output-v0: Mock window.workspace for file operations
 const mockOpenPath = vi.fn();
 const mockShowItemInFolder = vi.fn();
+// Phase Skill-Script-Preflight-v0: Mock checkRuntime
+const mockCheckRuntime = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Set up global window.workspace mock for file operations
+  // Set up global window.workspace mock for file operations and preflight checks
   (window as any).workspace = {
     openPath: mockOpenPath,
     showItemInFolder: mockShowItemInFolder,
+    skills: {
+      checkRuntime: mockCheckRuntime.mockResolvedValue({ available: true, command: "python", version: "3.9.0" }),
+    },
   };
 });
 
@@ -777,5 +782,220 @@ describe("ScriptPreview component", () => {
     const rows = within(container).getAllByTestId(/^output-file-row-0-/);
     expect(rows).toHaveLength(1);
     expect(within(rows[0]).getByText("result.docx")).toBeTruthy();
+  });
+
+  // ── Phase Skill-Script-Preflight-v0: Preflight Runtime Check Tests ────
+
+  it("preflight: runtime missing blocks execution and shows error", async () => {
+    mockCheckRuntime.mockResolvedValue({ available: false, error: "未检测到 Python" });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    // Wait for the preflight to fail and error result to appear
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行失败");
+    expect(screen.getByTestId("result-error-0").textContent).toBe("未检测到运行环境，请先安装：Python");
+    // Execution should NOT have been called
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("preflight: runtime available proceeds to execute", async () => {
+    mockCheckRuntime.mockResolvedValue({ available: true, command: "python", version: "3.9.0" });
+    const executeMock = vi.fn().mockResolvedValue({ success: true, output: "it worked" });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行成功");
+    // Execution should have been called since runtime is available
+    expect(executeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("preflight: checking state disables button during runtime check", async () => {
+    // Create a promise that doesn't resolve immediately to keep checking state
+    let resolveCheck: (v: any) => void;
+    const checkPromise = new Promise((resolve) => {
+      resolveCheck = resolve;
+    });
+    mockCheckRuntime.mockReturnValue(checkPromise);
+
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    // Start preflight check (don't await — keep checking state)
+    act(() => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    // Button should show "正在检查运行环境…" and be disabled
+    await waitFor(() => {
+      expect(screen.getByText("正在检查运行环境…")).toBeTruthy();
+    });
+
+    const executeBtn = screen.getByTestId("execute-btn-0");
+    expect(executeBtn.getAttribute("disabled")).not.toBeNull();
+
+    // Cancel button should also be disabled during checking
+    const cancelBtn = screen.getByTestId("cancel-btn-0");
+    expect(cancelBtn.getAttribute("disabled")).not.toBeNull();
+
+    // Resolve the check so test can complete cleanly
+    await act(async () => {
+      resolveCheck!({ available: true, command: "python", version: "3.9.0" });
+    });
+
+    // Now the button should be back to "确认执行"
+    await waitFor(() => {
+      expect(screen.getByText("确认执行")).toBeTruthy();
+    });
+
+    // executeMock should not have been called (we resolved but the component's
+    // flow continues after preflight to actual execute)
+    // Actually after resolve it continues to onExecute, so let it complete
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("preflight: unsupported language shows failure", async () => {
+    // When an unsupported language is passed, the IPC should reject it.
+    // We simulate by having checkRuntime return an error.
+    mockCheckRuntime.mockResolvedValue({ available: false, error: "不支持的脚本语言: javascript" });
+    const executeMock = vi.fn();
+
+    // We can still pass a supported language from the component perspective,
+    // but we mock checkRuntime to simulate the backend rejecting it.
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+    expect(screen.getByTestId("result-status-0").textContent).toBe("执行失败");
+    expect(screen.getByTestId("result-error-0").textContent).toBe("未检测到运行环境，请先安装：Python");
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("preflight: failure message displays clearly for missing python", async () => {
+    mockCheckRuntime.mockResolvedValue({ available: false, error: "未检测到 Python" });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // The error message should be user-friendly
+    const errorEl = screen.getByTestId("result-error-0");
+    expect(errorEl.textContent).toContain("未检测到运行环境");
+    expect(errorEl.textContent).toContain("Python");
+  });
+
+  it("preflight: failure message displays for missing powershell", async () => {
+    mockCheckRuntime.mockResolvedValue({ available: false, error: "未检测到 PowerShell" });
+
+    const psCandidate = makeCandidate({ language: "powershell", code: "Write-Host 'hi'", previewLines: ["Write-Host 'hi'"] });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[psCandidate]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    const errorEl = screen.getByTestId("result-error-0");
+    expect(errorEl.textContent).toContain("未检测到运行环境");
+    expect(errorEl.textContent).toContain("PowerShell");
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("preflight: failure message displays for missing bat", async () => {
+    mockCheckRuntime.mockResolvedValue({ available: false, error: "未检测到 Windows 命令行" });
+
+    const batCandidate = makeCandidate({ language: "bat", code: "echo hi", previewLines: ["echo hi"] });
+    const executeMock = vi.fn();
+
+    render(
+      <ScriptPreview
+        candidates={[batCandidate]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    const errorEl = screen.getByTestId("result-error-0");
+    expect(errorEl.textContent).toContain("未检测到运行环境");
+    expect(errorEl.textContent).toContain("Windows 命令行");
+    expect(executeMock).not.toHaveBeenCalled();
   });
 });

@@ -32,6 +32,9 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Skill-Script-v0: Execute a script code block and return output. */
     executeScript: (code: string, language: "python" | "powershell" | "bat") =>
       ipcRenderer.invoke("skill:executeScript", { code, language }),
+    /** Phase Skill-Script-Preflight-v0: Check if the required runtime exists. */
+    checkRuntime: (language: "python" | "powershell" | "bat") =>
+      ipcRenderer.invoke("skill:checkRuntime", language),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

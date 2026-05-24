@@ -209,7 +209,7 @@ export function detectScriptBlocks(content: string): Omit<ScriptCandidate, "canc
 // ── Component ──────────────────────────────────────────────────────────────
 
 import { useRef, useState } from "react";
-import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink } from "lucide-react";
+import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 
@@ -217,6 +217,13 @@ const LANGUAGE_LABELS: Record<ScriptLanguage, string> = {
   python: "Python",
   powershell: "PowerShell",
   bat: "Batch (.bat)",
+};
+
+/** Friendly display names for runtime missing error messages */
+const RUNTIME_LABELS: Record<ScriptLanguage, string> = {
+  python: "Python",
+  powershell: "PowerShell",
+  bat: "Windows 命令行",
 };
 
 const LANGUAGE_COLORS: Record<ScriptLanguage, string> = {
@@ -239,7 +246,7 @@ export interface ScriptPreviewProps {
 
 export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreviewProps) {
   const [states, setStates] = useState<
-    Map<number, { cancelled: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>
+    Map<number, { cancelled: boolean; checking: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>
   >(() => new Map());
 
   /** Track open-path errors per file path for user feedback */
@@ -254,25 +261,25 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
   const executingRefs = useRef<Set<number>>(new Set());
 
   function getState(index: number) {
-    return states.get(index) ?? { cancelled: false, executing: false, result: null };
+    return states.get(index) ?? { cancelled: false, checking: false, executing: false, result: null };
   }
 
   function updateState(
     index: number,
-    partial: Partial<{ cancelled: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>,
+    partial: Partial<{ cancelled: boolean; checking: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>,
   ) {
     setStates((prev) => {
       const next = new Map(prev);
-      const existing = next.get(index) ?? { cancelled: false, executing: false, result: null };
+      const existing = next.get(index) ?? { cancelled: false, checking: false, executing: false, result: null };
       next.set(index, { ...existing, ...partial });
       return next;
     });
   }
 
-  /** True if ANY candidate is currently executing (used to lock UI) */
+  /** True if ANY candidate is currently executing or checking (used to lock UI) */
   const anyExecuting = (() => {
     for (const [, s] of states) {
-      if (s.executing) return true;
+      if (s.executing || s.checking) return true;
     }
     return false;
   })();
@@ -364,15 +371,15 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
 
             {/* Action buttons */}
             {/* Phase Skill-Stabilize: Each candidate controls its own buttons independently.
-                Execute button disabled only when this candidate is already executing.
-                Cancel button disabled only when this candidate is executing.
+                Execute button disabled only when this candidate is already executing/checking.
+                Cancel button disabled only when this candidate is executing/checking.
                 This ensures "Executing one candidate must not affect others." */}
             <div className="flex items-center gap-2">
               <Button
                 variant="primary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.executing}
+                disabled={state.checking || state.executing}
                 data-testid={`execute-btn-${candidate.index}`}
                 onClick={async () => {
                   // Prevents rapid double-clicks via ref (only this candidate)
@@ -380,7 +387,43 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                   executingRefs.current.add(candidate.index);
                   executionLockRef.current = true;
 
-                  updateState(candidate.index, { executing: true });
+                  // Phase Skill-Script-Preflight-v0: Check runtime before executing
+                  updateState(candidate.index, { checking: true });
+                  try {
+                    const preflight = await window.workspace.skills.checkRuntime(candidate.language);
+                    if (!preflight.available) {
+                      // Runtime missing — block execution, show error
+                      updateState(candidate.index, {
+                        checking: false,
+                        executing: false,
+                        result: {
+                          success: false,
+                          output: "",
+                          error: `未检测到运行环境，请先安装：${RUNTIME_LABELS[candidate.language]}`,
+                        },
+                      });
+                      executionLockRef.current = false;
+                      executingRefs.current.delete(candidate.index);
+                      return;
+                    }
+                  } catch (err) {
+                    // Preflight check itself failed unexpectedly
+                    updateState(candidate.index, {
+                      checking: false,
+                      executing: false,
+                      result: {
+                        success: false,
+                        output: "",
+                        error: `运行环境检查失败：${err instanceof Error ? err.message : String(err)}`,
+                      },
+                    });
+                    executionLockRef.current = false;
+                    executingRefs.current.delete(candidate.index);
+                    return;
+                  }
+
+                  // Runtime available — proceed with execution
+                  updateState(candidate.index, { checking: false, executing: true });
                   try {
                     const result = await onExecute(candidate);
 
@@ -407,19 +450,23 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                   }
                 }}
               >
-                <Play size={12} />
-                {state.executing ? "执行中…" : "确认执行"}
+                {state.checking ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <Play size={12} />
+                )}
+                {state.checking ? "正在检查运行环境…" : state.executing ? "执行中…" : "确认执行"}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.executing}
+                disabled={state.checking || state.executing}
                 data-testid={`cancel-btn-${candidate.index}`}
                 onClick={() => {
                   // Mark cancelled immediately — the executing guard will
                   // prevent any in-flight result from rendering
-                  updateState(candidate.index, { cancelled: true, executing: false, result: null });
+                  updateState(candidate.index, { cancelled: true, checking: false, executing: false, result: null });
                   executingRefs.current.delete(candidate.index);
                   onCancel(candidate);
                 }}
