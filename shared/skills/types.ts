@@ -136,7 +136,7 @@ export type SkillFormData = Record<string, string>
 export interface SkillInputField {
   id: string
   label: string
-  type: 'text' | 'textarea' | 'select'
+  type: 'text' | 'textarea' | 'select' | 'file' | 'folder'
   placeholder?: string
   required?: boolean
   options?: string[]

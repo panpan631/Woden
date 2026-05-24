@@ -293,6 +293,10 @@ const workspaceApi: WorkspaceApi = {
     setFontSize: (size: "small" | "medium" | "large") => ipcRenderer.invoke("settings:setFontSize", size),
     setLanguage: (language: string) => ipcRenderer.invoke("settings:setLanguage", language),
   },
+
+  // ── Phase Skill-Script-Output-v0: File operations ──────────────────────
+  openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),
+  showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
 };
 
 contextBridge.exposeInMainWorld("workspace", workspaceApi);

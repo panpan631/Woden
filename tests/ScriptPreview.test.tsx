@@ -1,9 +1,10 @@
 /**
- * Tests for ScriptPreview: detection, execution lock, truncation, multiple candidates, unsupported languages.
+ * Tests for ScriptPreview: detection, execution lock, truncation, multiple candidates, unsupported languages,
+ * Phase Skill-Script-Output-v0: output file detection, rendering, and file/folder open actions.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { detectScriptBlocks } from "../renderer/components/skills/ScriptPreview";
+import { detectScriptBlocks, detectOutputFiles } from "../renderer/components/skills/ScriptPreview";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -15,7 +16,7 @@ function simpleCodeBlock(lang: string, body = "print('hello')"): string {
   return codeBlock(lang, body);
 }
 
-// ── Detection Tests ───────────────────────────────────────────────────────
+// ── Detection: Script Blocks ─────────────────────────────────────────────
 
 describe("detectScriptBlocks", () => {
   it("returns empty for plain text", () => {
@@ -145,11 +146,125 @@ End.`;
   });
 });
 
+// ── Phase Skill-Script-Output-v0: Output File Detection ─────────────────
+
+describe("detectOutputFiles", () => {
+  it("returns empty for empty output", () => {
+    expect(detectOutputFiles("")).toEqual([]);
+    expect(detectOutputFiles(null as unknown as string)).toEqual([]);
+    expect(detectOutputFiles(undefined as unknown as string)).toEqual([]);
+  });
+
+  it("returns empty for output with no paths", () => {
+    expect(detectOutputFiles("All good!")).toEqual([]);
+  });
+
+  it("detects a Windows output file path with .txt extension", () => {
+    const output = "File saved to C:\\Users\\test\\output.txt";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].path).toBe("C:\\Users\\test\\output.txt");
+    expect(files[0].name).toBe("output.txt");
+  });
+
+  it("detects multiple output file paths", () => {
+    const output = [
+      "Created: C:\\data\\report.csv",
+      "Also: D:\\archive\\summary.xlsx",
+      "And: C:\\Users\\me\\document.pdf",
+    ].join("\n");
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(3);
+    expect(files[0].name).toBe("report.csv");
+    expect(files[1].name).toBe("summary.xlsx");
+    expect(files[2].name).toBe("document.pdf");
+  });
+
+  it("detects paths with spaces in directory names", () => {
+    const output = "Output: C:\\Users\\My Documents\\project\\result.json";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].path).toBe("C:\\Users\\My Documents\\project\\result.json");
+  });
+
+  it("deduplicates repeated file paths", () => {
+    const output = [
+      "File: C:\\test\\output.txt",
+      "Also: C:\\test\\output.txt",
+      "And: C:\\test\\output.txt",
+    ].join("\n");
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].path).toBe("C:\\test\\output.txt");
+  });
+
+  it("supports all v0 extensions: .txt .csv .xlsx .xls .docx .pdf .md .json .png .jpg .jpeg .zip", () => {
+    const exts = ["txt", "csv", "xlsx", "xls", "docx", "pdf", "md", "json", "png", "jpg", "jpeg", "zip"];
+    for (const ext of exts) {
+      const output = `path: C:\\test\\file.${ext}`;
+      const files = detectOutputFiles(output);
+      expect(files).toHaveLength(1);
+      expect(files[0].name).toBe(`file.${ext}`);
+    }
+  });
+
+  it("ignores unsupported file extensions", () => {
+    const output = "File: C:\\test\\script.py and C:\\test\\data.js";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(0);
+  });
+
+  it("ignores URLs with http/https/file scheme", () => {
+    const output = [
+      "Website: https://example.com/file.txt",
+      "FTP: ftp://server.com/report.pdf",
+      "Local: C:\\Users\\me\\actual.txt",
+      "File URL: file:///C:/test/doc.pdf",
+    ].join("\n");
+    const files = detectOutputFiles(output);
+    // Only the actual absolute local path should be detected
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe("actual.txt");
+  });
+
+  it("ignores paths that are not absolute (relative paths)", () => {
+    const output = "Relative: folder\\output.txt or ..\\other\\data.csv";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(0);
+  });
+
+  it("handles path near text without extra spaces", () => {
+    const output = "Saved to C:\\Users\\me\\result.txt.";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].path).toBe("C:\\Users\\me\\result.txt");
+  });
+
+  it("handles Windows paths with hyphens and underscores", () => {
+    const output = "C:\\Users\\test\\my-data_file-v2.xlsx";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe("my-data_file-v2.xlsx");
+  });
+
+  it("handles deep directory paths", () => {
+    const output = "C:\\Users\\John\\Documents\\Work\\Projects\\Data\\Analysis\\2024\\report.csv";
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe("report.csv");
+  });
+
+  it("detects output file path in multiline stderr-like output", () => {
+    const output = `Traceback (most recent call last):\n  File "script.py", line 1\nFile saved to C:\\output\\data.json`;
+    const files = detectOutputFiles(output);
+    expect(files).toHaveLength(1);
+    expect(files[0].path).toBe("C:\\output\\data.json");
+  });
+});
+
 // ── Truncation Tests ──────────────────────────────────────────────────────
 
 describe("truncateOutput", () => {
-  // We test the internal truncate function by duplicating its logic here
-  // since it's not exported. The component consumes it.
   const MAX_OUTPUT_LENGTH = 5000;
   const TRUNCATION_NOTE = "\n\n[输出过长，已截断]";
 
@@ -181,11 +296,28 @@ describe("truncateOutput", () => {
   });
 });
 
-// ── Component tests ───────────────────────────────────────────────────────
+// ── Component Tests ───────────────────────────────────────────────────────
 
 import { afterEach } from "vitest";
 import { render, screen, fireEvent, act, waitFor, within, cleanup } from "@testing-library/react";
 import { ScriptPreview } from "../renderer/components/skills/ScriptPreview";
+
+// Phase Skill-Script-Output-v0: Mock window.workspace for file operations
+const mockOpenPath = vi.fn();
+const mockShowItemInFolder = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Set up global window.workspace mock for file operations
+  (window as any).workspace = {
+    openPath: mockOpenPath,
+    showItemInFolder: mockShowItemInFolder,
+  };
+});
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("ScriptPreview component", () => {
   const makeCandidate = (overrides: Partial<Parameters<typeof detectScriptBlocks>[0] extends undefined ? never : ReturnType<typeof detectScriptBlocks>[0]> = {}) => ({
@@ -195,10 +327,6 @@ describe("ScriptPreview component", () => {
     lineCount: 1,
     previewLines: ["print('hello')"],
     ...overrides,
-  });
-
-  beforeEach(() => {
-    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -412,5 +540,242 @@ describe("ScriptPreview component", () => {
 
     // Second should be cancelled - the cancelled element replaces the card, so query from container
     expect(within(container).getByTestId("cancelled-1")).toBeTruthy();
+  });
+
+  // ── Phase Skill-Script-Output-v0: Output Files UI Tests ─────────────────
+
+  it("renders output file section when result contains file paths", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "File saved to C:\\Users\\test\\merged_output.txt\nAlso: C:\\data\\report.csv",
+    });
+
+    const { container } = render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    // Should show 2 files
+    const rows = within(container).getAllByTestId(/^output-file-row-0-/);
+    expect(rows).toHaveLength(2);
+
+    // Should show filenames
+    expect(within(rows[0]).getByText("merged_output.txt")).toBeTruthy();
+    expect(within(rows[1]).getByText("report.csv")).toBeTruthy();
+  });
+
+  it("does not render output file section when result has no file paths", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "Script ran successfully!",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    expect(screen.queryByTestId("output-files-0")).toBeNull();
+  });
+
+  it("does not render output file section on failed execution even if output has paths", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: false,
+      output: "Error at C:\\Users\\test\\broken.txt",
+      error: "something failed",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("result-container-0")).toBeTruthy();
+    });
+
+    // Output files should not be shown on failure
+    expect(screen.queryByTestId("output-files-0")).toBeNull();
+  });
+
+  it("renders 打开文件 and 打开所在文件夹 buttons for each detected file", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "File: C:\\Users\\test\\output.txt",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    expect(screen.getByTestId("open-file-btn-0-0")).toBeTruthy();
+    expect(screen.getByTestId("open-folder-btn-0-0")).toBeTruthy();
+    expect(screen.getByText("打开文件")).toBeTruthy();
+    expect(screen.getByText("打开所在文件夹")).toBeTruthy();
+  });
+
+  it("calls window.workspace.openPath when 打开文件 is clicked", async () => {
+    mockOpenPath.mockResolvedValue(""); // empty string = success
+
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "File: C:\\Users\\test\\report.pdf",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("open-file-btn-0-0"));
+    });
+
+    expect(mockOpenPath).toHaveBeenCalledWith("C:\\Users\\test\\report.pdf");
+  });
+
+  it("calls window.workspace.showItemInFolder when 打开所在文件夹 is clicked", async () => {
+    mockShowItemInFolder.mockResolvedValue(undefined);
+
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "File: C:\\Users\\test\\data.xlsx",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("open-folder-btn-0-0"));
+    });
+
+    expect(mockShowItemInFolder).toHaveBeenCalledWith("C:\\Users\\test\\data.xlsx");
+  });
+
+  it("shows error message when openPath fails", async () => {
+    mockOpenPath.mockResolvedValue("文件不存在");
+
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "File: C:\\Users\\test\\missing.txt",
+    });
+
+    render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("open-file-btn-0-0"));
+    });
+
+    expect(mockOpenPath).toHaveBeenCalled();
+    // Error should be displayed
+    // Use a small delay since the error is set with setTimeout(() => remove, 4000)
+    expect(screen.getByTestId("output-file-errors")).toBeTruthy();
+  });
+
+  it("renders output files only for successful execution", async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      success: true,
+      output: "C:\\output\\result.docx",
+    });
+
+    const { container } = render(
+      <ScriptPreview
+        candidates={[makeCandidate()]}
+        onExecute={executeMock}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("execute-btn-0"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("output-files-0")).toBeTruthy();
+    });
+
+    const rows = within(container).getAllByTestId(/^output-file-row-0-/);
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByText("result.docx")).toBeTruthy();
   });
 });

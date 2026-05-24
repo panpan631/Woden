@@ -449,4 +449,10 @@ export interface WorkspaceApi {
   vaultAskAiStream(itemId: string): Promise<{ streamId: string }>;
   /** Phase Vault-Skill: Batch-fetch vault items by IDs */
   vaultGetBatch(ids: string[]): Promise<VaultItem[]>;
+
+  // ── Phase Skill-Script-Output-v0: File operations for detected output files ──
+  /** Open a file path using the OS default application. Safe: only absolute local paths. */
+  openPath(path: string): Promise<string>;
+  /** Reveal a file in the OS file manager. Safe: only absolute local paths. */
+  showItemInFolder(path: string): Promise<void>;
 }

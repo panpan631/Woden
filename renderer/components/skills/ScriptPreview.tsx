@@ -3,6 +3,9 @@
  *
  * Displays detected script code blocks from Skill results and allows
  * the user to manually confirm execution. Never auto-executes.
+ *
+ * Phase Skill-Script-Output-v0: Detects local file paths in execution
+ * output and renders clickable result-file sections.
  */
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -23,6 +26,13 @@ export interface ScriptCandidate {
   result: { success: boolean; output: string; error?: string } | null;
 }
 
+export interface DetectedOutputFile {
+  /** Absolute local file path detected in output. */
+  path: string;
+  /** File name extracted from the path (basename). */
+  name: string;
+}
+
 // ── Detection ─────────────────────────────────────────────────────────────
 
 const LANGUAGE_MAP: Record<string, ScriptLanguage> = {
@@ -33,6 +43,135 @@ const LANGUAGE_MAP: Record<string, ScriptLanguage> = {
   bat: "bat",
   cmd: "bat",
 };
+
+/** File extensions we recognise as script output files for v0. */
+const SUPPORTED_OUTPUT_EXTENSIONS = new Set([
+  ".txt", ".csv", ".xlsx", ".xls", ".docx", ".pdf",
+  ".md", ".json", ".png", ".jpg", ".jpeg", ".zip",
+]);
+
+/**
+ * Detect local absolute file paths from execution output text.
+ *
+ * v0 approach (simple line-by-line):
+ * - For each output line, find each supported extension occurrence
+ * - Walk backward from extension to find nearest drive-letter pattern (e.g., C:\)
+ * - Walk forward until line-end, space, quote, or bracket
+ * - Strip surrounding quotes and trailing punctuation
+ * - Ignore URLs with explicit scheme (http:// https:// ftp:// file://)
+ * - No filesystem scanning — text pattern matching only
+ * - Returns deduplicated list in first-occurrence order
+ */
+export function detectOutputFiles(output: string): DetectedOutputFile[] {
+  if (!output) return [];
+
+  const seen = new Set<string>();
+  const result: DetectedOutputFile[] = [];
+
+  /**
+   * Line-by-line scanner for Windows absolute paths.
+   *
+   * Algorithm:
+   * 1. Find each supported extension occurrence in the line.
+   * 2. Walk backward from the extension until hitting a strong delimiter
+   *    (quote, bracket, pipe, start-of-line) — NOT space, because Windows
+   *    paths can contain spaces.
+   * 3. In that backward region, locate the nearest drive-letter pattern (X:\).
+   * 4. Walk forward from the extension until hitting a delimiter (space,
+   *    quote, bracket, end-of-line).
+   * 5. Extract the candidate path = slice from drive-start to forward-end.
+   * 6. Strip trailing punctuation and validate.
+   */
+
+  // Build extension list sorted longest-first to prefer .jpeg over .jpg
+  const extList = Array.from(SUPPORTED_OUTPUT_EXTENSIONS).sort((a, b) => b.length - a.length);
+
+  for (const rawLine of output.split("\n")) {
+    const line = rawLine;
+
+    for (const ext of extList) {
+      let searchFrom = 0;
+
+      while (true) {
+        const extIdx = line.indexOf(ext, searchFrom);
+        if (extIdx === -1) break;
+
+        // ── walk backward to find drive-letter pattern ──────────────
+        // Stop at strong delimiters: quote, bracket, angle bracket, pipe, backtick, newline
+        // NOTE: do NOT stop at ':' — it is part of the drive-letter pattern (C:\)
+        let blockStart = extIdx;
+        while (blockStart > 0) {
+          const ch = line[blockStart - 1];
+          if (ch === "'" || ch === '"' || ch === "[" || ch === "]" ||
+              ch === "(" || ch === ")" || ch === "<" || ch === ">" ||
+              ch === "|" || ch === "`" || ch === "\n" || ch === "\r") {
+            break;
+          }
+          blockStart--;
+        }
+
+        // Find drive-letter pattern (X:\) in the [blockStart..extIdx] region
+        const block = line.slice(blockStart, extIdx);
+        const driveMatch = block.match(/([a-zA-Z]:\\)/);
+        if (!driveMatch) {
+          searchFrom = extIdx + 1;
+          continue;
+        }
+        const driveStart = blockStart + driveMatch.index!;
+
+        // ── walk forward from extension ─────────────────────────────
+        // Stop at: space, quote, bracket, angle bracket, pipe, backtick, end-of-line
+        // NOTE: do NOT stop at ':' for forward walk either
+        let endIdx = extIdx + ext.length;
+        while (endIdx < line.length) {
+          const ch = line[endIdx];
+          if (ch === " " || ch === "\t" || ch === "'" || ch === '"' ||
+              ch === "[" || ch === "]" || ch === "(" || ch === ")" ||
+              ch === "<" || ch === ">" || ch === "|" || ch === "`" ||
+              ch === "\n" || ch === "\r") {
+            break;
+          }
+          endIdx++;
+        }
+
+        // Extract candidate from drive start to end
+        let candidate = line.slice(driveStart, endIdx).trim();
+
+        // Strip trailing punctuation
+        candidate = candidate.replace(/[.,;:)\]}>"'!?]+$/, "");
+
+        // Reject URLs with explicit scheme
+        if (/^(https?|ftp|file):\/\//i.test(candidate)) {
+          searchFrom = extIdx + 1;
+          continue;
+        }
+
+        // Must still end with a supported extension after stripping
+        const dotIdx = candidate.lastIndexOf(".");
+        if (dotIdx === -1) {
+          searchFrom = extIdx + 1;
+          continue;
+        }
+        const finalExt = candidate.slice(dotIdx).toLowerCase();
+        if (!SUPPORTED_OUTPUT_EXTENSIONS.has(finalExt)) {
+          searchFrom = extIdx + 1;
+          continue;
+        }
+
+        // Deduplicate
+        if (!seen.has(candidate)) {
+          seen.add(candidate);
+          const name = candidate.split("\\").pop() || candidate;
+          result.push({ path: candidate, name });
+        }
+
+        searchFrom = extIdx + 1;
+      }
+    }
+  }
+
+  return result;
+}
 
 /**
  * Detect all supported script code blocks in markdown content.
@@ -70,7 +209,7 @@ export function detectScriptBlocks(content: string): Omit<ScriptCandidate, "canc
 // ── Component ──────────────────────────────────────────────────────────────
 
 import { useRef, useState } from "react";
-import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X } from "lucide-react";
+import { Terminal, AlertTriangle, XCircle, CheckCircle, Play, X, FileIcon, FolderOpen, ExternalLink } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 
@@ -86,6 +225,12 @@ const LANGUAGE_COLORS: Record<ScriptLanguage, string> = {
   bat: "#4EAA25",
 };
 
+/** Path error state for UI display */
+interface PathErrorState {
+  filePath: string;
+  error: string;
+}
+
 export interface ScriptPreviewProps {
   candidates: Omit<ScriptCandidate, "cancelled" | "executing" | "result">[];
   onExecute: (candidate: Omit<ScriptCandidate, "cancelled" | "executing" | "result">) => Promise<{ success: boolean; output: string; error?: string }>;
@@ -96,6 +241,9 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
   const [states, setStates] = useState<
     Map<number, { cancelled: boolean; executing: boolean; result: { success: boolean; output: string; error?: string } | null }>
   >(() => new Map());
+
+  /** Track open-path errors per file path for user feedback */
+  const [pathErrors, setPathErrors] = useState<PathErrorState[]>([]);
 
   /**
    * Refs to prevent race conditions on rapid clicks.
@@ -129,6 +277,15 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
     return false;
   })();
 
+  /** Clear transient path errors after a short delay */
+  function showPathError(filePath: string, error: string) {
+    const entry: PathErrorState = { filePath, error };
+    setPathErrors((prev) => [...prev, entry]);
+    setTimeout(() => {
+      setPathErrors((prev) => prev.filter((e) => e !== entry));
+    }, 4000);
+  }
+
   if (candidates.length === 0) return null;
 
   return (
@@ -156,6 +313,11 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
             </Card>
           );
         }
+
+        // Detect output files from the result output text (only on success)
+        const outputFiles: DetectedOutputFile[] = state.result?.success && state.result?.output
+          ? detectOutputFiles(state.result.output)
+          : [];
 
         return (
           <Card key={candidate.index} className="flex flex-col gap-3 px-4 py-3" data-testid={`candidate-card-${candidate.index}`}>
@@ -295,6 +457,72 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 )}
                 {state.result.error && (
                   <pre className="whitespace-pre-wrap text-red-600" data-testid={`result-error-${candidate.index}`}>{truncateOutput(state.result.error)}</pre>
+                )}
+              </div>
+            )}
+
+            {/* ── Phase Skill-Script-Output-v0: Detected output files ────────── */}
+            {outputFiles.length > 0 && (
+              <div className="mt-1 rounded border px-3 py-2" style={{ borderColor: "var(--content-border)", backgroundColor: "var(--input-bg)" }} data-testid={`output-files-${candidate.index}`}>
+                <div className="flex items-center gap-1.5 mb-2">
+                  <FileIcon size={12} style={{ color: "var(--accent)" }} />
+                  <span className="text-[11px] font-semibold" style={{ color: "var(--text-primary)" }}>输出文件：</span>
+                </div>
+                <div className="space-y-1.5">
+                  {outputFiles.map((file, fi) => (
+                    <div key={fi} className="flex items-center justify-between gap-2 rounded px-2 py-1" style={{ backgroundColor: "var(--hover-bg, rgba(0,0,0,0.03))" }} data-testid={`output-file-row-${candidate.index}-${fi}`}>
+                      <span className="text-[11px] font-mono truncate" style={{ color: "var(--text-primary)" }} title={file.path}>
+                        {file.name}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:opacity-80"
+                          style={{ color: "var(--accent)", border: "1px solid var(--content-border)" }}
+                          data-testid={`open-file-btn-${candidate.index}-${fi}`}
+                          onClick={async () => {
+                            try {
+                              showPathError(file.path, ""); // clear prior error for this file
+                              const result = await window.workspace.openPath(file.path);
+                              if (result) {
+                                showPathError(file.path, result);
+                              }
+                            } catch (err) {
+                              showPathError(file.path, err instanceof Error ? err.message : "打开文件失败");
+                            }
+                          }}
+                        >
+                          <ExternalLink size={10} />
+                          打开文件
+                        </button>
+                        <button
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:opacity-80"
+                          style={{ color: "var(--accent)", border: "1px solid var(--content-border)" }}
+                          data-testid={`open-folder-btn-${candidate.index}-${fi}`}
+                          onClick={async () => {
+                            try {
+                              showPathError(file.path, ""); // clear prior error for this file
+                              await window.workspace.showItemInFolder(file.path);
+                            } catch (err) {
+                              showPathError(file.path, err instanceof Error ? err.message : "打开文件夹失败");
+                            }
+                          }}
+                        >
+                          <FolderOpen size={10} />
+                          打开所在文件夹
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {/* Transient error display */}
+                {pathErrors.filter((e) => outputFiles.some((f) => f.path === e.filePath && e.error)).length > 0 && (
+                  <div className="mt-1.5 text-[10px] text-red-500" data-testid="output-file-errors">
+                    {pathErrors
+                      .filter((e) => outputFiles.some((f) => f.path === e.filePath && e.error))
+                      .map((e, i) => (
+                        <div key={i}>{e.error}</div>
+                      ))}
+                  </div>
                 )}
               </div>
             )}

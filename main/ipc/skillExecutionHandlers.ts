@@ -5,7 +5,7 @@
  * `skill:getHubDefinition` channels.
  */
 
-import { ipcMain } from "electron";
+import { ipcMain, shell } from "electron";
 import { builtInSkills } from "../../shared/skills/builtins";
 import { executeSkill } from "../services/skillExecutor";
 import { formatVaultNotesForPrompt } from "../../shared/skills/vaultContext";
@@ -81,6 +81,43 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
       return executeSkill(skill, request.formValues, vaultContext);
     },
   );
+
+  // ── Phase Skill-Script-Output-v0: Open file path (safe) ─────────────────
+  ipcMain.handle("shell:openPath", async (_event, filePath: string): Promise<string> => {
+    // Safety: reject non-absolute paths
+    if (!filePath || typeof filePath !== "string") {
+      return "路径无效";
+    }
+    // Reject relative paths, URLs, and non-file schemes
+    if (!path.isAbsolute(filePath)) {
+      return "仅支持绝对路径";
+    }
+    // Reject URLs that look like absolute paths but have scheme prefixes
+    if (/^(https?|ftp|file|mailto|tel):\/\//i.test(filePath)) {
+      return "不支持打开 URL";
+    }
+    try {
+      const result = await shell.openPath(filePath);
+      return result; // "" on success, error string on failure
+    } catch (err) {
+      return err instanceof Error ? err.message : "打开文件失败";
+    }
+  });
+
+  // ── Phase Skill-Script-Output-v0: Show item in folder (safe) ────────────
+  ipcMain.handle("shell:showItemInFolder", async (_event, filePath: string): Promise<void> => {
+    // Safety: reject non-absolute paths
+    if (!filePath || typeof filePath !== "string") {
+      throw new Error("路径无效");
+    }
+    if (!path.isAbsolute(filePath)) {
+      throw new Error("仅支持绝对路径");
+    }
+    if (/^(https?|ftp|file|mailto|tel):\/\//i.test(filePath)) {
+      throw new Error("不支持打开 URL");
+    }
+    shell.showItemInFolder(filePath);
+  });
 
   // ── Phase Skill-Script-v0: Execute a script code block ──────────────────
   ipcMain.handle(

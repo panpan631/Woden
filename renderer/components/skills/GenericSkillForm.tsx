@@ -3,9 +3,11 @@
  *
  * Dynamically renders form fields from a HubSkillDefinition's inputSchema.
  * Handles form validation, loading/error states, and submit callback.
+ *
+ * Phase Skill-File-Input-v0: Added support for 'file' and 'folder' field types.
  */
 import { useCallback, useState } from "react";
-import { Play, RefreshCw, AlertTriangle } from "lucide-react";
+import { Play, RefreshCw, AlertTriangle, FolderOpen, File, X } from "lucide-react";
 import type { HubSkillDefinition, SkillInputField } from "../../../shared/skills/types";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -22,6 +24,39 @@ export interface GenericSkillFormProps {
   onSubmit: (values: SkillFormValues) => void;
 }
 
+/**
+ * Pick a file using the native file dialog.
+ * Returns the selected absolute path or null if cancelled.
+ */
+async function pickFile(): Promise<string | null> {
+  try {
+    const files = await window.workspace.pickFiles();
+    return files.length > 0 ? files[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pick a folder using the native folder dialog.
+ * Returns the selected absolute path or null if cancelled.
+ */
+async function pickFolder(): Promise<string | null> {
+  try {
+    return await window.workspace.pickFolder();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract filename portion from an absolute path.
+ */
+function basename(path: string): string {
+  const parts = path.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] || path;
+}
+
 function renderField(
   field: SkillInputField,
   value: string,
@@ -33,6 +68,97 @@ function renderField(
   const borderClass = "border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] focus:border-[var(--accent)] focus:ring-[var(--accent)]/20";
   const disabledClass = disabled ? "opacity-50 cursor-not-allowed" : "";
 
+  // ── File picker ───────────────────────────────────────────────────────────
+  if (field.type === "file") {
+    return (
+      <div className="flex items-center gap-2">
+        <input
+          id={field.id}
+          type="text"
+          value={value}
+          readOnly
+          disabled={disabled}
+          placeholder={field.placeholder ?? "未选择文件"}
+          className={`${baseClass} ${borderClass} ${disabledClass} flex-1 cursor-default`}
+        />
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={async () => {
+            const path = await pickFile();
+            if (path) {
+              onChange(field.id, path);
+            }
+          }}
+          className="shrink-0 gap-1.5"
+          title="选择文件"
+        >
+          <File size={13} />
+          选择文件
+        </Button>
+        {value && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange(field.id, "")}
+            className="shrink-0"
+            title="清除"
+          >
+            <X size={13} />
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // ── Folder picker ─────────────────────────────────────────────────────────
+  if (field.type === "folder") {
+    return (
+      <div className="flex items-center gap-2">
+        <input
+          id={field.id}
+          type="text"
+          value={value}
+          readOnly
+          disabled={disabled}
+          placeholder={field.placeholder ?? "未选择文件夹"}
+          className={`${baseClass} ${borderClass} ${disabledClass} flex-1 cursor-default`}
+        />
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={async () => {
+            const path = await pickFolder();
+            if (path) {
+              onChange(field.id, path);
+            }
+          }}
+          className="shrink-0 gap-1.5"
+          title="选择文件夹"
+        >
+          <FolderOpen size={13} />
+          选择文件夹
+        </Button>
+        {value && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange(field.id, "")}
+            className="shrink-0"
+            title="清除"
+          >
+            <X size={13} />
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // ── Select ──────────────────────────────────────────────────────────────
   if (field.type === "select" && field.options && field.options.length > 0) {
     return (
       <select
@@ -52,6 +178,7 @@ function renderField(
     );
   }
 
+  // ── Textarea ────────────────────────────────────────────────────────────
   if (field.type === "textarea") {
     return (
       <textarea
@@ -66,6 +193,7 @@ function renderField(
     );
   }
 
+  // ── Default: text input ─────────────────────────────────────────────────
   return (
     <input
       id={field.id}
@@ -123,6 +251,16 @@ export function GenericSkillForm({
             )}
           </label>
           {renderField(field, values[field.id] ?? "", handleFieldChange, executing)}
+          {/* Show selected path as secondary text for file/folder fields */}
+          {(field.type === "file" || field.type === "folder") && values[field.id] && (
+            <p
+              className="text-[10px] truncate"
+              style={{ color: "var(--text-secondary)" }}
+              title={values[field.id]}
+            >
+              {field.type === "file" ? basename(values[field.id]) : values[field.id]}
+            </p>
+          )}
         </div>
       ))}
 
