@@ -8,10 +8,11 @@
  * - Empty state
  * - Markdown + structured metadata rendering
  * - Save to Workspace conversation history
+ * - Save to Knowledge Vault (Phase Skill-Result-Vault-v0)
  * - Script preview & execution for supported code blocks
  */
 import { useCallback } from "react";
-import { CheckCircle, AlertTriangle, RefreshCw, FileText, Save, Brain, Archive } from "lucide-react";
+import { CheckCircle, AlertTriangle, RefreshCw, FileText, Save, Brain, Archive, Loader2, XCircle } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { MarkdownRenderer } from "../ai/MarkdownRenderer";
@@ -35,7 +36,12 @@ export interface SkillResultRendererProps {
   loading?: boolean;
   error?: string | null;
   saved?: boolean;
+  /** Phase Skill-Result-Vault-v0: Vault save state */
   savedToVault?: boolean;
+  /** Phase Skill-Result-Vault-v0: True while save-to-vault is in progress */
+  savingToVault?: boolean;
+  /** Phase Skill-Result-Vault-v0: Non-null when a vault save has failed */
+  vaultSaveError?: string | null;
   onRetry?: () => void;
   onSave?: () => void;
   onSaveToVault?: () => void;
@@ -49,6 +55,15 @@ export interface SkillResultRendererProps {
   }>;
 }
 
+type VaultSaveState = "unsaved" | "saving" | "saved" | "error";
+
+function getVaultSaveState(props: SkillResultRendererProps): VaultSaveState {
+  if (props.savingToVault) return "saving";
+  if (props.savedToVault) return "saved";
+  if (props.vaultSaveError) return "error";
+  return "unsaved";
+}
+
 export function SkillResultRenderer({
   content,
   metadata,
@@ -56,6 +71,8 @@ export function SkillResultRenderer({
   error = null,
   saved = false,
   savedToVault = false,
+  savingToVault = false,
+  vaultSaveError = null,
   onRetry,
   onSave,
   onSaveToVault,
@@ -124,6 +141,75 @@ export function SkillResultRenderer({
     );
   }
 
+  // ── Vault save state rendering ──────────────────────────────────────────
+  const vaultState = getVaultSaveState({
+    content,
+    metadata,
+    loading,
+    error,
+    saved,
+    savedToVault,
+    savingToVault,
+    vaultSaveError,
+    onRetry,
+    onSave,
+    onSaveToVault,
+    executeScript,
+  });
+
+  function renderVaultSaveIndicator() {
+    switch (vaultState) {
+      case "saving":
+        return (
+          <span className="flex items-center gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+            <Loader2 size={12} className="animate-spin" />
+            保存中…
+          </span>
+        );
+      case "saved":
+        return (
+          <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+            <CheckCircle size={12} />
+            已存入知识库
+          </span>
+        );
+      case "error":
+        return (
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1 text-[11px] text-red-500">
+              <XCircle size={12} />
+              保存失败
+            </span>
+            {onSaveToVault && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onSaveToVault}
+                className="gap-1 text-[11px] h-6 px-2"
+              >
+                <RefreshCw size={10} />
+                重试
+              </Button>
+            )}
+          </div>
+        );
+      case "unsaved":
+      default:
+        return onSaveToVault ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onSaveToVault}
+            disabled={savingToVault}
+            className="gap-1 text-[11px]"
+          >
+            <Archive size={12} />
+            存入知识库
+          </Button>
+        ) : null;
+    }
+  }
+
   // ── Result Display ──────────────────────────────────────────────────────
   return (
     <Card className="flex flex-col gap-4">
@@ -136,24 +222,10 @@ export function SkillResultRenderer({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {savedToVault ? (
-            <span className="flex items-center gap-1 text-[11px] text-emerald-600">
-              <CheckCircle size={12} />
-              已存至知识库
-            </span>
-          ) : (
-            onSaveToVault && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onSaveToVault}
-                className="gap-1 text-[11px]"
-              >
-                <Archive size={12} />
-                保存到知识库
-              </Button>
-            )
-          )}
+          {/* Vault save section */}
+          {renderVaultSaveIndicator()}
+
+          {/* Conversation save section */}
           {saved ? (
             <span className="flex items-center gap-1 text-[11px] text-emerald-600">
               <CheckCircle size={12} />

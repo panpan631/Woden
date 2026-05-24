@@ -246,7 +246,7 @@ describe("ScriptPreview component", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("disables execute button while a candidate is executing", async () => {
+  it("disables execute button only for the executing candidate (independent state)", async () => {
     const executeMock = vi.fn().mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ success: true, output: "done" }), 100)),
     );
@@ -269,9 +269,9 @@ describe("ScriptPreview component", () => {
       fireEvent.click(btn0);
     });
 
-    // Both execute buttons should be disabled during execution
+    // Only the executing candidate's button should be disabled, others remain enabled
     expect(within(card0).getByTestId("execute-btn-0").getAttribute("disabled")).not.toBeNull();
-    expect(within(card1).getByTestId("execute-btn-1").getAttribute("disabled")).not.toBeNull();
+    expect(within(card1).getByTestId("execute-btn-1").getAttribute("disabled")).toBeNull();
   });
 
   it("executes and displays success result", async () => {

@@ -201,18 +201,22 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
             </div>
 
             {/* Action buttons */}
+            {/* Phase Skill-Stabilize: Each candidate controls its own buttons independently.
+                Execute button disabled only when this candidate is already executing.
+                Cancel button disabled only when this candidate is executing.
+                This ensures "Executing one candidate must not affect others." */}
             <div className="flex items-center gap-2">
               <Button
                 variant="primary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.executing || anyExecuting}
+                disabled={state.executing}
                 data-testid={`execute-btn-${candidate.index}`}
                 onClick={async () => {
-                  // Prevents rapid double-clicks via ref
-                  if (executionLockRef.current) return;
-                  executionLockRef.current = true;
+                  // Prevents rapid double-clicks via ref (only this candidate)
+                  if (executingRefs.current.has(candidate.index)) return;
                   executingRefs.current.add(candidate.index);
+                  executionLockRef.current = true;
 
                   updateState(candidate.index, { executing: true });
                   try {
@@ -248,12 +252,12 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                 variant="secondary"
                 size="sm"
                 className="gap-1.5"
-                disabled={state.executing || anyExecuting}
+                disabled={state.executing}
                 data-testid={`cancel-btn-${candidate.index}`}
                 onClick={() => {
                   // Mark cancelled immediately — the executing guard will
                   // prevent any in-flight result from rendering
-                  updateState(candidate.index, { cancelled: true });
+                  updateState(candidate.index, { cancelled: true, executing: false, result: null });
                   executingRefs.current.delete(candidate.index);
                   onCancel(candidate);
                 }}
@@ -290,7 +294,7 @@ export function ScriptPreview({ candidates, onExecute, onCancel }: ScriptPreview
                   </pre>
                 )}
                 {state.result.error && (
-                  <pre className="whitespace-pre-wrap text-red-600" data-testid={`result-error-${candidate.index}`}>{state.result.error}</pre>
+                  <pre className="whitespace-pre-wrap text-red-600" data-testid={`result-error-${candidate.index}`}>{truncateOutput(state.result.error)}</pre>
                 )}
               </div>
             )}

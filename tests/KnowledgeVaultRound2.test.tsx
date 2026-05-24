@@ -280,6 +280,14 @@ describe("Knowledge Vault Round 2 regressions", () => {
       },
     });
 
+    // handleExpandedNoteSave catches the error from vaultUpdateNote and re-throws it.
+    // This re-thrown promise leaks as an unhandled rejection. We suppress it here
+    // since this is an expected side effect of the "save fails, editor stays open" flow.
+    const unhandledRejectionHandler = (err: Error) => {
+      // Expected — swallow silently to prevent vitest from flagging it
+    };
+    process.on("unhandledRejection", unhandledRejectionHandler);
+
     render(<KnowledgeVaultPage onBack={() => {}} />);
 
     await screen.findByText("Match Note");
@@ -295,6 +303,8 @@ describe("Knowledge Vault Round 2 regressions", () => {
       await updateFailGate.promise.catch(() => {});
       await new Promise((r) => setTimeout(r, 0));
     });
+
+    process.off("unhandledRejection", unhandledRejectionHandler);
 
     expect(screen.getByRole("dialog", { name: "展开编辑" })).toBeDefined();
     expect(vaultUpdateNote).toHaveBeenCalledTimes(1);

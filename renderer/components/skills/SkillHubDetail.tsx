@@ -10,10 +10,11 @@
  *   3. Execute via skill:execute IPC → AIClient (with vault context)
  *   4. Display structured result
  *   5. Save result to Workspace conversation history
- *   6. Save result to Knowledge Vault
+ *   6. Save result to Knowledge Vault (Phase Skill-Result-Vault-v0)
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import type { VaultItem } from "../../../shared/types";
 import type { HubSkillDefinition, SkillExecuteResult } from "../../../shared/skills/types";
 import { GenericSkillForm, type SkillFormValues } from "./GenericSkillForm";
 import { SkillResultRenderer, type SkillResultMetadata } from "./SkillResultRenderer";
@@ -38,9 +39,29 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
   const [executeError, setExecuteError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [savedToVault, setSavedToVault] = useState(false);
+  const [savingToVault, setSavingToVault] = useState(false);
+  const [vaultSaveError, setVaultSaveError] = useState<string | null>(null);
   const [vaultNoteIds, setVaultNoteIds] = useState<string[]>([]);
+  /** Phase Skill-Result-Vault-v0: Track vault item IDs created from this result to prevent duplicate saves */
+  const savedVaultItemIds = useRef<Set<string>>(new Set());
+  /** Phase Skill-Result-Vault-v0: Track if we've already saved this result's content to prevent duplicates */
+  const resultContentRef = useRef<string | null>(null);
+  /** Phase Skill-Stabilize: Execution lock ref to prevent duplicate runs from rapid clicks */
+  const executionLockRef = useRef(false);
+  /** Phase Skill-Stabilize: Track if component is still mounted to prevent state updates after unmount */
+  const mountedRef = useRef(true);
+  /** Phase Skill-Stabilize: Ref guard to prevent duplicate vault saves from rapid clicks */
+  const vaultSaveLockRef = useRef(false);
   const [lastFormValues, setLastFormValues] = useState<SkillFormValues | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+
+  // ── Cleanup on unmount ────────────────────────────────────────────────────
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // ── Load skill definition ─────────────────────────────────────────────
   useEffect(() => {
@@ -78,22 +99,38 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
   // ── Execute skill ───────────────────────────────────────────────────────
   const handleExecute = useCallback(
     async (formValues: SkillFormValues) => {
+      // Phase Skill-Stabilize: Ref-based lock prevents duplicate IPC calls from rapid clicks
+      if (executionLockRef.current) return;
+      executionLockRef.current = true;
+
       setExecuting(true);
       setExecuteError(null);
       setResult(null);
       setSaved(false);
       setSavedToVault(false);
+      setSavingToVault(false);
+      setVaultSaveError(null);
+      savedVaultItemIds.current = new Set();
+      resultContentRef.current = null;
       setLastFormValues(formValues);
       try {
         const res = await window.workspace.skills.execute(skillId, formValues, vaultNoteIds);
-        setResult(res);
-        setTimeout(() => {
-          resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 150);
+        // Phase Skill-Stabilize: Guard against state updates after unmount
+        if (mountedRef.current) {
+          setResult(res);
+          setTimeout(() => {
+            resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 150);
+        }
       } catch (err) {
-        setExecuteError(err instanceof Error ? err.message : "执行失败");
+        if (mountedRef.current) {
+          setExecuteError(err instanceof Error ? err.message : "执行失败");
+        }
       } finally {
-        setExecuting(false);
+        if (mountedRef.current) {
+          setExecuting(false);
+        }
+        executionLockRef.current = false;
       }
     },
     [skillId, vaultNoteIds],
@@ -107,12 +144,56 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
   }, [result, skill, onSaveResult]);
 
   // ── Save result to vault ───────────────────────────────────────────────
-  const handleSaveToVault = useCallback(() => {
-    if (!result?.content || !skill) return;
-    const inputSummary = buildInputSummary(lastFormValues ?? {});
-    onSaveToVault?.(skill.name, skill.category, result.content, inputSummary);
-    setSavedToVault(true);
-  }, [result, skill, lastFormValues, onSaveToVault]);
+  const handleSaveToVault = useCallback(async () => {
+    // Phase Skill-Stabilize: Ref-based lock prevents duplicate saves from rapid clicks
+    if (vaultSaveLockRef.current) return;
+    vaultSaveLockRef.current = true;
+
+    if (!result?.content || !skill) {
+      vaultSaveLockRef.current = false;
+      return;
+    }
+    // Prevent save if already saved
+    if (resultContentRef.current === result.content && savedVaultItemIds.current.size > 0) {
+      vaultSaveLockRef.current = false;
+      return;
+    }
+    // Prevent save while saving
+    if (savingToVault) {
+      vaultSaveLockRef.current = false;
+      return;
+    }
+    // Prevent save of empty content
+    if (!result.content.trim()) {
+      vaultSaveLockRef.current = false;
+      return;
+    }
+
+    setSavingToVault(true);
+    setVaultSaveError(null);
+    try {
+      const noteItem = await window.workspace.vaultCreate({
+        title: `Skill result: ${skill.name}`,
+        type: "note",
+        pathOrUrl: "",
+        tags: ["skill", skill.id],
+        extractedText: `<!-- sourceType: skill | sourceId: ${skill.id} | sourceTitle: ${skill.name} -->\n\n${result.content}`,
+        sourcePath: undefined,
+      });
+      savedVaultItemIds.current.add(noteItem.id);
+      resultContentRef.current = result.content;
+      setSavedToVault(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "保存到知识库失败";
+      setVaultSaveError(msg);
+      setSavedToVault(false);
+    } finally {
+      setSavingToVault(false);
+      vaultSaveLockRef.current = false;
+    }
+  }, [result, skill, savingToVault, result?.content]);
+  // Note: result.content in deps is intentional — we want fresh content when result changes
+  // but the ref comparison prevents duplicate saves.
 
   // ── Build metadata ──────────────────────────────────────────────────────
   const metadata: SkillResultMetadata | null = result && skill
@@ -214,6 +295,8 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
               error={result?.error ?? null}
               saved={saved}
               savedToVault={savedToVault}
+              savingToVault={savingToVault}
+              vaultSaveError={vaultSaveError}
               onRetry={() => {
                 setExecuteError(null);
                 setResult(null);
