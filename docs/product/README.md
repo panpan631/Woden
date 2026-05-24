@@ -20,7 +20,11 @@ This folder is for public-facing or high-level product overview documents.
 
 ## Migration Status
 
-prepared, not yet migrated
+prepared, partially migrated
+
+## Canonical Documents Now Placed Here
+
+- `PRODUCT.md`
 
 ## Owner Matrix
 

@@ -21,7 +21,11 @@ This folder is for stable architecture documents that define long-lived structur
 
 ## Migration Status
 
-prepared, not yet migrated
+prepared, partially migrated
+
+## Canonical Documents Now Placed Here
+
+- `ARCHITECTURE.md`
 
 ## Owner Matrix
 

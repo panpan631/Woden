@@ -10,6 +10,7 @@ The `docs/` folder is the canonical documentation home for Woden.
 - Migration will happen in small reviewed steps.
 - The owner matrix defines source of truth for documentation ownership.
 - Archive files are historical and must not be treated as current instructions.
+- Some canonical owner documents are now placed under `docs/` while root paths remain as pointer stubs during migration.
 
 ## Guidance
 

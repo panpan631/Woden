@@ -22,7 +22,11 @@ This folder is for runtime protocol, runtime status, runtime planning, and execu
 
 ## Migration Status
 
-prepared, not yet migrated
+prepared, partially migrated
+
+## Canonical Documents Now Placed Here
+
+- `Woden_Runtime_Status.md`
 
 ## Owner Matrix
 
