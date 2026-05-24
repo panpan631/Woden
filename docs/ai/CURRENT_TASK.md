@@ -78,6 +78,48 @@ SafeTaskSpec Normalizer v0 must follow the Woden Runtime Philosophy in Woden_Pro
 
 ---
 
+## Runtime Mapper v0 — Completed
+
+Runtime Mapper v0 (`shared/runtimeMapper.ts`) compiles a normalized SafeTaskSpec into a deterministic, deeply frozen RuntimePlan. This completes the core Runtime Kernel protocol pipeline.
+
+### Stable Runtime Kernel Layers
+
+The following Runtime Kernel layers are stable in v0:
+
+| Layer | File | Status |
+|---|---|---|
+| SafeTaskSpec | `shared/safeTaskSpec.ts` | ✅ Stable |
+| SafeTaskSpec Parser | `shared/safeTaskSpecParser.ts` | ✅ Stable |
+| SafeTaskSpec Normalizer | `shared/safeTaskSpecNormalizer.ts` | ✅ Stable |
+| Runtime Mapper | `shared/runtimeMapper.ts` | ✅ Stable |
+| RuntimePlan | `shared/runtimePlan.ts` | ✅ Stable |
+
+### Protocol Design Properties
+
+- **RuntimePlan is now the deterministic protocol compiler output.** It is the single authoritative representation of task execution intent.
+- **Execution must later consume RuntimePlan only.** No other form (raw spec, AI prompt, parsed JSON) should be used at execution time.
+- **RuntimePlan must not include:** prompt text, AI reasoning, scripts, commands, UI fields, IPC payloads, filesystem metadata, execution results, or timestamps.
+- **Repair policy is placeholder-only in v0** and must not enable retry/rollback yet.
+- **Runtime Mapper v0 is not wired to UI, IPC, or execution yet.**
+
+### Runtime Kernel Layer Dependency Graph
+
+```
+AI Response Text
+    ↓
+SafeTaskSpec Parser          (parseSafeTaskSpecJson)
+    ↓
+SafeTaskSpec Normalizer      (normalizeSafeTaskSpec)
+    ↓
+Runtime Mapper               (mapSafeTaskSpecToRuntimePlan)
+    ↓
+RuntimePlan                  (deep frozen, immutable)
+    ↓
+[Future: Execution Layer]    (consumes RuntimePlan only)
+```
+
+---
+
 ## 下一阶段：记忆与技能飞轮
 
 ### 近期优先事项

@@ -143,6 +143,41 @@ shared/skills/builtins/
   Woden's goal is not to make AI more free.
   Woden's goal is that even when AI makes mistakes, the runtime does not lose control.
 
+## 🧩 Stable Runtime Kernel Layers
+
+The following Runtime Kernel layers are stable in v0 as of the Runtime Mapper v0 checkpoint:
+
+| Layer | File | Role |
+|---|---|---|
+| SafeTaskSpec | `shared/safeTaskSpec.ts` | Core safe-task schema: types, defaults, validation |
+| SafeTaskSpec Parser | `shared/safeTaskSpecParser.ts` | AI-generated JSON → SafeTaskSpec with enum/safety validation |
+| SafeTaskSpec Normalizer | `shared/safeTaskSpecNormalizer.ts` | Deterministic normalization: trimming, dedup, size limits |
+| Runtime Mapper | `shared/runtimeMapper.ts` | Protocol compiler: normalized SafeTaskSpec → frozen RuntimePlan |
+| RuntimePlan | `shared/runtimePlan.ts` | Deterministic execution contract: immutable, frozen at compile time |
+
+### Runtime Kernel Protocol Properties
+
+- **RuntimePlan is the deterministic protocol compiler output.** Execution must later consume RuntimePlan only.
+- **RuntimePlan must not include:** prompt text, AI reasoning, scripts, commands, UI fields, IPC payloads, filesystem metadata, execution results, or timestamps.
+- **Repair policy is placeholder-only in v0** (abort-only; no retry/rollback yet).
+- **Runtime Mapper v0 is not wired to UI, IPC, or execution yet.**
+
+### Layer Dependency Graph
+
+```
+AI Response Text
+    ↓
+SafeTaskSpec Parser          (parseSafeTaskSpecJson)
+    ↓
+SafeTaskSpec Normalizer      (normalizeSafeTaskSpec)
+    ↓
+Runtime Mapper               (mapSafeTaskSpecToRuntimePlan)
+    ↓
+RuntimePlan                  (deep frozen, immutable)
+    ↓
+[Future: Execution Layer]    (consumes RuntimePlan only)
+```
+
 ## 📝 Phase Conventions
 
 Each phase must include:
