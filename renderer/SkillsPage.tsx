@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Lightbulb, Plus, Search } from "lucide-react";
+import { ChevronDown, Lightbulb, Plus, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
@@ -11,6 +11,18 @@ import { CategoryManagementPanel } from "./components/skills/CategoryManagementP
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
+import { cn } from "./lib/utils";
+
+type SkillTab = "recent" | "favorites" | "official" | "mine";
+
+const TAB_LABELS: Record<SkillTab, string> = {
+  recent: "最近使用",
+  favorites: "收藏",
+  official: "官方",
+  mine: "我的",
+};
+
+const TABS: SkillTab[] = ["recent", "favorites", "official", "mine"];
 
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
@@ -22,6 +34,7 @@ export function SkillsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("全部");
   const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [activeTab, setActiveTab] = useState<SkillTab>("recent");
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -42,19 +55,32 @@ export function SkillsPage() {
   const filteredSkills = useMemo(() => {
     let list = [...skills];
 
+    // Tab-based filtering
+    if (activeTab === "official") {
+      list = list.filter((skill) => skill.kind === "built-in");
+    } else if (activeTab === "mine") {
+      list = list.filter((skill) => skill.kind !== "built-in");
+    }
+    // 'recent' and 'favorites' don't filter - 'favorites' is UI-only for now
+
+    // Category filter
     if (activeCategory !== "全部") {
       list = list.filter((skill) => skill.category === activeCategory);
     }
 
     list = filterAndSortSkills(list, searchQuery);
 
+    // Default sorting: recent-first for 'recent' tab, alphabetical for others
     list.sort((a, b) => {
-      const aTime = latestProjectBySkill.get(a.id)?.lastUsedAt ?? "";
-      const bTime = latestProjectBySkill.get(b.id)?.lastUsedAt ?? "";
-      return bTime.localeCompare(aTime) || a.name.localeCompare(b.name, "zh-CN");
+      if (activeTab === "recent") {
+        const aTime = latestProjectBySkill.get(a.id)?.lastUsedAt ?? "";
+        const bTime = latestProjectBySkill.get(b.id)?.lastUsedAt ?? "";
+        return bTime.localeCompare(aTime) || a.name.localeCompare(b.name, "zh-CN");
+      }
+      return a.name.localeCompare(b.name, "zh-CN");
     });
     return list;
-  }, [skills, activeCategory, searchQuery, latestProjectBySkill]);
+  }, [skills, activeCategory, searchQuery, latestProjectBySkill, activeTab]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
@@ -186,56 +212,74 @@ export function SkillsPage() {
             icon={<Lightbulb size={15} />}
             title="技能中心"
             subtitle={`共 ${skills.length} 项`}
-            actions={
-              <button
-                type="button"
-                onClick={handleCreateSkill}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800"
-              >
-                <Plus size={14} />
-                + 新建 Skill
-              </button>
-            }
           />
         }
       >
         <div className="px-6 py-5">
           <div className="mx-auto max-w-5xl">
-            <div className="mb-3 max-w-4xl rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative">
-                  <Search
-                    size={14}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-                  />
-                  <input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="搜索 Skill..."
-                    aria-label="搜索 Skill"
-                    className="h-9 w-full min-w-[220px] rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
-                  />
-                </div>
+            {/* ── Compact toolbar ── */}
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              {/* Left: Search */}
+              <div className="relative min-w-[180px] flex-1">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索 Skill..."
+                  aria-label="搜索 Skill"
+                  className="h-8 w-full rounded-lg border border-zinc-200 bg-white pl-8 pr-3 text-xs text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <label className="flex h-9 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-600">
-                    <span>分类</span>
-                    <select
-                      value={activeCategory}
-                      onChange={(e) => handleCategoryChange(e.target.value)}
-                      className="bg-transparent text-xs text-zinc-700 outline-none"
-                      aria-label="分类"
-                    >
-                      {categories.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                      <option value="manage">管理分类</option>
-                    </select>
-                  </label>
+              {/* Middle: Quick filter tabs */}
+              <div className="flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                {TABS.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActiveTab(tab)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      activeTab === tab
+                        ? "bg-white text-zinc-900 shadow-sm"
+                        : "text-zinc-500 hover:text-zinc-800",
+                    )}
+                  >
+                    {TAB_LABELS[tab]}
+                  </button>
+                ))}
+              </div>
 
-                </div>
+              {/* Right: Category dropdown + New Skill button */}
+              <div className="flex items-center gap-2">
+                <label className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-600">
+                  <span>分类</span>
+                  <select
+                    value={activeCategory}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
+                    className="bg-transparent text-xs text-zinc-700 outline-none"
+                    aria-label="分类"
+                  >
+                    {categories.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                    <option value="manage">管理分类</option>
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleCreateSkill}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                >
+                  <Plus size={13} />
+                  + 新建 Skill
+                </button>
               </div>
             </div>
 

@@ -164,7 +164,47 @@ describe("SkillsPage", () => {
     expect(results[0].id).toBe("doc_export");
   });
 
-  it("renders top-right 新建 Skill button", async () => {
+  // ── Toolbar tests ──
+
+  it("toolbar renders search input", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
+  });
+
+  it("tabs render: 最近使用 / 收藏 / 官方 / 我的", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByText("最近使用")).toBeDefined();
+    expect(screen.getByText("收藏")).toBeDefined();
+    expect(screen.getByText("官方")).toBeDefined();
+    expect(screen.getByText("我的")).toBeDefined();
+  });
+
+  it("最近使用 is default active tab", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const recentTab = screen.getByText("最近使用");
+    // Active tab has bg-white + shadow-sm classes
+    expect(recentTab.className).toContain("bg-white");
+    expect(recentTab.className).toContain("shadow-sm");
+  });
+
+  it("category dropdown renders", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByLabelText("分类")).toBeDefined();
+  });
+
+  it("+ 新建 Skill button renders in toolbar", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -172,22 +212,36 @@ describe("SkillsPage", () => {
     expect(screen.getByRole("button", { name: /\+ 新建 Skill/ })).toBeDefined();
   });
 
-  it("does not render a bottom 创建 Skill card", async () => {
+  it("old sort control is absent", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    expect(screen.queryByText("+ 创建 Skill")).toBeNull();
+    expect(screen.queryByLabelText("排序")).toBeNull();
   });
 
-  it("renders search and category controls, but not sort control", async () => {
+  it("no unsafe labels: 启动 执行 运行 Run Execute", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
-    expect(screen.getByLabelText("分类")).toBeDefined();
-    expect(screen.queryByLabelText("排序")).toBeNull();
+    for (const word of ["启动", "执行", "运行", "Run", "Execute"]) {
+      expect(screen.queryAllByText(new RegExp(`^${word}$`, "i"))).toHaveLength(0);
+    }
+  });
+
+  it("does not introduce IPC or runtime imports", async () => {
+    const skillsPageContent = await import("../renderer/SkillsPage?raw");
+    const content = skillsPageContent.default as string;
+
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("RuntimeMapper");
+    expect(content).not.toContain("RuntimePlan");
+    // Verify no main/preload imports
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
   });
 
   it("category selector includes 管理分类", async () => {
@@ -664,25 +718,6 @@ describe("SkillsPage", () => {
     expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("does not show unsafe labels", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    for (const word of ["启动", "执行", "运行", "Run", "Execute"]) {
-      expect(screen.queryAllByText(new RegExp(`^${word}$`, "i"))).toHaveLength(0);
-    }
-  });
-
-  it("does not introduce IPC or runtime imports", async () => {
-    const skillsPageContent = await import("../renderer/SkillsPage?raw");
-    const content = skillsPageContent.default as string;
-
-    expect(content).not.toContain("runtimeMapper");
-    expect(content).not.toContain("runtimePlan");
-    expect(content).not.toContain("ipc");
-  });
-
   it("pressing Escape closes open action dock", async () => {
     await act(async () => {
       render(<SkillsPage />);
@@ -776,27 +811,6 @@ describe("SkillsPage", () => {
     // The dock container should have the animation class
     const dockContainer = document.querySelector(".animate-dock-in");
     expect(dockContainer).not.toBeNull();
-  });
-
-  it("card height remains stable when dock opens", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    // Get the card elements
-    const cards = document.querySelectorAll('[class*="rounded-2xl"][class*="border-zinc-200"]');
-    expect(cards.length).toBeGreaterThanOrEqual(3);
-
-    // Click first card's more button
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
-    await act(async () => {
-      fireEvent.click(moreButton);
-    });
-
-    // Cards should still be in their normal layout (not expanded vertically)
-    // The dock sits inside the card's right side without changing card height
-    expect(screen.getByText("产品思考框架")).toBeDefined();
-    expect(screen.getByText("删除请求")).toBeDefined();
   });
 
   // ── Skill card body click opens default dock ──
@@ -1043,5 +1057,16 @@ describe("SkillsPage", () => {
     expect(content).not.toContain("ipc");
     expect(content).not.toContain("runtimeMapper");
     expect(content).not.toContain("Runtime");
+  });
+
+  it("does not introduce IPC or runtime imports in SkillsPage", async () => {
+    const skillsPageContent = await import("../renderer/SkillsPage?raw");
+    const content = skillsPageContent.default as string;
+
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
   });
 });

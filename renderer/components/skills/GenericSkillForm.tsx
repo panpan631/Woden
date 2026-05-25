@@ -287,12 +287,12 @@ export function GenericSkillForm({
           {executing ? (
             <>
               <RefreshCw size={13} className="animate-spin" />
-              生成中…
+              分析中…
             </>
           ) : (
             <>
               <Play size={13} />
-              生成
+              预览操作
             </>
           )}
         </Button>

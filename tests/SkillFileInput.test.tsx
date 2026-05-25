@@ -52,14 +52,14 @@ function createSkillWithFields(
   };
 }
 
-/** Find the generate button by its text content */
-function getGenerateBtn(): HTMLButtonElement {
+/** Find the preview button by its text content */
+function getPreviewBtn(): HTMLButtonElement {
   const btns = screen.getAllByRole("button");
-  const genBtn = btns.find(
-    (b) => b.textContent?.includes("生成") && !b.textContent?.includes("中"),
+  const previewBtn = btns.find(
+    (b) => b.textContent?.includes("预览操作"),
   );
-  if (!genBtn) throw new Error("Generate button not found");
-  return genBtn as HTMLButtonElement;
+  if (!previewBtn) throw new Error("Preview button not found");
+  return previewBtn as HTMLButtonElement;
 }
 
 /** Find the required count summary */
@@ -99,7 +99,7 @@ describe("Skill File Input v0", () => {
     const onSubmit = vi.fn();
     render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
 
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   // ── 2. Required folder field prevents submit without value ──────────────
@@ -111,7 +111,7 @@ describe("Skill File Input v0", () => {
     const onSubmit = vi.fn();
     render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
 
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   // ── 3. File path stored in values after selection ───────────────────────
@@ -131,10 +131,10 @@ describe("Skill File Input v0", () => {
     expect(mockPickFiles).toHaveBeenCalledTimes(1);
 
     // Generate button should now be enabled
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // Submit and verify file path is in payload
-    fireEvent.click(getGenerateBtn());
+    fireEvent.click(getPreviewBtn());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
     expect(submittedValues.myFile).toBe("C:/Users/test/document.txt");
@@ -156,10 +156,10 @@ describe("Skill File Input v0", () => {
     expect(mockPickFolder).toHaveBeenCalledTimes(1);
 
     // Generate button should now be enabled
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // Submit and verify folder path is in payload
-    fireEvent.click(getGenerateBtn());
+    fireEvent.click(getPreviewBtn());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
     expect(submittedValues.myFolder).toBe("C:/Users/test/myFolder");
@@ -178,7 +178,7 @@ describe("Skill File Input v0", () => {
 
     // Initially disabled because file field is empty (text field is also empty)
     // Two required fields, both empty → disabled
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   // ── 6. Select field type continues working ────────────────────────────────
@@ -197,14 +197,14 @@ describe("Skill File Input v0", () => {
     render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
 
     // Initially disabled
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
 
     // Select a value
     const select = screen.getByRole("combobox");
     fireEvent.change(select, { target: { value: "A" } });
 
     // Now enabled
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
   });
 
   // ── 7. Clear button resets file field ──────────────────────────────────────
@@ -220,13 +220,13 @@ describe("Skill File Input v0", () => {
 
     // Select file
     await clickButton("选择文件");
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // Click clear
     fireEvent.click(screen.getByTitle("清除"));
 
     // Generate disabled again
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   // ── 8. Required count shows correct file/folder field count ────────────────
@@ -289,7 +289,7 @@ describe("Skill Multi-Field Input v1", () => {
     render(<GenericSkillForm skill={skill} onSubmit={onSubmit} />);
 
     // Initially disabled because required folder is empty
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   it("enables submit when required folder is set and optional text is empty", async () => {
@@ -308,10 +308,10 @@ describe("Skill Multi-Field Input v1", () => {
     expect(mockPickFolder).toHaveBeenCalledTimes(1);
 
     // Submit should be enabled even though optional text is empty
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // Submit and verify payload
-    fireEvent.click(getGenerateBtn());
+    fireEvent.click(getPreviewBtn());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
     expect(submittedValues.targetFolder).toBe("C:/Users/test/txtFiles");
@@ -335,10 +335,10 @@ describe("Skill Multi-Field Input v1", () => {
     expect(mockPickFolder).toHaveBeenCalledTimes(1);
 
     // Submit should be enabled even though optional textarea is empty
-    expect(getGenerateBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // Submit and verify payload
-    fireEvent.click(getGenerateBtn());
+    fireEvent.click(getPreviewBtn());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
     expect(submittedValues.targetFolder).toBe("C:/Users/test/txtFiles");
@@ -362,7 +362,7 @@ describe("Skill Multi-Field Input v1", () => {
     fireEvent.change(textInput, { target: { value: "result.txt" } });
 
     // Still disabled because required folder is empty
-    expect(getGenerateBtn().disabled).toBe(true);
+    expect(getPreviewBtn().disabled).toBe(true);
   });
 
   // ── 4. Payload includes all three fields ───────────────────────────────
@@ -392,7 +392,7 @@ describe("Skill Multi-Field Input v1", () => {
     fireEvent.change(textarea, { target: { value: "按文件名排序" } });
 
     // Submit
-    fireEvent.click(getGenerateBtn());
+    fireEvent.click(getPreviewBtn());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const submittedValues: SkillFormValues = onSubmit.mock.calls[0][0];
     expect(submittedValues.targetFolder).toBe("C:/Users/test/myDocs");

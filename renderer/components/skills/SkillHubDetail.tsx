@@ -1,24 +1,32 @@
 /**
- * Phase Skill-Hub-v1: Skill Hub Detail Panel
+ * Phase Skill-Runtime-Preview-Flow-v0
  *
- * Combines GenericSkillForm + SkillResultRenderer for end-to-end
- * Skill execution using AI pipeline.
+ * Transform Skill internal pages from:
+ *   simple form + generate button
+ * into:
+ *   Input → Runtime Preview → Confirmation → Summary flow.
  *
  * Flow:
  *   1. Load HubSkillDefinition from IPC
  *   2. Render dynamic form + Vault context selector
- *   3. Execute via skill:execute IPC → AIClient (with vault context)
- *   4. Display structured result
- *   5. Save result to Workspace conversation history
- *   6. Save result to Knowledge Vault (Phase Skill-Result-Vault-v0)
+ *   3. [预览操作] → show Runtime Preview panel (mock, no execution)
+ *   4. [确认执行] → show mock Execution Summary panel
+ *   5. Result can be saved to Workspace conversation / Knowledge Vault
+ *
+ * Renderer-only UI — no real Runtime execution, no IPC execution.
+ * Future Phase 2.1 Runtime Environment Validation will supply real data.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { VaultItem } from "../../../shared/types";
 import type { HubSkillDefinition, SkillExecuteResult } from "../../../shared/skills/types";
 import { GenericSkillForm, type SkillFormValues } from "./GenericSkillForm";
-import { SkillResultRenderer, type SkillResultMetadata } from "./SkillResultRenderer";
+import { RuntimePreviewPanel, buildMockPreview, getDefaultStatuses } from "./RuntimePreviewPanel";
+import { ExecutionSummaryPanel, buildMockSummary } from "./ExecutionSummaryPanel";
+import type { RuntimePreviewData } from "./RuntimePreviewPanel";
+import type { ExecutionSummaryData } from "./ExecutionSummaryPanel";
 import { VaultContextSelector } from "./VaultContextSelector";
+import { SkillResultRenderer, type SkillResultMetadata } from "./SkillResultRenderer";
 import { Button } from "../ui/button";
 
 export interface SkillHubDetailProps {
@@ -30,30 +38,33 @@ export interface SkillHubDetailProps {
   onSaveToVault?: (skillName: string, category: string, content: string, inputSummary: string) => void;
 }
 
+// ── Flow step enum ──────────────────────────────────────────────────────────
+
+type FlowStep = "input" | "preview" | "summary";
+
 export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }: SkillHubDetailProps) {
   const [skill, setSkill] = useState<HubSkillDefinition | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [executing, setExecuting] = useState(false);
-  const [result, setResult] = useState<SkillExecuteResult | null>(null);
-  const [executeError, setExecuteError] = useState<string | null>(null);
+  const [flowStep, setFlowStep] = useState<FlowStep>("input");
+  const [previewData, setPreviewData] = useState<RuntimePreviewData | null>(null);
+  const [summaryData, setSummaryData] = useState<ExecutionSummaryData | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [saved, setSaved] = useState(false);
   const [savedToVault, setSavedToVault] = useState(false);
   const [savingToVault, setSavingToVault] = useState(false);
   const [vaultSaveError, setVaultSaveError] = useState<string | null>(null);
   const [vaultNoteIds, setVaultNoteIds] = useState<string[]>([]);
-  /** Phase Skill-Result-Vault-v0: Track vault item IDs created from this result to prevent duplicate saves */
+  /** Track vault item IDs created from this result to prevent duplicate saves */
   const savedVaultItemIds = useRef<Set<string>>(new Set());
-  /** Phase Skill-Result-Vault-v0: Track if we've already saved this result's content to prevent duplicates */
+  /** Track if we've already saved this result's content to prevent duplicates */
   const resultContentRef = useRef<string | null>(null);
-  /** Phase Skill-Stabilize: Execution lock ref to prevent duplicate runs from rapid clicks */
-  const executionLockRef = useRef(false);
-  /** Phase Skill-Stabilize: Track if component is still mounted to prevent state updates after unmount */
+  /** Track if component is still mounted to prevent state updates after unmount */
   const mountedRef = useRef(true);
-  /** Phase Skill-Stabilize: Ref guard to prevent duplicate vault saves from rapid clicks */
+  /** Ref guard to prevent duplicate vault saves from rapid clicks */
   const vaultSaveLockRef = useRef(false);
   const [lastFormValues, setLastFormValues] = useState<SkillFormValues | null>(null);
-  const resultRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   // ── Cleanup on unmount ────────────────────────────────────────────────────
   useEffect(() => {
@@ -96,75 +107,79 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
     return parts.join("; ") || "表单输入";
   }
 
-  // ── Execute skill ───────────────────────────────────────────────────────
-  const handleExecute = useCallback(
-    async (formValues: SkillFormValues) => {
-      // Phase Skill-Stabilize: Ref-based lock prevents duplicate IPC calls from rapid clicks
-      if (executionLockRef.current) return;
-      executionLockRef.current = true;
-
-      setExecuting(true);
-      setExecuteError(null);
-      setResult(null);
+  // ── Step 1: Form submit → show preview ────────────────────────────────
+  const handlePreview = useCallback(
+    (formValues: SkillFormValues) => {
+      setLastFormValues(formValues);
+      const mockPreview = buildMockPreview(formValues);
+      setPreviewData(mockPreview);
+      setFlowStep("preview");
       setSaved(false);
       setSavedToVault(false);
       setSavingToVault(false);
       setVaultSaveError(null);
       savedVaultItemIds.current = new Set();
       resultContentRef.current = null;
-      setLastFormValues(formValues);
-      try {
-        const res = await window.workspace.skills.execute(skillId, formValues, vaultNoteIds);
-        // Phase Skill-Stabilize: Guard against state updates after unmount
-        if (mountedRef.current) {
-          setResult(res);
-          setTimeout(() => {
-            resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }, 150);
-        }
-      } catch (err) {
-        if (mountedRef.current) {
-          setExecuteError(err instanceof Error ? err.message : "执行失败");
-        }
-      } finally {
-        if (mountedRef.current) {
-          setExecuting(false);
-        }
-        executionLockRef.current = false;
-      }
     },
-    [skillId, vaultNoteIds],
+    [],
   );
+
+  // ── Step 2: Confirm execution → show summary ──────────────────────────
+  const handleConfirm = useCallback(() => {
+    setConfirming(true);
+    // Simulate brief execution delay
+    setTimeout(() => {
+      if (!mountedRef.current) return;
+      const summary = buildMockSummary(
+        previewData?.outputFile ?? "merged_output.txt",
+        previewData?.targetFolder ?? "C:/example/txt/",
+      );
+      setSummaryData(summary);
+      setFlowStep("summary");
+      setConfirming(false);
+      setTimeout(() => {
+        summaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+    }, 600);
+  }, [previewData]);
+
+  // ── Back to input ─────────────────────────────────────────────────────
+  const handleBackToInput = useCallback(() => {
+    setFlowStep("input");
+    setPreviewData(null);
+    setSummaryData(null);
+    setSaved(false);
+    setSavedToVault(false);
+  }, []);
 
   // ── Save result to conversation ────────────────────────────────────────
   const handleSave = useCallback(() => {
-    if (!result?.content || !skill) return;
-    onSaveResult?.(skill.name, result.content);
+    if (!skill) return;
+    const content = buildSummaryContent();
+    onSaveResult?.(skill.name, content);
     setSaved(true);
-  }, [result, skill, onSaveResult]);
+  }, [skill, onSaveResult, previewData, summaryData]);
 
   // ── Save result to vault ───────────────────────────────────────────────
   const handleSaveToVault = useCallback(async () => {
-    // Phase Skill-Stabilize: Ref-based lock prevents duplicate saves from rapid clicks
     if (vaultSaveLockRef.current) return;
     vaultSaveLockRef.current = true;
 
-    if (!result?.content || !skill) {
+    if (!skill || !summaryData) {
       vaultSaveLockRef.current = false;
       return;
     }
-    // Prevent save if already saved
-    if (resultContentRef.current === result.content && savedVaultItemIds.current.size > 0) {
+    if (resultContentRef.current && savedVaultItemIds.current.size > 0) {
       vaultSaveLockRef.current = false;
       return;
     }
-    // Prevent save while saving
     if (savingToVault) {
       vaultSaveLockRef.current = false;
       return;
     }
-    // Prevent save of empty content
-    if (!result.content.trim()) {
+
+    const content = buildSummaryContent();
+    if (!content.trim()) {
       vaultSaveLockRef.current = false;
       return;
     }
@@ -177,11 +192,11 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
         type: "note",
         pathOrUrl: "",
         tags: ["skill", skill.id],
-        extractedText: `<!-- sourceType: skill | sourceId: ${skill.id} | sourceTitle: ${skill.name} -->\n\n${result.content}`,
+        extractedText: `<!-- sourceType: skill | sourceId: ${skill.id} | sourceTitle: ${skill.name} -->\n\n${content}`,
         sourcePath: undefined,
       });
       savedVaultItemIds.current.add(noteItem.id);
-      resultContentRef.current = result.content;
+      resultContentRef.current = content;
       setSavedToVault(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "保存到知识库失败";
@@ -191,18 +206,45 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
       setSavingToVault(false);
       vaultSaveLockRef.current = false;
     }
-  }, [result, skill, savingToVault, result?.content]);
-  // Note: result.content in deps is intentional — we want fresh content when result changes
-  // but the ref comparison prevents duplicate saves.
+  }, [skill, summaryData, savingToVault]);
+
+  // ── Build summary content string ────────────────────────────────────────
+  function buildSummaryContent(): string {
+    if (!summaryData) return "";
+    const lines = [
+      `# 执行结果`,
+      ``,
+      `- 已读取：${summaryData.filesRead} 个文件`,
+      `- 输出文件：${summaryData.outputFile}`,
+      `- 保存位置：${summaryData.saveLocation}`,
+      `- 执行耗时：${summaryData.duration}`,
+      ``,
+      `## 执行详情`,
+      ``,
+      `目标文件夹：${previewData?.targetFolder ?? "N/A"}`,
+      `文件类型：${previewData?.fileTypes ?? "N/A"}`,
+      `执行方式：${previewData?.executionMethod ?? "N/A"}`,
+      `风险等级：${previewData?.riskLevel ?? "N/A"}`,
+    ];
+    if (lastFormValues) {
+      lines.push(``, `## 输入参数`, ``);
+      for (const [key, value] of Object.entries(lastFormValues)) {
+        if (value) lines.push(`- ${key}: ${value}`);
+      }
+    }
+    return lines.join("\n");
+  }
 
   // ── Build metadata ──────────────────────────────────────────────────────
-  const metadata: SkillResultMetadata | null = result && skill
+  const metadata: SkillResultMetadata | null = skill && summaryData
     ? {
         skillId,
         skillName: skill.name,
         generatedAt: new Date().toISOString(),
         properties: {
           类别: skill.category,
+          执行耗时: summaryData.duration,
+          已读取文件: `${summaryData.filesRead} 个`,
           ...(vaultNoteIds.length > 0 ? { 知识库引用: `${vaultNoteIds.length} 条笔记` } : {}),
         },
       }
@@ -269,45 +311,86 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
         </div>
       </div>
 
-      {/* Content: Vault Context + Form + Result */}
+      {/* Content */}
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-3xl space-y-6">
-          {/* Vault Context Selector */}
-          <VaultContextSelector
-            selectedIds={vaultNoteIds}
-            onSelectionChange={(ids) => setVaultNoteIds(ids)}
-          />
-
-          {/* Form */}
-          <GenericSkillForm
-            skill={skill}
-            executing={executing}
-            error={executeError}
-            onSubmit={handleExecute}
-          />
-
-          {/* Result */}
-          <div ref={resultRef}>
-            <SkillResultRenderer
-              content={result?.content ?? null}
-              metadata={metadata}
-              loading={executing}
-              error={result?.error ?? null}
-              saved={saved}
-              savedToVault={savedToVault}
-              savingToVault={savingToVault}
-              vaultSaveError={vaultSaveError}
-              onRetry={() => {
-                setExecuteError(null);
-                setResult(null);
-              }}
-              onSave={handleSave}
-              onSaveToVault={handleSaveToVault}
-              executeScript={async ({ code, language }) => {
-                return window.workspace.skills.executeScript(code, language);
-              }}
+          {/* Vault Context Selector — visible in input step */}
+          {flowStep === "input" && (
+            <VaultContextSelector
+              selectedIds={vaultNoteIds}
+              onSelectionChange={(ids) => setVaultNoteIds(ids)}
             />
-          </div>
+          )}
+
+          {/* Step 1: Input Form */}
+          {flowStep === "input" && (
+            <GenericSkillForm
+              skill={skill}
+              executing={false}
+              error={null}
+              onSubmit={handlePreview}
+            />
+          )}
+
+          {/* Step 2: Runtime Preview */}
+          {flowStep === "preview" && previewData && (
+            <div className="space-y-4">
+              {/* Back to input hint */}
+              <button
+                onClick={handleBackToInput}
+                className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                <ArrowLeft size={12} />
+                返回修改输入
+              </button>
+
+              <RuntimePreviewPanel
+                preview={previewData}
+                statuses={getDefaultStatuses()}
+                showConfirmation
+                confirming={confirming}
+                onConfirm={handleConfirm}
+              />
+            </div>
+          )}
+
+          {/* Step 3: Execution Summary */}
+          {flowStep === "summary" && summaryData && (
+            <div ref={summaryRef} className="space-y-4">
+              {/* Back to input hint */}
+              <button
+                onClick={handleBackToInput}
+                className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                <ArrowLeft size={12} />
+                返回重新执行
+              </button>
+
+              <ExecutionSummaryPanel
+                summary={summaryData}
+                metadata={{
+                  "目标文件夹": previewData?.targetFolder ?? "N/A",
+                  "风险等级": previewData?.riskLevel ?? "N/A",
+                  "技能版本": skill.version,
+                }}
+              />
+
+              {/* Save / Result section */}
+              <SkillResultRenderer
+                content={buildSummaryContent()}
+                metadata={metadata}
+                loading={false}
+                error={null}
+                saved={saved}
+                savedToVault={savedToVault}
+                savingToVault={savingToVault}
+                vaultSaveError={vaultSaveError}
+                onRetry={handleBackToInput}
+                onSave={handleSave}
+                onSaveToVault={handleSaveToVault}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>
