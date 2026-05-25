@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Lightbulb, Plus } from "lucide-react";
-import type { SkillCategory, SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
-import { Button } from "./components/ui/button";
+import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
 import type { SkillFormState } from "./components/skills/skillPromptBuilder";
-
-// ── Main Page ─────────────────────────────────────────────────────────────
+import { WodenCard } from "./components/ui/woden-card";
+import { WodenEmptyState } from "./components/ui/woden-empty-state";
+import { WodenPageHeader } from "./components/ui/woden-page-header";
+import { WodenPageShell } from "./components/ui/woden-page-shell";
 
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
-  const [categories, setCategories] = useState<SkillCategory[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -31,19 +31,19 @@ export function SkillsPage() {
   }, [projects]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
-  const currentSkill = activeProject ? skills.find((skill) => skill.id === activeProject.skillId) ?? null : null;
+  const currentSkill = activeProject
+    ? skills.find((skill) => skill.id === activeProject.skillId) ?? null
+    : null;
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [skillList, projectList, categoryList] = await Promise.all([
+      const [skillList, projectList] = await Promise.all([
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
-        window.workspace.skillCategories?.list?.() ?? Promise.resolve([]),
       ]);
       setSkills(skillList);
       setProjects(projectList);
-      setCategories(categoryList);
     } catch (error) {
       console.error("Failed to load skills page data:", error);
     } finally {
@@ -74,7 +74,9 @@ export function SkillsPage() {
 
   async function handleRenameProject(id: string, label: string) {
     await window.workspace.skillProjects.rename(id, label);
-    setProjects((prev) => prev.map((project) => (project.id === id ? { ...project, tabLabel: label } : project)));
+    setProjects((prev) =>
+      prev.map((project) => (project.id === id ? { ...project, tabLabel: label } : project)),
+    );
   }
 
   async function handleSaveAiAnalysis(id: string, analysis: string) {
@@ -101,67 +103,92 @@ export function SkillsPage() {
 
   function handleOpenSkill(skill: SkillDefinition) {
     const skillProjects = projects.filter((project) => project.skillId === skill.id);
-    if (skillProjects.length > 0) {
-      setPickerSkill(skill);
+
+    if (skillProjects.length === 0) {
+      void handleCreateNewProject(skill);
       return;
     }
-    void handleCreateNewProject(skill);
+
+    if (skillProjects.length === 1) {
+      setActiveProjectId(skillProjects[0].id);
+      setShowSkillList(false);
+      return;
+    }
+
+    setPickerSkill(skill);
   }
 
   async function handleAddProject() {
     const skill = skills[0];
-    if (skill) await handleCreateNewProject(skill);
+    if (skill) {
+      await handleCreateNewProject(skill);
+    }
   }
 
   async function handleCloseProject(id: string) {
     await window.workspace.skillProjects.delete(id);
     const remaining = projects.filter((project) => project.id !== id);
     setProjects(remaining);
+
     if (activeProjectId === id) {
       setActiveProjectId(remaining[0]?.id ?? null);
       setShowSkillList(remaining.length === 0);
     }
   }
 
-  // ── Skill List View ─────────────────────────────────────────────────
   if (showSkillList) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sidebar-active)] text-[var(--text-secondary)]">
-              <Lightbulb size={15} />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">技能中心</h2>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                共 {skills.length} 项
-              </p>
-            </div>
-          </div>
-          <Button variant="primary" size="sm" onClick={() => alert("即将推出")}>
-            <Plus size={13} />
-            新增技能
-          </Button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6">
+      <WodenPageShell
+        header={
+          <WodenPageHeader
+            icon={<Lightbulb size={15} />}
+            title="技能中心"
+            subtitle={`共 ${skills.length} 项`}
+          />
+        }
+      >
+        <div className="p-6">
           {loading ? (
-            <div className="flex h-32 items-center justify-center text-sm text-[var(--text-secondary)]">加载中...</div>
+            <WodenEmptyState title="正在加载 Skill..." small />
           ) : skills.length === 0 ? (
-            <div className="flex h-32 flex-col items-center justify-center text-sm text-[var(--text-secondary)]">
-              <p>暂无已安装的技能</p>
-            </div>
+            <WodenEmptyState
+              title="暂无 Skill"
+              description="安装或添加后会显示在这里。"
+              icon={<Lightbulb size={20} />}
+            />
           ) : (
-            <div className="flex flex-col gap-2">
-              {skills.map((skill) => (
-                <SkillCard
-                  key={skill.id}
-                  skill={skill}
-                  project={latestProjectBySkill.get(skill.id) ?? null}
-                  onOpen={handleOpenSkill}
-                />
-              ))}
+            <div className="mx-auto max-w-3xl space-y-3">
+              <div className="space-y-2">
+                {skills.map((skill) => (
+                  <SkillCard
+                    key={skill.id}
+                    skill={skill}
+                    project={latestProjectBySkill.get(skill.id) ?? null}
+                    onOpen={handleOpenSkill}
+                  />
+                ))}
+              </div>
+
+              <WodenCard
+                interactive
+                compact
+                onClick={() => alert("Skill 创建功能即将提供")}
+                className="mt-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg)]">
+                    <Plus size={15} className="text-[var(--text-secondary)]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                      + 创建 Skill
+                    </h3>
+                    <p className="truncate text-xs text-[var(--text-secondary)]">
+                      定义并整理一个新的 Skill
+                    </p>
+                  </div>
+                </div>
+              </WodenCard>
             </div>
           )}
         </div>
@@ -184,11 +211,10 @@ export function SkillsPage() {
             onClose={() => setPickerSkill(null)}
           />
         )}
-      </div>
+      </WodenPageShell>
     );
   }
 
-  // ── Tab View ────────────────────────────────────────────────────────
   return (
     <div className="flex h-full flex-col">
       <SkillTabBar
@@ -224,7 +250,7 @@ export function SkillsPage() {
             }}
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">技能不可用</div>
+          <WodenEmptyState title="Skill 不可用" small />
         )}
       </div>
     </div>

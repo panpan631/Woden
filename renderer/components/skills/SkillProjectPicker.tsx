@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { FolderOpen, Plus, Clock, Star } from "lucide-react";
+import React from "react";
+import { Clock, FolderOpen, Plus } from "lucide-react";
 import type { SkillProjectRecord } from "../../../shared/skills/types";
+import { Button } from "../ui/button";
 
 interface SkillProjectPickerProps {
   skillId: string;
@@ -36,7 +37,6 @@ export function SkillProjectPicker({
 }: SkillProjectPickerProps) {
   const skillProjects = projects.filter((p) => p.skillId === skillId);
 
-  // Sort by lastUsedAt descending, then createdAt descending
   const sorted = [...skillProjects].sort((a, b) => {
     const aTime = a.lastUsedAt || a.createdAt;
     const bTime = b.lastUsedAt || b.createdAt;
@@ -44,59 +44,50 @@ export function SkillProjectPicker({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="bg-white rounded-xl shadow-xl w-[480px] max-h-[540px] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-              打开技能项目
-            </h3>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-              {skillName}
-            </p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20"
+      onClick={onClose}
+    >
+      <div
+        className="mx-4 w-[420px] rounded-xl border border-zinc-200 bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-zinc-950">选择工作区</h3>
+            <p className="mt-0.5 truncate text-[11px] text-zinc-500">{skillName}</p>
           </div>
-          <button
-            onClick={onClose}
-            className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1 rounded hover:bg-[var(--sidebar-hover)]"
-          >
+          <Button variant="ghost" size="sm" onClick={onClose} className="ml-2">
             取消
-          </button>
+          </Button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-3">
+        <div className="max-h-[320px] overflow-y-auto px-4 py-3">
           {sorted.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-sm text-[var(--text-secondary)]">
-              <FolderOpen size={32} className="mb-2 opacity-40" />
-              <p>暂无历史项目</p>
+            <div className="flex flex-col items-center justify-center py-8 text-sm text-zinc-500">
+              <FolderOpen size={28} className="mb-2 opacity-40" />
+              <p>暂无历史工作区</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {sorted.map((project) => (
                 <button
                   key={project.id}
                   onClick={() => onSelectProject(project)}
-                  className="w-full flex items-center gap-3 px-3 py-3 rounded-lg border border-gray-100 hover:border-gray-200 hover:bg-[var(--sidebar-hover)] transition-colors text-left"
+                  className="flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-all hover:border-zinc-200 hover:bg-zinc-50"
                 >
-                  <div className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-md bg-[var(--sidebar-active)]">
-                    <FolderOpen size={14} className="text-[var(--text-secondary)]" />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-500">
+                    <FolderOpen size={14} />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-medium text-zinc-900">
                       {project.tabLabel}
                     </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <Clock size={10} className="text-[var(--text-secondary)]" />
-                      <span className="text-[10px] text-[var(--text-secondary)]">
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <Clock size={10} className="shrink-0 text-zinc-400" />
+                      <span className="truncate text-[10px] text-zinc-400">
                         {formatDate(project.lastUsedAt || project.createdAt)}
                       </span>
-                      {project.completedAt && (
-                        <span className="text-[10px] text-amber-600 flex items-center gap-0.5">
-                          <Star size={9} />
-                          已有分析
-                        </span>
-                      )}
                     </div>
                   </div>
                 </button>
@@ -105,15 +96,11 @@ export function SkillProjectPicker({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50">
-          <button
-            onClick={onNewProject}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium bg-[var(--text-primary)] text-white rounded-lg hover:opacity-90 transition-opacity"
-          >
+        <div className="border-t border-zinc-200 px-4 py-3">
+          <Button variant="primary" size="md" onClick={onNewProject} className="w-full">
             <Plus size={13} />
             新建项目
-          </button>
+          </Button>
         </div>
       </div>
     </div>

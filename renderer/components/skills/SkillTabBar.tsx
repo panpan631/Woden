@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, X, List } from "lucide-react";
+import { List, Plus, X } from "lucide-react";
 import type { SkillProjectRecord } from "../../../shared/skills/types";
 
 interface SkillTabBarProps {
@@ -22,13 +22,12 @@ export function SkillTabBar({
   onRenameProject,
 }: SkillTabBarProps) {
   return (
-    <div className="flex items-center gap-0.5 px-2 py-1 bg-gray-50 border-b border-gray-200 overflow-x-auto flex-shrink-0">
-      {/* Fixed "技能列表" tab (always first, not closable) */}
+    <div className="flex flex-shrink-0 items-center gap-0.5 overflow-x-auto border-b border-zinc-200 bg-zinc-50 px-2 py-1">
       <div
-        className={`group flex items-center gap-1 px-3 py-1.5 text-xs rounded-t cursor-pointer select-none whitespace-nowrap transition-colors ${
+        className={`group flex cursor-pointer select-none items-center gap-1 whitespace-nowrap rounded-t px-3 py-1.5 text-xs transition-colors ${
           activeProjectId === null
-            ? "bg-white text-gray-900 border border-b-white border-gray-200 -mb-px font-medium"
-            : "text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+            ? "border border-zinc-200 border-b-white -mb-px bg-white font-medium text-zinc-900"
+            : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
         }`}
         onClick={onShowSkillList}
       >
@@ -36,23 +35,22 @@ export function SkillTabBar({
         <span>技能列表</span>
       </div>
 
-      {/* Project tabs */}
       {projects.map((proj) => {
         const isActive = proj.id === activeProjectId;
         return (
           <div
             key={proj.id}
-            className={`group flex items-center gap-1 px-3 py-1.5 text-xs rounded-t cursor-pointer select-none whitespace-nowrap transition-colors ${
+            className={`group flex cursor-pointer select-none items-center gap-1 whitespace-nowrap rounded-t px-3 py-1.5 text-xs transition-colors ${
               isActive
-                ? "bg-white text-gray-900 border border-b-white border-gray-200 -mb-px font-medium"
-                : "text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+                ? "border border-zinc-200 border-b-white -mb-px bg-white font-medium text-zinc-900"
+                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
             }`}
             onClick={() => onSelectProject(proj.id)}
           >
             <span
               contentEditable={isActive}
               suppressContentEditableWarning
-              className="outline-none min-w-[2rem]"
+              className="min-w-[2rem] outline-none"
               onBlur={(e) => {
                 const label = e.currentTarget.textContent?.trim();
                 if (label && label !== proj.tabLabel) {
@@ -69,7 +67,7 @@ export function SkillTabBar({
               {proj.tabLabel}
             </span>
             <button
-              className="ml-1 p-0.5 rounded hover:bg-gray-200 opacity-0 group-hover:opacity-100 transition-opacity"
+              className="ml-1 rounded p-0.5 opacity-0 transition-opacity hover:bg-zinc-200 group-hover:opacity-100"
               onClick={(e) => {
                 e.stopPropagation();
                 onCloseProject(proj.id);
@@ -81,8 +79,9 @@ export function SkillTabBar({
           </div>
         );
       })}
+
       <button
-        className="flex items-center gap-1 px-2 py-1.5 text-xs text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
+        className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-1.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600"
         onClick={onAddProject}
         title="新建标签页"
       >
