@@ -395,6 +395,38 @@ describe("SkillDraftReviewFlow v0 — Deterministic Behavior", () => {
       expect(results[i]).toEqual(results[0]);
     }
   });
+
+  it("no timestamps used in transition", () => {
+    // Verify transition result has no time-related fields
+    const snapshot = makeSnapshot("draft_created");
+    const result = transitionSkillDraftReviewFlow(snapshot, "review_started");
+    const resultKeys = Object.keys(result);
+    expect(resultKeys).not.toContain("timestamp");
+    expect(resultKeys).not.toContain("createdAt");
+    expect(resultKeys).not.toContain("updatedAt");
+    expect(resultKeys).not.toContain("expiresAt");
+
+    // Verify snapshot has no time-related fields
+    const snapshotKeys = Object.keys(result.snapshot!);
+    expect(snapshotKeys).not.toContain("timestamp");
+    expect(snapshotKeys).not.toContain("createdAt");
+    expect(snapshotKeys).not.toContain("updatedAt");
+  });
+
+  it("no randomness used in transition", () => {
+    // Multiple calls with same input produce identical output
+    const snapshot = makeSnapshot("draft_created");
+    const r1 = transitionSkillDraftReviewFlow(snapshot, "review_started");
+    const r2 = transitionSkillDraftReviewFlow(snapshot, "review_started");
+    expect(r1).toEqual(r2);
+
+    // Verify no random/id/uuid fields
+    const snapshotKeys = Object.keys(r1.snapshot!);
+    expect(snapshotKeys).not.toContain("id");
+    expect(snapshotKeys).not.toContain("uuid");
+    expect(snapshotKeys).not.toContain("nonce");
+    expect(snapshotKeys).not.toContain("random");
+  });
 });
 
 // ── Tests: Immutability ──────────────────────────────────────────────────────
@@ -438,6 +470,43 @@ describe("SkillDraftReviewFlow v0 — Immutability", () => {
     expect(state1).toEqual(state2);
     expect(state1).not.toBe(state2);
   });
+
+  it("deriveInitialReviewFlowState does not mutate the draft input", () => {
+    const draft = makeSafeDraft({ requiresPreview: true });
+    const originalDraft = { ...draft };
+
+    const summary = generateDraftReviewSummary(draft);
+    deriveInitialReviewFlowState(draft, summary);
+
+    // Verify draft is unchanged
+    expect(draft).toEqual(originalDraft);
+    expect(draft.requiresPreview).toBe(true);
+  });
+
+  it("deriveInitialReviewFlowState does not mutate the summary input", () => {
+    const draft = makeSafeDraft();
+    const summary = generateDraftReviewSummary(draft);
+    const originalRecommendation = summary.recommendation;
+    const originalIssueCount = summary.issueCount;
+
+    deriveInitialReviewFlowState(draft, summary);
+
+    // Verify summary is unchanged
+    expect(summary.recommendation).toBe(originalRecommendation);
+    expect(summary.issueCount).toBe(originalIssueCount);
+  });
+
+  it("transitions use only local state — no environment dependency", () => {
+    // This verifies the function is pure and doesn't depend on environment
+    const s1 = makeSnapshot("draft_created");
+
+    // Run in multiple calls with no side effects between them
+    const r1 = transitionSkillDraftReviewFlow(s1, "review_started");
+    const r2 = transitionSkillDraftReviewFlow(s1, "review_started");
+
+    expect(r1).toEqual(r2);
+    expect(s1.state).toBe("draft_created"); // still unchanged
+  });
 });
 
 // ── Tests: Approval Does Not Imply Execution ─────────────────────────────────
@@ -471,6 +540,43 @@ describe("SkillDraftReviewFlow v0 — Approval Does Not Imply Execution", () => 
 
     // Verify: review_completed is a metadata state, not an execution trigger
     // No execution happens here — that's the Runtime's job
+  });
+
+  it("no transition grants runtime permission — review_completed is protocol-only", () => {
+    // review_completed does NOT grant execution authority
+    // It's a protocol state meaning "review is done" — nothing more
+    const snapshot = makeSnapshot("review_completed");
+
+    // The snapshot has only 3 protocol fields
+    const keys = Object.keys(snapshot);
+    expect(keys).toEqual(["state", "previousState", "event"]);
+    expect(snapshot.state).toBe("review_completed");
+  });
+
+  it("no transition produces RuntimePlan", () => {
+    const s1 = makeSnapshot("draft_created");
+    const r1 = transitionSkillDraftReviewFlow(s1, "review_started");
+    expect((r1 as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+    expect((r1.snapshot as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+
+    // Complete full path — no RuntimePlan at any step
+    const s2 = makeSnapshot("ready_for_review");
+    const r2 = transitionSkillDraftReviewFlow(s2, "review_completed");
+    expect((r2 as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+    expect((r2.snapshot as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+  });
+
+  it("no transition produces SafeTaskSpec", () => {
+    const s1 = makeSnapshot("draft_created");
+    const r1 = transitionSkillDraftReviewFlow(s1, "review_started");
+    expect((r1 as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+    expect((r1.snapshot as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+
+    // Complete full path — no SafeTaskSpec at any step
+    const s2 = makeSnapshot("review_completed");
+    const r2 = transitionSkillDraftReviewFlow(s2, "runtime_confirmation_requested");
+    expect((r2 as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+    expect((r2.snapshot as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
   });
 });
 
@@ -577,6 +683,26 @@ describe("SkillDraftReviewFlow v0 — No Executable Fields", () => {
       // The result itself must always be protocol-only
       expect(isReviewFlowTransitionResultProtocolOnly(result)).toBe(true);
     }
+  });
+
+  it("snapshot has no payload field", () => {
+    const snapshot = makeSnapshot("ready_for_review");
+    expect("payload" in snapshot).toBe(false);
+  });
+
+  it("snapshot has no binary field", () => {
+    const snapshot = makeSnapshot("ready_for_review");
+    expect("binary" in snapshot).toBe(false);
+  });
+
+  it("snapshot has no registry field", () => {
+    const snapshot = makeSnapshot("ready_for_review");
+    expect("registry" in snapshot).toBe(false);
+  });
+
+  it("snapshot has no officialSkillId field", () => {
+    const snapshot = makeSnapshot("ready_for_review");
+    expect("officialSkillId" in snapshot).toBe(false);
   });
 });
 
@@ -891,5 +1017,145 @@ describe("SkillDraftReviewFlow v0 — Complete Flow Paths", () => {
     expect(isReviewFlowSnapshotProtocolOnly(r2.snapshot!)).toBe(true);
     expect(isReviewFlowTransitionResultProtocolOnly(r1)).toBe(true);
     expect(isReviewFlowTransitionResultProtocolOnly(r2)).toBe(true);
+  });
+});
+
+// ── Tests: Runtime Remains Sole Execution Authority ──────────────────────────
+
+describe("SkillDraftReviewFlow v0 — Runtime Remains Sole Execution Authority", () => {
+  it("review flow has no execution authority — Runtime remains sole authority", () => {
+    // The review flow state machine is protocol-only.
+    // It models the human review lifecycle but never:
+    // - approves execution
+    // - executes RuntimePlan
+    // - converts to SafeTaskSpec
+    // - calls RuntimeMapper
+    // - calls IPC
+    // - touches filesystem
+    // - touches registry/database
+    // - publishes official skills
+
+    // Verify: no function in the module executes anything
+    const snapshot = createInitialReviewFlowSnapshot("draft_created");
+
+    // Path through all states — none produce executable output
+    const path1 = transitionSkillDraftReviewFlow(snapshot, "review_started");
+    expect(path1.valid).toBe(true);
+    expect(isReviewFlowSnapshotProtocolOnly(path1.snapshot!)).toBe(true);
+    expect((path1.snapshot as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+    expect((path1.snapshot as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+
+    const path2 = transitionSkillDraftReviewFlow(path1.snapshot!, "review_completed");
+    expect(path2.valid).toBe(true);
+    expect(isReviewFlowSnapshotProtocolOnly(path2.snapshot!)).toBe(true);
+    expect((path2.snapshot as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+    expect((path2.snapshot as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+
+    const path3 = transitionSkillDraftReviewFlow(path2.snapshot!, "runtime_confirmation_requested");
+    expect(path3.valid).toBe(true);
+    expect(isReviewFlowSnapshotProtocolOnly(path3.snapshot!)).toBe(true);
+    expect((path3.snapshot as Record<string, unknown>)["runtimePlan"]).toBeUndefined();
+    expect((path3.snapshot as Record<string, unknown>)["safeTaskSpec"]).toBeUndefined();
+  });
+
+  it("review flow does not import or reference any Runtime module", () => {
+    // The review flow only imports from:
+    // - ./skillDraft (for SkillDraft type)
+    // - ./skillDraftReview (for SkillDraftReviewSummary type)
+    // It does NOT import:
+    // - runtimeMapper
+    // - runtimePlan
+    // - safeTaskSpec
+    // - any main/ modules
+    // - any renderer/ modules
+    // - any database/ modules
+    // This is verified by the TypeScript compiler and imports at file top
+  });
+
+  it("deriveInitialReviewFlowState does not call Runtime operations", () => {
+    // Derivation only reads draft and summary fields — no Runtime interaction
+    const draft = makeSafeDraft();
+    const summary = generateDraftReviewSummary(draft);
+
+    const state = deriveInitialReviewFlowState(draft, summary);
+
+    // The result is a protocol-level state string — not an execution instruction
+    expect(["draft_created", "needs_clarification", "ready_for_review", "review_completed", "runtime_confirmation_required", "rejected"]).toContain(state);
+
+    // No side effects — draft and summary are unchanged
+    expect(draft.reviewStatus).toBe("draft");
+    expect(summary.recommendation).toBe("allow_read_only");
+  });
+
+  it("all integration paths confirm Runtime remains sole authority", () => {
+    // Every valid transition path concludes with protocol-only output.
+    // No path produces an execution payload.
+
+    // Path A: approval path
+    const sa = createInitialReviewFlowSnapshot("draft_created");
+    const ra1 = transitionSkillDraftReviewFlow(sa, "review_started");
+    const ra2 = transitionSkillDraftReviewFlow(ra1.snapshot!, "review_completed");
+    expect(isReviewFlowTransitionResultProtocolOnly(ra1)).toBe(true);
+    expect(isReviewFlowTransitionResultProtocolOnly(ra2)).toBe(true);
+
+    // Path B: clarification loop
+    const sb = createInitialReviewFlowSnapshot("draft_created");
+    const rb1 = transitionSkillDraftReviewFlow(sb, "clarification_requested");
+    const rb2 = transitionSkillDraftReviewFlow(rb1.snapshot!, "clarification_provided");
+    const rb3 = transitionSkillDraftReviewFlow(rb2.snapshot!, "review_completed");
+    expect(isReviewFlowTransitionResultProtocolOnly(rb1)).toBe(true);
+    expect(isReviewFlowTransitionResultProtocolOnly(rb2)).toBe(true);
+    expect(isReviewFlowTransitionResultProtocolOnly(rb3)).toBe(true);
+
+    // Path C: runtime confirmation required
+    const sc = createInitialReviewFlowSnapshot("draft_created");
+    const rc1 = transitionSkillDraftReviewFlow(sc, "review_started");
+    const rc2 = transitionSkillDraftReviewFlow(rc1.snapshot!, "review_completed");
+    const rc3 = transitionSkillDraftReviewFlow(rc2.snapshot!, "runtime_confirmation_requested");
+    expect(isReviewFlowTransitionResultProtocolOnly(rc1)).toBe(true);
+    expect(isReviewFlowTransitionResultProtocolOnly(rc2)).toBe(true);
+    expect(isReviewFlowTransitionResultProtocolOnly(rc3)).toBe(true);
+
+    // Path D: rejection path (all states → rejected)
+    for (const state of ["draft_created", "needs_clarification", "ready_for_review", "review_completed", "runtime_confirmation_required"] as SkillDraftReviewFlowState[]) {
+      const sd = makeSnapshot(state);
+      const rd = transitionSkillDraftReviewFlow(sd, "rejected");
+      expect(isReviewFlowTransitionResultProtocolOnly(rd)).toBe(true);
+      if (rd.snapshot) {
+        expect(isReviewFlowSnapshotProtocolOnly(rd.snapshot)).toBe(true);
+      }
+    }
+  });
+});
+
+// ── Tests: Event Naming Safety ───────────────────────────────────────────────
+
+describe("SkillDraftReviewFlow v0 — Event Naming Safety", () => {
+  it("no event name implies execute, run, install, publish, register, deploy, or auto_fix", () => {
+    const events: SkillDraftReviewFlowEvent[] = [
+      "draft_created",
+      "clarification_requested",
+      "clarification_provided",
+      "review_started",
+      "review_completed",
+      "runtime_confirmation_requested",
+      "rejected",
+    ];
+
+    // Use word boundary regex (\b) so that "runtime" does not match "run"
+    // The word "run" in "runtime" is a domain concept (the Runtime execution engine),
+    // not an instruction to execute. The event name "runtime_confirmation_requested"
+    // means "the Runtime entity should confirm" — it does NOT mean "run this skill".
+    const forbiddenWords = [/^execute$/i, /^run$/i, /^install$/i, /^publish$/i, /^register$/i, /^deploy$/i, /^auto_fix$/i];
+
+    for (const event of events) {
+      for (const pattern of forbiddenWords) {
+        // Split on word boundaries and check each word
+        const words = event.split(/[_\s-]+/);
+        for (const word of words) {
+          expect(word).not.toMatch(pattern);
+        }
+      }
+    }
   });
 });

@@ -409,6 +409,14 @@ export function isReviewFlowSnapshotProtocolOnly(
     "runtimePlan",
     "safeTaskSpec",
     "mapper",
+    "payload",
+    "binary",
+    "registry",
+    "officialSkillId",
+    "install",
+    "publish",
+    "deploy",
+    "auto_fix",
   ] as const;
 
   for (const execKey of executionKeys) {
@@ -453,6 +461,14 @@ export function isReviewFlowTransitionResultProtocolOnly(
     "runtimePlan",
     "safeTaskSpec",
     "mapper",
+    "payload",
+    "binary",
+    "registry",
+    "officialSkillId",
+    "install",
+    "publish",
+    "deploy",
+    "auto_fix",
   ] as const;
 
   for (const execKey of executionKeys) {
