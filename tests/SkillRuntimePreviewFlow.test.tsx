@@ -1246,3 +1246,567 @@ describe("Runtime Request Draft Protocol", () => {
     expect(getRuntimeRequestDraftStateLabel("blocked")).toBe("已阻塞");
   });
 });
+
+// ── Runtime Execution Candidate tests ──────────────────────────────────────
+
+import {
+  createEmptyRuntimeExecutionCandidate,
+  createMockRuntimeExecutionCandidate,
+  hasBlockingRuntimeExecutionGate,
+  canRuntimeExecutionCandidateProceed,
+  getRuntimeExecutionCandidateStateLabel,
+  getRuntimeExecutionCandidateRiskLabel,
+  getGateCategoryLabel,
+  getGateStatusLabel,
+  getCapabilityLabelDisplay,
+  getGateCounts,
+  type RuntimeExecutionCandidate,
+} from "../shared/runtimeExecutionCandidate";
+import {
+  safeCandidate,
+  warningCandidate,
+  blockedCandidate,
+  readOnlyCandidate,
+} from "../renderer/components/skills/runtimeExecutionCandidateMock";
+import { RuntimeExecutionCandidatePanel } from "../renderer/components/skills/RuntimeExecutionCandidatePanel";
+
+describe("Runtime Execution Candidate Panel", () => {
+  beforeEach(() => {
+    mockGetHubDefinition.mockResolvedValue(mockSkill);
+  });
+
+  // ── 61. Runtime Execution Candidate appears after Runtime Request Draft ──
+  it("Runtime Execution Candidate appears after Runtime Request Draft", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    // Acknowledge all blocking requirements so the confirm button is enabled
+    await act(async () => {
+      fireEvent.click(screen.getByText("已确认预览内容"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认输出信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认环境信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认权限范围"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("100%")).toBeDefined();
+    });
+
+    const confirmButton = screen.getByText("确认");
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    // Wait for draft panel to appear
+    await screen.findByText("Runtime 请求草稿", {}, { timeout: 2000 });
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+
+    // Now proceed to candidate panel
+    const proceedButtons = screen.getAllByText("进入 Runtime 候选阶段");
+    expect(proceedButtons.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      fireEvent.click(proceedButtons[0]);
+    });
+
+    // Wait for candidate panel to appear
+    // "Runtime 候选阶段" appears in both WodenSection title (<h3>) and CandidateHeader (<h4>)
+    const candidateHeadings = await screen.findAllByText("Runtime 候选阶段", {}, { timeout: 2000 });
+    expect(candidateHeadings.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+  });
+
+  // ── 62. Runtime gates render correctly ────────────────────────────────────
+  it("Runtime gates render correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    expect(screen.getByText("Runtime Gate 状态")).toBeDefined();
+    // Gates from safeCandidate — match mock data labels
+    expect(screen.getByText("环境校验")).toBeDefined();
+    expect(screen.getByText("权限确认")).toBeDefined();
+    expect(screen.getByText("输出校验")).toBeDefined();
+    // Status labels
+    const readyElements = screen.getAllByText("就绪");
+    expect(readyElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 63. Capability list renders correctly ─────────────────────────────────
+  it("capability list renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    expect(screen.getByText("候选能力")).toBeDefined();
+    // Capabilities from safeCandidate
+    expect(screen.getByText("输出生成")).toBeDefined();
+    expect(screen.getByText("导出候选")).toBeDefined();
+    expect(screen.getByText("Runtime 候选")).toBeDefined();
+  });
+
+  // ── 64. Blocked candidate renders blocked state ───────────────────────────
+  it("blocked candidate renders blocked state", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={blockedCandidate()} />
+      );
+    });
+
+    // The candidate state should be "已阻塞"
+    expect(screen.getByText("已阻塞")).toBeDefined();
+    // Check for blocked banner
+    expect(screen.getByText("候选已被阻塞")).toBeDefined();
+    expect(screen.getByText("环境未就绪：Python 3.8+ 未安装")).toBeDefined();
+    // Blocked gate should show
+    const blockedElement = screen.getAllByText("已阻塞");
+    expect(blockedElement.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 65. Read-only candidate renders correctly ─────────────────────────────
+  it("read-only candidate renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={readOnlyCandidate()} />
+      );
+    });
+
+    // Check for read-only badge — "只读" appears in both ReadOnlyBadge and capability label
+    const readOnlyElements = screen.getAllByText("只读");
+    expect(readOnlyElements.length).toBeGreaterThanOrEqual(2);
+    // The read-only candidate should have a warning summary
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+    // Gates still render
+    expect(screen.getByText("Runtime Gate 状态")).toBeDefined();
+  });
+
+  // ── 66. Runtime readiness renders correctly ───────────────────────────────
+  it("Runtime readiness renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    // Safe candidate should show "Runtime 就绪状态" — the function uses canProceed
+    expect(screen.getByText("Runtime 就绪状态：候选已就绪，可进入 Runtime Gate 阶段")).toBeDefined();
+  });
+
+  // ── 67. Safe wording appears ──────────────────────────────────────────────
+  it("safe wording appears", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    // "Runtime 候选阶段" appears in both WodenSection title and CandidateHeader heading
+    const candidateHeadings = await screen.getAllByText("Runtime 候选阶段");
+    expect(candidateHeadings.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+    // "尚未真正执行" appears as part of a longer sentence in a single <p> element — use flexible matcher
+    expect(screen.getByText((content) => content.includes("尚未真正执行"))).toBeDefined();
+    // "需要经过 Runtime Gate 确认后" appears in the rendered paragraph
+    expect(screen.getByText((content) => content.includes("需要经过 Runtime Gate 确认后"))).toBeDefined();
+    // "当前仅为预览候选信息" also appears in a longer text — use flexible matcher
+    expect(screen.getByText((content) => content.includes("当前仅为预览候选信息"))).toBeDefined();
+    expect(screen.getByText((content) => content.includes("需要进一步确认"))).toBeDefined();
+  });
+
+  // ── 68. Unsafe wording absent ─────────────────────────────────────────────
+  it("unsafe wording absent", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    expect(screen.queryByText("Execute")).toBeNull();
+    expect(screen.queryByText("Run")).toBeNull();
+    expect(screen.queryByText("Launch")).toBeNull();
+    expect(screen.queryByText("Install")).toBeNull();
+    expect(screen.queryByText("Auto-run")).toBeNull();
+    expect(screen.queryByText("自动执行")).toBeNull();
+    expect(screen.queryByText("立即运行")).toBeNull();
+    expect(screen.queryByText("自动安装")).toBeNull();
+  });
+
+  // ── 69. Opening Skill does not execute Runtime ────────────────────────────
+  it("opening Skill does not execute Runtime (candidate does not introduce execution)", async () => {
+    const executeSpy = vi.fn();
+    (window as any).workspace.skills.execute = executeSpy;
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    // Navigate through to candidate
+    await goToPreview();
+
+    // Acknowledge all requirements
+    await act(async () => {
+      fireEvent.click(screen.getByText("已确认预览内容"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认输出信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认环境信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认权限范围"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("100%")).toBeDefined();
+    });
+
+    const confirmButton = screen.getByText("确认");
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    await screen.findByText("Runtime 请求草稿", {}, { timeout: 2000 });
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+
+    // Proceed to candidate
+    const draftProceedButtons = screen.getAllByText("进入 Runtime 候选阶段");
+    expect(draftProceedButtons.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      fireEvent.click(draftProceedButtons[0]);
+    });
+
+    // Wait for candidate panel to appear
+    // "Runtime 候选阶段" appears in both WodenSection title (<h3>) and CandidateHeader (<h4>)
+    const candidateHeadings = await screen.findAllByText("Runtime 候选阶段", {}, { timeout: 2000 });
+    expect(candidateHeadings.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+
+    // No real Runtime execution
+    expect(executeSpy).not.toHaveBeenCalled();
+  });
+
+  // ── 70. Candidate appears before summary ──────────────────────────────────
+  it("candidate appears before summary", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    // Acknowledge all requirements
+    await act(async () => {
+      fireEvent.click(screen.getByText("已确认预览内容"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认输出信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认环境信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认权限范围"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("100%")).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认"));
+    });
+
+    await screen.findByText("Runtime 请求草稿", {}, { timeout: 2000 });
+    expect(screen.queryByText("执行完成")).toBeNull();
+
+    const draftProceedButtons = screen.getAllByText("进入 Runtime 候选阶段");
+    await act(async () => {
+      fireEvent.click(draftProceedButtons[0]);
+    });
+
+    // "Runtime 候选阶段" appears in both WodenSection title (<h3>) and CandidateHeader (<h4>)
+    const candidateHeadings2 = await screen.findAllByText("Runtime 候选阶段", {}, { timeout: 2000 });
+    expect(candidateHeadings2.length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("执行完成")).toBeNull();
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+  });
+
+  // ── 71. Warning candidate renders review indicators ──────────────────────
+  it("warning candidate renders review indicators", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={warningCandidate()} />
+      );
+    });
+
+    // Warning candidate has risk level "review" → "需审查"
+    // Use getAllByText since "需审查" appears multiple times (risk badge, gate statuses, summary)
+    const reviewElements = screen.getAllByText("需审查");
+    expect(reviewElements.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // ── 72. No IPC/runtime imports in RuntimeExecutionCandidatePanel ──────────
+  it("does not introduce IPC or runtime imports in RuntimeExecutionCandidatePanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/RuntimeExecutionCandidatePanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 73. No IPC/runtime imports in runtimeExecutionCandidateMock ───────────
+  it("does not introduce IPC or runtime imports in runtimeExecutionCandidateMock", async () => {
+    const content = (
+      await import("../renderer/components/skills/runtimeExecutionCandidateMock?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 74. shared/runtimeExecutionCandidate is pure — no Node APIs ───────────
+  it("shared/runtimeExecutionCandidate is pure — no Node APIs", async () => {
+    const content = (
+      await import("../shared/runtimeExecutionCandidate?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+  });
+
+  // ── 75. No Runtime authority introduced ───────────────────────────────────
+  it("no Runtime authority introduced", async () => {
+    await act(async () => {
+      render(
+        <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+      );
+    });
+
+    // Candidate panel must not have any execute/run/launch buttons
+    expect(screen.queryByText("执行")).toBeNull();
+    expect(screen.queryByText("运行")).toBeNull();
+    expect(screen.queryByText("启动")).toBeNull();
+    // Should reference safe wording
+    expect(screen.getByText("当前为候选阶段")).toBeDefined();
+    // "尚未真正执行" appears as part of a longer sentence — use flexible matcher
+    expect(screen.getByText((content) => content.includes("尚未真正执行"))).toBeDefined();
+  });
+});
+
+// ── Runtime Execution Candidate Protocol tests ───────────────────────────────
+
+describe("Runtime Execution Candidate Protocol", () => {
+  // ── 76. createEmptyRuntimeExecutionCandidate ──────────────────────────────
+  it("createEmptyRuntimeExecutionCandidate returns default empty candidate", () => {
+    const candidate = createEmptyRuntimeExecutionCandidate();
+    expect(candidate.id).toBe("");
+    expect(candidate.requestDraftId).toBe("");
+    expect(candidate.skillId).toBe("");
+    expect(candidate.skillName).toBe("");
+    expect(candidate.pattern).toBe("interactive");
+    expect(candidate.state).toBe("candidate");
+    expect(candidate.riskLevel).toBe("safe");
+    expect(candidate.summary).toBe("");
+    expect(candidate.gates).toEqual([]);
+    expect(candidate.capabilities).toEqual([]);
+    expect(candidate.requiresRuntimeGate).toBe(false);
+    expect(candidate.confirmationCompleted).toBe(false);
+    expect(candidate.environmentValidated).toBe(false);
+    expect(candidate.readOnly).toBe(false);
+    expect(candidate.generatedAt).toBeUndefined();
+    expect(candidate.blockedReason).toBeUndefined();
+  });
+
+  // ── 77. createMockRuntimeExecutionCandidate ───────────────────────────────
+  it("createMockRuntimeExecutionCandidate creates a complete candidate", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    expect(candidate.id).toBe("candidate-mock-001");
+    expect(candidate.requestDraftId).toBe("draft-mock-001");
+    expect(candidate.skillId).toBe("skill-doc-export");
+    expect(candidate.skillName).toBe("文件整理助手");
+    expect(candidate.state).toBe("candidate");
+    expect(candidate.riskLevel).toBe("safe");
+    expect(candidate.gates.length).toBeGreaterThanOrEqual(3);
+    expect(candidate.capabilities.length).toBeGreaterThanOrEqual(3);
+    expect(candidate.requiresRuntimeGate).toBe(true);
+    expect(candidate.confirmationCompleted).toBe(true);
+    expect(candidate.environmentValidated).toBe(true);
+    expect(candidate.readOnly).toBe(false);
+    expect(candidate.generatedAt).toBeDefined();
+  });
+
+  // ── 78. hasBlockingRuntimeExecutionGate ───────────────────────────────────
+  it("hasBlockingRuntimeExecutionGate returns true when blocking gates exist", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    candidate.gates[0].blocking = true;
+    candidate.gates[0].status = "blocked";
+    expect(hasBlockingRuntimeExecutionGate(candidate)).toBe(true);
+  });
+
+  it("hasBlockingRuntimeExecutionGate returns false when no blocking gates", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    expect(hasBlockingRuntimeExecutionGate(candidate)).toBe(false);
+  });
+
+  it("hasBlockingRuntimeExecutionGate is true when gates have blocking non-ready status", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    candidate.gates[0].blocking = true;
+    candidate.gates[0].status = "blocked";
+    expect(hasBlockingRuntimeExecutionGate(candidate)).toBe(true);
+  });
+
+  // ── 79. canRuntimeExecutionCandidateProceed ───────────────────────────────
+  it("canRuntimeExecutionCandidateProceed returns true for ready candidate", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    expect(canRuntimeExecutionCandidateProceed(candidate)).toBe(true);
+  });
+
+  it("canRuntimeExecutionCandidateProceed returns false for blocked candidate", () => {
+    const candidate: RuntimeExecutionCandidate = {
+      ...createMockRuntimeExecutionCandidate(),
+      state: "blocked",
+    };
+    expect(canRuntimeExecutionCandidateProceed(candidate)).toBe(false);
+  });
+
+  it("canRuntimeExecutionCandidateProceed returns false when blocking gates not ready", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    candidate.gates[0].blocking = true;
+    candidate.gates[0].status = "blocked";
+    expect(canRuntimeExecutionCandidateProceed(candidate)).toBe(false);
+  });
+
+  it("canRuntimeExecutionCandidateProceed returns false for review_required state", () => {
+    const candidate: RuntimeExecutionCandidate = {
+      ...createMockRuntimeExecutionCandidate(),
+      state: "review_required",
+    };
+    expect(canRuntimeExecutionCandidateProceed(candidate)).toBe(false);
+  });
+
+  // ── 80. getRuntimeExecutionCandidateStateLabel ────────────────────────────
+  it("getRuntimeExecutionCandidateStateLabel returns correct labels", () => {
+    expect(getRuntimeExecutionCandidateStateLabel("candidate")).toBe("候选阶段");
+    expect(getRuntimeExecutionCandidateStateLabel("review_required")).toBe("需审查");
+    expect(getRuntimeExecutionCandidateStateLabel("ready_for_runtime_gate")).toBe("就绪");
+    expect(getRuntimeExecutionCandidateStateLabel("blocked")).toBe("已阻塞");
+  });
+
+  // ── 81. getRuntimeExecutionCandidateRiskLabel ─────────────────────────────
+  it("getRuntimeExecutionCandidateRiskLabel returns correct labels", () => {
+    expect(getRuntimeExecutionCandidateRiskLabel("safe")).toBe("安全");
+    expect(getRuntimeExecutionCandidateRiskLabel("review")).toBe("需审查");
+    expect(getRuntimeExecutionCandidateRiskLabel("sensitive")).toBe("敏感");
+    expect(getRuntimeExecutionCandidateRiskLabel("high_risk")).toBe("高风险");
+  });
+
+  // ── 82. getGateCategoryLabel ──────────────────────────────────────────────
+  it("getGateCategoryLabel returns correct labels", () => {
+    expect(getGateCategoryLabel("environment")).toBe("环境");
+    expect(getGateCategoryLabel("permissions")).toBe("权限");
+    expect(getGateCategoryLabel("outputs")).toBe("输出");
+    expect(getGateCategoryLabel("runtime_readiness")).toBe("Runtime 就绪");
+    expect(getGateCategoryLabel("capability_review")).toBe("能力审查");
+  });
+
+  // ── 83. getGateStatusLabel ────────────────────────────────────────────────
+  it("getGateStatusLabel returns correct labels", () => {
+    expect(getGateStatusLabel("ready")).toBe("就绪");
+    expect(getGateStatusLabel("review")).toBe("需审查");
+    expect(getGateStatusLabel("blocked")).toBe("阻塞");
+    expect(getGateStatusLabel("unknown")).toBe("未知");
+  });
+
+  // ── 84. getCapabilityLabelDisplay ─────────────────────────────────────────
+  it("getCapabilityLabelDisplay returns correct labels", () => {
+    expect(getCapabilityLabelDisplay("output_generation")).toBe("输出生成");
+    expect(getCapabilityLabelDisplay("export_candidate")).toBe("导出候选");
+    expect(getCapabilityLabelDisplay("runtime_candidate")).toBe("Runtime 候选");
+    expect(getCapabilityLabelDisplay("preview_only")).toBe("仅预览");
+    expect(getCapabilityLabelDisplay("read_only")).toBe("只读");
+  });
+
+  // ── 85. getGateCounts ─────────────────────────────────────────────────────
+  it("getGateCounts returns correct counts", () => {
+    const candidate = createMockRuntimeExecutionCandidate();
+    const counts = getGateCounts(candidate.gates);
+    expect(counts.ready).toBeGreaterThanOrEqual(3);
+    // gate-readiness has status "review", so review count is 1
+    expect(counts.review).toBe(1);
+    expect(counts.blocked).toBe(0);
+    expect(counts.unknown).toBe(0);
+  });
+
+  it("getGateCounts returns correct counts for mixed gates", () => {
+    const gates = [
+      { id: "g1", label: "Gate 1", category: "environment" as const, status: "ready" as const, required: true, blocking: true },
+      { id: "g2", label: "Gate 2", category: "permissions" as const, status: "blocked" as const, required: true, blocking: true },
+      { id: "g3", label: "Gate 3", category: "outputs" as const, status: "review" as const, required: true, blocking: false },
+      { id: "g4", label: "Gate 4", category: "runtime_readiness" as const, status: "unknown" as const, required: false, blocking: false },
+    ];
+    const counts = getGateCounts(gates);
+    expect(counts.ready).toBe(1);
+    expect(counts.blocked).toBe(1);
+    expect(counts.review).toBe(1);
+    expect(counts.unknown).toBe(1);
+  });
+
+  // ── 86. Mock candidates ──────────────────────────────────────────────────
+  it("safeCandidate creates safe candidate", () => {
+    const candidate = safeCandidate();
+    expect(candidate.riskLevel).toBe("safe");
+    expect(candidate.state).toBe("candidate");
+    expect(candidate.readOnly).toBe(false);
+    expect(candidate.blockedReason).toBeUndefined();
+  });
+
+  it("warningCandidate creates warning candidate", () => {
+    const candidate = warningCandidate();
+    expect(candidate.riskLevel).toBe("review");
+    expect(candidate.state).toBe("review_required");
+    expect(candidate.readOnly).toBe(false);
+  });
+
+  it("blockedCandidate creates blocked candidate", () => {
+    const candidate = blockedCandidate();
+    expect(candidate.riskLevel).toBe("high_risk");
+    expect(candidate.state).toBe("blocked");
+    expect(candidate.blockedReason).toBeDefined();
+  });
+
+  it("readOnlyCandidate creates read-only candidate", () => {
+    const candidate = readOnlyCandidate();
+    expect(candidate.readOnly).toBe(true);
+    expect(candidate.state).toBe("candidate");
+    expect(candidate.riskLevel).toBe("safe");
+  });
+});

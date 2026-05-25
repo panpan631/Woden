@@ -31,10 +31,12 @@ import { readyValidation, warningValidation } from "./runtimeEnvironmentValidati
 import { createPreviewPayloadFromSkill } from "./runtimePreviewPayloadMock";
 import { RuntimeRequestDraftPanel } from "./RuntimeRequestDraftPanel";
 import { safeDraft, warningDraft, blockedDraft, readOnlyDraft } from "./runtimeRequestDraftMock";
+import { RuntimeExecutionCandidatePanel } from "./RuntimeExecutionCandidatePanel";
+import { safeCandidate, blockedCandidate } from "./runtimeExecutionCandidateMock";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "summary";
+export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "candidate" | "summary";
 
 export interface SkillPatternRendererProps {
   skill: HubSkillDefinition;
@@ -150,8 +152,14 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
 
   const handleDraftProceed = useCallback(() => {
     if (!previewData) return;
+    // Proceed from draft to candidate (mock evaluation)
+    setStep("candidate");
+  }, [previewData]);
+
+  const handleCandidateProceed = useCallback(() => {
+    if (!previewData) return;
     setExecuting(true);
-    // Proceed from draft to summary (mock execution)
+    // Proceed from candidate to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
@@ -205,7 +213,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Request Draft — after confirmation, before summary */}
+      {/* Runtime Request Draft — after confirmation, before candidate */}
       {step === "draft" && (
         <div className="space-y-4">
           <RuntimeRequestDraftPanel draft={draft} />
@@ -221,6 +229,31 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              进入 Runtime 候选阶段
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Execution Candidate — after draft, before summary */}
+      {step === "candidate" && (
+        <div className="space-y-4">
+          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("draft"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选
+            </button>
+            <button
+              type="button"
+              onClick={handleCandidateProceed}
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
@@ -284,8 +317,14 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
 
   const handleDraftProceed = useCallback(() => {
     if (!previewData) return;
+    // Proceed from draft to candidate (mock evaluation)
+    setStep("candidate");
+  }, [previewData]);
+
+  const handleCandidateProceed = useCallback(() => {
+    if (!previewData) return;
     setExecuting(true);
-    // Proceed from draft to summary (mock execution)
+    // Proceed from candidate to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
@@ -345,7 +384,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Request Draft — after confirmation, before summary */}
+      {/* Runtime Request Draft — after confirmation, before candidate */}
       {step === "draft" && (
         <div className="space-y-4">
           <RuntimeRequestDraftPanel draft={draft} />
@@ -361,6 +400,31 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              进入 Runtime 候选阶段
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Execution Candidate — after draft, before summary */}
+      {step === "candidate" && (
+        <div className="space-y-4">
+          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("draft"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选
+            </button>
+            <button
+              type="button"
+              onClick={handleCandidateProceed}
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
@@ -410,6 +474,11 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   const handleDraftProceed = useCallback(() => {
+    // Proceed from draft to candidate (mock evaluation)
+    setStep("candidate");
+  }, []);
+
+  const handleCandidateProceed = useCallback(() => {
     setExecuting(true);
     setTimeout(() => {
       setExecuting(false);
@@ -463,7 +532,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Request Draft — after confirmation, before summary */}
+      {/* Runtime Request Draft — after confirmation, before candidate */}
       {step === "draft" && (
         <div className="space-y-4">
           <RuntimeRequestDraftPanel draft={draft} />
@@ -479,6 +548,31 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              进入 Runtime 候选阶段
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Execution Candidate — after draft, before summary */}
+      {step === "candidate" && (
+        <div className="space-y-4">
+          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("draft"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选
+            </button>
+            <button
+              type="button"
+              onClick={handleCandidateProceed}
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
