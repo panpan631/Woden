@@ -70,7 +70,7 @@
  * Not allowed in: renderer/, main/, scripts/, database/
  */
 
-import type { SkillIntent } from "./skillCreationState";
+import type { SkillIntent, CapabilityType } from "./skillCreationState";
 import {
   type SkillDraftRiskType,
   type AuthorityBoundary,
@@ -80,6 +80,10 @@ import {
   type SkillCapabilityCategory,
   classifyCapability,
 } from "./skillCapabilityClassifier";
+import {
+  normalizeUserIntent,
+  type SkillIntentNormalizationResult,
+} from "./skillIntentNormalizer";
 
 // ── Re-export types from classifiers ─────────────────────────────────────────
 
@@ -422,6 +426,279 @@ export function createSkillDraftFromIntent(intent: SkillIntent): SkillDraft {
     requiresPreview,
     missingInfo: [...intent.missingInfo],
     reviewStatus,
+  };
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Intent Normalization → SkillDraft Builder
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Map a normalizer-detected action to the corresponding SkillIntent capability type.
+ *
+ * This bridges the normalizer's action detection (e.g. "view", "convert", "delete")
+ * with the existing SkillIntent capability type system used by the risk classifier.
+ */
+function mapDetectedActionToCapabilityType(detectedAction: string): CapabilityType {
+  switch (detectedAction) {
+    case "view":
+      return "viewer";
+    case "convert":
+    case "export":
+      return "converter";
+    case "delete":
+    case "edit":
+    case "rename":
+    case "batch":
+      return "file_workflow";
+    case "create":
+    case "import":
+      return "data_processing";
+    default:
+      return "unknown";
+  }
+}
+
+/**
+ * Derive a human-readable proposed skill name from the normalization result.
+ *
+ * Produces names like:
+ * - "DXF Viewer" (view action + dxf input)
+ * - "CAD to PDF Converter" (convert action + input/output types)
+ * - "File Deletion" (delete action)
+ * - "Unknown Request" (fallback generic)
+ */
+function deriveProposedSkillName(normalized: SkillIntentNormalizationResult): string {
+  const actionNameMap: Record<string, string> = {
+    view: "Viewer",
+    convert: "Converter",
+    export: "Exporter",
+    delete: "Deletion",
+    edit: "Editor",
+    rename: "Renamer",
+    create: "Creator",
+    batch: "Batch Processor",
+    import: "Importer",
+  };
+
+  const actionName = actionNameMap[normalized.detectedAction];
+
+  // For convert/export with known input and output: "Input to Output Converter"
+  if (
+    (normalized.detectedAction === "convert" || normalized.detectedAction === "export") &&
+    normalized.detectedInputTypes.length > 0 &&
+    normalized.detectedOutputTypes.length > 0
+  ) {
+    const inputLabel = normalized.detectedInputTypes[0].toUpperCase();
+    const outputLabel = normalized.detectedOutputTypes[0].toUpperCase();
+    return `${inputLabel} to ${outputLabel} ${actionName}`;
+  }
+
+  // For view with known input types: "Input Viewer"
+  if (normalized.detectedAction === "view" && normalized.detectedInputTypes.length > 0) {
+    const inputLabel = normalized.detectedInputTypes[0].toUpperCase();
+    return `${inputLabel} ${actionName}`;
+  }
+
+  // For delete with known input types: "Input Deletion"
+  if (normalized.detectedAction === "delete" && normalized.detectedInputTypes.length > 0) {
+    const inputLabel = normalized.detectedInputTypes[0].toUpperCase();
+    return `${inputLabel} ${actionName}`;
+  }
+
+  // Generic action-based name
+  if (actionName) {
+    if (normalized.detectedInputTypes.length > 0) {
+      return `${normalized.detectedInputTypes[0].toUpperCase()} ${actionName}`;
+    }
+    return `File ${actionName}`;
+  }
+
+  // Fallback for unknown actions
+  return "Unknown Request";
+}
+
+/**
+ * Determine the risk level hint for the SkillIntent based on normalizer output.
+ *
+ * Used to guide the risk classifier toward correct classification.
+ */
+function deriveRiskLevelFromNormalized(
+  normalized: SkillIntentNormalizationResult
+): "low" | "medium" | "high" | "unknown" {
+  // If low confidence, don't guess risk level
+  if (normalized.confidence === "low") {
+    return "unknown";
+  }
+
+  // Check for destructive hints
+  if (
+    normalized.detectedAction === "delete" ||
+    normalized.detectedRiskHints.some((h) => h === "delete_operation")
+  ) {
+    return "high";
+  }
+
+  // Check for overwrite hints
+  if (normalized.detectedRiskHints.some((h) => h === "overwrite_edit")) {
+    return "medium";
+  }
+
+  // View/read-only is low risk
+  if (normalized.detectedAction === "view") {
+    return "low";
+  }
+
+  // Convert/export is low risk
+  if (normalized.detectedAction === "convert" || normalized.detectedAction === "export") {
+    return "low";
+  }
+
+  return "low";
+}
+
+/**
+ * Determine the English action keyword that should appear in the proposed skill name
+ * to drive the risk classifier's keyword matching.
+ *
+ * The risk classifier (`classifyRiskType`) checks the combined `userGoal + " " + proposedSkillName`
+ * for English keywords like "delete", "remove", "edit", "convert", etc.
+ *
+ * By embedding the right keyword in the skill name, we guide deterministic classification
+ * without modifying the user's original goal text.
+ */
+function getRiskKeywordForSkillName(detectedAction: string): string {
+  switch (detectedAction) {
+    case "view":
+      return "View";
+    case "convert":
+      return "Convert";
+    case "export":
+      return "Export";
+    case "delete":
+      return "Delete";
+    case "edit":
+      return "Edit";
+    case "rename":
+      return "Rename";
+    case "create":
+      return "Create";
+    case "batch":
+      return "Batch";
+    case "import":
+      return "Import";
+    default:
+      return "Process";
+  }
+}
+
+/**
+ * Create a SkillDraft from a raw user goal string through the Intent Normalizer.
+ *
+ * This is the primary entry point for converting natural language into
+ * a reviewable SkillDraft. The flow is:
+ *
+ *   userGoal string
+ *   → normalizeUserIntent(userGoal)
+ *   → derive stable SkillIntent fields from normalization result
+ *   → createSkillDraftFromIntent(intent)
+ *
+ * Normalization wiring rules:
+ * - Vague normalized intent → reviewStatus: "needs_clarification"
+ * - missingInfo from normalizer propagates into SkillDraft.missingInfo
+ * - Low confidence must not create high-risk draft automatically (forced to "unknown")
+ * - Delete/destructive hints classify risk correctly, but require confirmation
+ * - View/read-only hints remain read_only when clear
+ * - Convert/export hints become new_output when output type is clear
+ * - Unclear output type becomes needs_clarification
+ *
+ * ════════════════════════════════════════════════════════════════════
+ * Guarantees
+ * ════════════════════════════════════════════════════════════════════
+ * - Deterministic: same input → same output
+ * - No input mutation: original userGoal parameter is not modified
+ * - No execution fields introduced: output is pure SkillDraft
+ * - No Runtime/IPC/UI/DB side effects
+ *
+ * @param userGoal - The raw user natural language goal
+ * @returns A deterministic SkillDraft
+ */
+export function createSkillDraftFromUserGoal(userGoal: string): SkillDraft {
+  // ── Step 1: Normalize the user goal ───────────────────────────────
+  const normalized = normalizeUserIntent(userGoal);
+
+  // ── Step 2: Derive SkillIntent fields from normalization result ──
+
+  // Low confidence guard: don't auto-classify as high risk
+  const isLowConfidence = normalized.confidence === "low";
+
+  // Determine capability type from detected action (or unknown if low confidence)
+  const capabilityType = isLowConfidence
+    ? ("unknown" as CapabilityType)
+    : mapDetectedActionToCapabilityType(normalized.detectedAction);
+
+  // Collect missing info from normalizer
+  const missingInfo: string[] = [];
+
+  // Propagate normalizer's missing info
+  for (const item of normalized.missingInfo) {
+    if (!missingInfo.includes(item)) {
+      missingInfo.push(item);
+    }
+  }
+
+  // If convert/export without clear output type, add missing info
+  if (
+    !isLowConfidence &&
+    (normalized.detectedAction === "convert" || normalized.detectedAction === "export") &&
+    normalized.detectedOutputTypes.length === 0 &&
+    !missingInfo.includes("output_format")
+  ) {
+    missingInfo.push("output_format");
+  }
+
+  // If low confidence with no missing info yet, add clarification marker
+  if (isLowConfidence && missingInfo.length === 0) {
+    missingInfo.push("needs_clarification");
+  }
+
+  // Derive risk level
+  const riskLevel = deriveRiskLevelFromNormalized(normalized);
+
+  // Derive proposed skill name with English risk keyword for classifier
+  const riskKeyword = getRiskKeywordForSkillName(normalized.detectedAction);
+  const baseName = deriveProposedSkillName(normalized);
+  const proposedSkillName = `${baseName} - ${riskKeyword}`;
+
+  // ── Step 3: Build the SkillIntent ────────────────────────────────
+  const intent: SkillIntent = {
+    intentType: "create_skill",
+    userGoal: normalized.normalizedUserGoal,
+    proposedSkillName,
+    domain: "",
+    capabilityType,
+    riskLevel,
+    missingInfo,
+    canProceedToDraft: !isLowConfidence && missingInfo.length === 0,
+  };
+
+  // ── Step 4: Create the SkillDraft via existing builder ───────────
+  const draft = createSkillDraftFromIntent(intent);
+
+  // ── Step 5: Override input/output types with normalizer's more accurate detection ──
+  // The normalizer has better type detection logic (including handling of
+  // typo-corrected formats and colloquial phrases). We override the draft's
+  // derived types to use the normalizer's results.
+  return {
+    ...draft,
+    inputTypes:
+      normalized.detectedInputTypes.length > 0
+        ? [...normalized.detectedInputTypes]
+        : draft.inputTypes,
+    outputTypes:
+      normalized.detectedOutputTypes.length > 0
+        ? [...normalized.detectedOutputTypes]
+        : draft.outputTypes,
   };
 }
 

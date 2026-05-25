@@ -14,6 +14,7 @@
  * 10. Invariant: no runtime callbacks, process handlers, execution functions
  * 11. Normalization: stable IDs, normalized intent hashing
  * 12. Normalization: identical semantic input → identical draft
+ * 13. createSkillDraftFromUserGoal: intent normalization → SkillDraft wiring
  */
 
 import { describe, it, expect } from "vitest";
@@ -22,6 +23,7 @@ import {
   type SkillDraftReviewStatus,
   type SkillDraftApprovalState,
   createSkillDraftFromIntent,
+  createSkillDraftFromUserGoal,
   validateSkillDraft,
 } from "../shared/skillDraft";
 import type { SkillIntent } from "../shared/skillCreationState";
@@ -611,5 +613,394 @@ describe("SkillDraft v0 — validateSkillDraft", () => {
 
     expect(draft.id).toBe(draftCopy.id);
     expect(draft.sourceIntentUserGoal).toBe(draftCopy.sourceIntentUserGoal);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Intent Normalization → SkillDraft Builder Tests
+// ══════════════════════════════════════════════════════════════════════════════
+
+describe("SkillDraft v0 — createSkillDraftFromUserGoal", () => {
+  // ── "dxf看下" → read_only SkillDraft ──────────────────────────────
+  it('"dxf看下" produces read_only SkillDraft with dxf input type', () => {
+    const draft = createSkillDraftFromUserGoal("dxf看下");
+
+    // Should be read_only
+    expect(draft.riskType).toBe("read_only");
+    expect(draft.isReadOnly).toBe(true);
+    expect(draft.authorityBoundary).toBe("local_read_only");
+    expect(draft.requiresUserConfirmation).toBe(false);
+
+    // Should have dxf input type (from normalizer's detection)
+    expect(draft.inputTypes).toContain("dxf");
+
+    // Should be draft status (clear intent)
+    expect(draft.reviewStatus).toBe("draft");
+    expect(draft.missingInfo).toHaveLength(0);
+
+    // Should have no missing info
+    expect(draft.approvalState).toBe("pending_review");
+  });
+
+  // ── "cad转pdf" → new_output SkillDraft ────────────────────────────
+  it('"cad转pdf" produces new_output SkillDraft with proper types', () => {
+    const draft = createSkillDraftFromUserGoal("cad转pdf");
+
+    // Should be new_output
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.isReadOnly).toBe(false);
+    expect(draft.authorityBoundary).toBe("local_modify");
+    expect(draft.requiresUserConfirmation).toBe(true);
+
+    // Should detect input/output types
+    expect(draft.inputTypes).toContain("cad");
+    expect(draft.outputTypes).toContain("pdf");
+
+    // Should be draft status
+    expect(draft.reviewStatus).toBe("draft");
+    expect(draft.missingInfo).toHaveLength(0);
+  });
+
+  // ── "装换成pdf" typo → still maps to convert/new_output ──────────
+  it('"装换成pdf" typo still maps to convert/new_output if enough info', () => {
+    const draft = createSkillDraftFromUserGoal("装换成pdf");
+
+    // Should be new_output because pdf output type is detected
+    // The normalizer detects "convert" action and "pdf" output type
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.isReadOnly).toBe(false);
+
+    // The sourceIntentUserGoal shows the normalized version
+    // (the builder does NOT mutate the original input string)
+    expect(draft.sourceIntentUserGoal).toBe("转换为成PDF");
+
+    // The proposed skill name should reflect the convert action
+    expect(draft.proposedSkillName).toContain("Convert");
+
+    // Should not be needs_clarification since output type is clear
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── "处理一下" → needs_clarification ──────────────────────────────
+  it('"处理一下" produces needs_clarification, not modify/delete', () => {
+    const draft = createSkillDraftFromUserGoal("处理一下");
+
+    // Should be needs_clarification due to vague intent
+    expect(draft.reviewStatus).toBe("needs_clarification");
+    expect(draft.approvalState).toBe("changes_requested");
+
+    // Should have missing info
+    expect(draft.missingInfo.length).toBeGreaterThan(0);
+
+    // Should NOT be read_only or delete (should stay unknown risk)
+    expect(draft.isReadOnly).toBe(false);
+    expect(draft.riskType).toBe("unknown");
+  });
+
+  // ── "帮我看看这个" → low confidence / needs_clarification ─────────
+  it('"帮我看看这个" produces needs_clarification unless file/action type clear', () => {
+    const draft = createSkillDraftFromUserGoal("帮我看看这个");
+
+    // Should be needs_clarification
+    expect(draft.reviewStatus).toBe("needs_clarification");
+    expect(draft.approvalState).toBe("changes_requested");
+
+    // Should have missing info
+    expect(draft.missingInfo.length).toBeGreaterThan(0);
+
+    // Should NOT be classified as modify/delete
+    expect(draft.riskType).not.toBe("overwrite_modify");
+    expect(draft.riskType).not.toBe("delete");
+  });
+
+  // ── "删掉这些文件" → destructive risk + requiresConfirmation ─────
+  it('"删掉这些文件" produces destructive risk + requiresConfirmation', () => {
+    const draft = createSkillDraftFromUserGoal("删掉这些文件");
+
+    // Should be delete risk
+    expect(draft.riskType).toBe("delete");
+    expect(draft.isReadOnly).toBe(false);
+    expect(draft.authorityBoundary).toBe("local_modify");
+
+    // Should require user confirmation
+    expect(draft.requiresUserConfirmation).toBe(true);
+
+    // Should require preview
+    expect(draft.requiresPreview).toBe(true);
+
+    // Should be draft status (not vague)
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── missingInfo propagation ──────────────────────────────────────
+  it("missingInfo from normalizer propagates into SkillDraft.missingInfo", () => {
+    const draft = createSkillDraftFromUserGoal("处理一下");
+
+    // Should have missing info propagated from normalizer
+    expect(draft.missingInfo.length).toBeGreaterThan(0);
+    // The normalizer provides action-oriented missing info
+    const hasActionInfo = draft.missingInfo.some(
+      (m) => m === "concrete_action_or_format" || m === "needs_clarification"
+    );
+    expect(hasActionInfo).toBe(true);
+
+    // Should be needs_clarification due to vague intent
+    expect(draft.reviewStatus).toBe("needs_clarification");
+
+    // Another vague input should also propagate missingInfo
+    const draft2 = createSkillDraftFromUserGoal("搞一下");
+    expect(draft2.missingInfo.length).toBeGreaterThan(0);
+    expect(draft2.reviewStatus).toBe("needs_clarification");
+  });
+
+  // ── Convert/export hints → new_output when output type is clear ──
+  it("convert/export hints become new_output when output type is clear", () => {
+    const draft = createSkillDraftFromUserGoal("把cad转成pdf");
+
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.inputTypes).toContain("cad");
+    expect(draft.outputTypes).toContain("pdf");
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── Unclear output type → needs_clarification ────────────────────
+  it("unclear output type becomes needs_clarification", () => {
+    const draft = createSkillDraftFromUserGoal("帮我把这个转换一下");
+
+    // Should need clarification because output format is not clear
+    expect(draft.reviewStatus).toBe("needs_clarification");
+    expect(draft.missingInfo.length).toBeGreaterThan(0);
+
+    // Should have output_format in missing info
+    const hasOutputFormat = draft.missingInfo.some(
+      (m) => m.includes("output") || m === "output_format" || m === "target_files_or_formats"
+    );
+    expect(hasOutputFormat).toBe(true);
+  });
+
+  // ── View/read-only hints → read_only when clear ─────────────────
+  it("view/read-only hints remain read_only when clear", () => {
+    const draft = createSkillDraftFromUserGoal("查看一下这个pdf文件");
+
+    expect(draft.riskType).toBe("read_only");
+    expect(draft.isReadOnly).toBe(true);
+    expect(draft.authorityBoundary).toBe("local_read_only");
+    expect(draft.requiresUserConfirmation).toBe(false);
+    expect(draft.inputTypes).toContain("pdf");
+  });
+
+  // ── deterministic same input → same draft ───────────────────────
+  it("deterministic same input produces same draft", () => {
+    const draft1 = createSkillDraftFromUserGoal("cad转pdf");
+    const draft2 = createSkillDraftFromUserGoal("cad转pdf");
+
+    expect(draft1.id).toBe(draft2.id);
+    expect(draft1).toEqual(draft2);
+  });
+
+  // ── input string not mutated ─────────────────────────────────────
+  it("input string not mutated", () => {
+    const input = "cad转pdf";
+    const originalInput = input;
+    createSkillDraftFromUserGoal(input);
+    expect(input).toBe(originalInput);
+  });
+
+  // ── no execution fields introduced ──────────────────────────────
+  it("no execution fields introduced in the draft", () => {
+    const draft = createSkillDraftFromUserGoal("cad转pdf");
+
+    const draftAny = draft as Record<string, unknown>;
+    expect(draftAny.script).toBeUndefined();
+    expect(draftAny.command).toBeUndefined();
+    expect(draftAny.handler).toBeUndefined();
+    expect(draftAny.callback).toBeUndefined();
+    expect(draftAny.run).toBeUndefined();
+    expect(draftAny.execute).toBeUndefined();
+    expect(draftAny.shell).toBeUndefined();
+    expect(draftAny.process).toBeUndefined();
+    expect(draftAny.RuntimePlan).toBeUndefined();
+    expect(draftAny.SafeTaskSpec).toBeUndefined();
+    expect(draftAny.registry).toBeUndefined();
+    expect(draftAny.ipc).toBeUndefined();
+
+    // No function properties
+    for (const key of Object.keys(draft)) {
+      const value = (draft as Record<string, unknown>)[key];
+      if (key === "toString" || key === "valueOf") continue;
+      expect(typeof value).not.toBe("function");
+    }
+  });
+
+  // ── Low confidence must not create high-risk draft ──────────────
+  it("low confidence must not create high-risk draft automatically", () => {
+    // "你好" - completely vague, low confidence
+    const draft = createSkillDraftFromUserGoal("你好");
+
+    expect(draft.riskType).toBe("unknown");
+    expect(draft.reviewStatus).toBe("needs_clarification");
+    // Should not auto-classify as modify/delete
+    expect(draft.riskType).not.toBe("overwrite_modify");
+    expect(draft.riskType).not.toBe("delete");
+    expect(draft.isReadOnly).toBe(false);
+  });
+
+  // ── Boundary tests: no execution/runtime/IPC fields ─────────────
+  describe("boundary: no execution/runtime/IPC fields", () => {
+    const testCases = [
+      "dxf看下",
+      "cad转pdf",
+      "处理一下",
+      "删掉这些文件",
+      "查看pdf文件",
+    ];
+
+    for (const input of testCases) {
+      it(`no execution fields for "${input}"`, () => {
+        const draft = createSkillDraftFromUserGoal(input);
+        const draftAny = draft as Record<string, unknown>;
+
+        // No script/command/handler
+        expect(draftAny.script).toBeUndefined();
+        expect(draftAny.command).toBeUndefined();
+        expect(draftAny.handler).toBeUndefined();
+        expect(draftAny.callback).toBeUndefined();
+        expect(draftAny.run).toBeUndefined();
+        expect(draftAny.execute).toBeUndefined();
+        expect(draftAny.shell).toBeUndefined();
+        expect(draftAny.process).toBeUndefined();
+
+        // No RuntimePlan / SafeTaskSpec
+        expect(draftAny.RuntimePlan).toBeUndefined();
+        expect(draftAny.SafeTaskSpec).toBeUndefined();
+        expect(draftAny.runtimePlan).toBeUndefined();
+        expect(draftAny.safeTaskSpec).toBeUndefined();
+
+        // No registry fields
+        expect(draftAny.registry).toBeUndefined();
+        expect(draftAny.officialSkillId).toBeUndefined();
+
+        // No IPC fields
+        expect(draftAny.ipc).toBeUndefined();
+        expect(draftAny.channel).toBeUndefined();
+        expect(draftAny.invoke).toBeUndefined();
+      });
+    }
+  });
+
+  // ── Preserves existing builder behavior ─────────────────────────
+  it("does not break createSkillDraftFromIntent", () => {
+    const intent = makeIntent({
+      userGoal: "View a DXF file",
+      proposedSkillName: "DXF Viewer",
+      capabilityType: "viewer",
+    });
+
+    const draft = createSkillDraftFromIntent(intent);
+    expect(draft.riskType).toBe("read_only");
+    expect(draft.isReadOnly).toBe(true);
+    expect(draft.id).toMatch(/^sd_[a-f0-9]+$/);
+  });
+
+  // ── Delete/destructive: confirmation required ──────────────────
+  it("delete/destructive hints classify risk but require confirmation", () => {
+    const draft = createSkillDraftFromUserGoal("删掉这些文件");
+
+    expect(draft.riskType).toBe("delete");
+    expect(draft.requiresUserConfirmation).toBe(true);
+    expect(draft.requiresPreview).toBe(true);
+
+    // Should NOT auto-proceed
+    expect(draft.approvalState).toBe("pending_review");
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── Clean convert request ───────────────────────────────────────
+  it("clean convert request produces new_output with correct types", () => {
+    const draft = createSkillDraftFromUserGoal("将cad文件转换成pdf格式");
+
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.isReadOnly).toBe(false);
+    expect(draft.authorityBoundary).toBe("local_modify");
+    expect(draft.requiresUserConfirmation).toBe(true);
+    expect(draft.requiresPreview).toBe(true);
+    expect(draft.inputTypes).toContain("cad");
+    expect(draft.outputTypes).toContain("pdf");
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── English input ───────────────────────────────────────────────
+  it("handles English convert request", () => {
+    const draft = createSkillDraftFromUserGoal("convert pdf to png");
+
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.inputTypes).toContain("pdf");
+    expect(draft.outputTypes).toContain("png");
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── English view request ────────────────────────────────────────
+  it("handles English view request as read_only", () => {
+    const draft = createSkillDraftFromUserGoal("view this dxf file");
+
+    expect(draft.riskType).toBe("read_only");
+    expect(draft.isReadOnly).toBe(true);
+    expect(draft.inputTypes).toContain("dxf");
+  });
+
+  // ── Export request ──────────────────────────────────────────────
+  it("handles export request as new_output", () => {
+    const draft = createSkillDraftFromUserGoal("导出为csv");
+
+    expect(draft.riskType).toBe("new_output");
+    expect(draft.isReadOnly).toBe(false);
+    expect(draft.outputTypes).toContain("csv");
+    expect(draft.reviewStatus).toBe("draft");
+  });
+
+  // ── Convert without clear output → needs_clarification ──────────
+  it("convert without clear output type needs clarification", () => {
+    const draft = createSkillDraftFromUserGoal("转一下这个文件");
+
+    expect(draft.reviewStatus).toBe("needs_clarification");
+    expect(draft.missingInfo.length).toBeGreaterThan(0);
+  });
+
+  // ── Product examples ────────────────────────────────────────────
+  describe("product examples", () => {
+    const examples: Array<{ input: string; expected: Partial<SkillDraft> }> = [
+      {
+        input: "dxf看下",
+        expected: { riskType: "read_only", isReadOnly: true, requiresUserConfirmation: false },
+      },
+      {
+        input: "cad转pdf",
+        expected: { riskType: "new_output", isReadOnly: false, requiresUserConfirmation: true },
+      },
+      {
+        input: "处理一下",
+        expected: { riskType: "unknown", isReadOnly: false, reviewStatus: "needs_clarification" },
+      },
+      {
+        input: "删掉这些文件",
+        expected: { riskType: "delete", isReadOnly: false, requiresUserConfirmation: true },
+      },
+    ];
+
+    for (const ex of examples) {
+      it(`${ex.input} → ${ex.expected.riskType}`, () => {
+        const draft = createSkillDraftFromUserGoal(ex.input);
+        expect(draft.riskType).toBe(ex.expected.riskType);
+        if (ex.expected.isReadOnly !== undefined) {
+          expect(draft.isReadOnly).toBe(ex.expected.isReadOnly);
+        }
+        if (ex.expected.requiresUserConfirmation !== undefined) {
+          expect(draft.requiresUserConfirmation).toBe(ex.expected.requiresUserConfirmation);
+        }
+        if (ex.expected.reviewStatus !== undefined) {
+          expect(draft.reviewStatus).toBe(ex.expected.reviewStatus);
+        }
+      });
+    }
   });
 });
