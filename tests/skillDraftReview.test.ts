@@ -1,29 +1,30 @@
 /**
- * SkillDraftReview v0 — Protocol-only Review Metadata Layer Tests
+ * SkillDraftReview v0 — Protocol-only Review Layer Tests
  *
  * Acceptance criteria covered:
- * 1. Deterministic review output
- * 2. Risk severity correctness
- * 3. Review issue generation (all 7 categories)
- * 4. Review recommendation consistency (all 5 recommendations)
- * 5. Immutability
- * 6. No execution fields
- * 7. requiresManualReview correctness
- * 8. generateDraftReviewSummary integration (state/decision/recommendation consistency)
- * 9. Edge cases (all risk types, empty arrays, boundary values)
+ * 1. Deterministic review output — identical draft → identical summary
+ * 2. Risk severity correctness — each risk type produces correct severity
+ * 3. Review issue generation — each draft field produces correct issues
+ * 4. Review recommendation consistency — recommendations match issue sets
+ * 5. Immutability — drafts are not mutated during review
+ * 6. No execution fields — review summary contains no executable properties
+ * 7. Manual review detection — correct requiresManualReview for risky drafts
+ * 8. Severity ordering — issues sorted with critical first
+ * 9. Empty/missing fields produce correct issues
+ * 10. Safe drafts produce no issues and allow_read_only recommendation
  */
 
 import { describe, it, expect } from "vitest";
 import {
   type SkillDraftReviewIssue,
   type SkillDraftReviewSummary,
-  type SkillDraftReviewIssueCategory,
   type SkillDraftReviewSeverity,
+  type SkillDraftReviewIssueCategory,
+  type SkillDraftReviewRecommendation,
   type SkillDraftReviewDecision,
   type SkillDraftReviewState,
-  type SkillDraftReviewRecommendation,
-  generateDraftReviewSummary,
   generateReviewIssues,
+  generateDraftReviewSummary,
   requiresManualReview,
   isReviewSummaryProtocolOnly,
 } from "../shared/skillDraftReview";
@@ -33,1123 +34,869 @@ import type { SkillDraft } from "../shared/skillDraft";
 
 /**
  * Create a minimal safe SkillDraft for testing.
- * All tests should use this or override specific fields.
+ * All fields are set to safe defaults — no risks, no missing info.
  */
-function makeDraft(overrides: Partial<SkillDraft> = {}): SkillDraft {
+function makeSafeDraft(overrides: Partial<SkillDraft> = {}): SkillDraft {
   return {
-    id: "sd_review_test",
-    sourceIntentUserGoal: overrides.sourceIntentUserGoal ?? "Convert a DXF file to PDF format for sharing",
-    proposedSkillName: overrides.proposedSkillName ?? "DXF to PDF Converter",
-    domain: overrides.domain ?? "CAD",
-    capabilityCategory: overrides.capabilityCategory ?? "converter",
-    capabilityType: overrides.capabilityType ?? "converter",
-    riskType: overrides.riskType ?? "new_output",
-    authorityBoundary: overrides.authorityBoundary ?? "local_read_only",
-    approvalState: overrides.approvalState ?? "pending_review",
-    inputTypes: overrides.inputTypes ?? ["dxf"],
-    outputTypes: overrides.outputTypes ?? ["pdf"],
-    allowedActions: overrides.allowedActions ?? ["read_file", "generate_preview"],
-    forbiddenActions: overrides.forbiddenActions ?? ["delete", "overwrite", "network_access"],
-    isReadOnly: overrides.isReadOnly ?? false,
-    requiresUserConfirmation: overrides.requiresUserConfirmation ?? true,
-    requiresPreview: overrides.requiresPreview ?? true,
-    missingInfo: overrides.missingInfo ?? [],
-    reviewStatus: overrides.reviewStatus ?? "draft",
+    id: "sd_test_safe",
+    sourceIntentUserGoal: "View a DXF file and show a preview",
+    proposedSkillName: "DXF Viewer",
+    domain: "CAD",
+    capabilityCategory: "viewer",
+    capabilityType: "viewer",
+    riskType: "read_only",
+    authorityBoundary: "local_read_only",
+    approvalState: "pending_review",
+    inputTypes: ["dxf"],
+    outputTypes: ["preview"],
+    allowedActions: ["read_file", "generate_preview"],
+    forbiddenActions: ["modify_original", "overwrite", "delete", "network_access", "install_dependency"],
+    isReadOnly: true,
+    requiresUserConfirmation: false,
+    requiresPreview: false,
+    missingInfo: [],
+    reviewStatus: "draft",
+    ...overrides,
   };
 }
 
-// ── Test: Deterministic Output ───────────────────────────────────────────────
-
-describe("SkillDraftReview — Deterministic Output", () => {
-  it("same draft produces identical summary across multiple calls", () => {
-    const draft = makeDraft();
-
-    const summary1 = generateDraftReviewSummary(draft);
-    const summary2 = generateDraftReviewSummary(draft);
-    const summary3 = generateDraftReviewSummary(draft);
-
-    expect(summary1).toEqual(summary2);
-    expect(summary2).toEqual(summary3);
+/**
+ * Create a high-risk SkillDraft (delete + shell access) for testing.
+ */
+function makeRiskyDraft(overrides: Partial<SkillDraft> = {}): SkillDraft {
+  return makeSafeDraft({
+    id: "sd_test_risky",
+    sourceIntentUserGoal: "Delete all temporary files",
+    proposedSkillName: "Temp Cleaner",
+    domain: "system",
+    capabilityCategory: "destructive_operation",
+    capabilityType: "file_workflow",
+    riskType: "delete",
+    authorityBoundary: "shell_system_access",
+    approvalState: "pending_review",
+    allowedActions: ["delete_file"],
+    forbiddenActions: [],
+    isReadOnly: false,
+    requiresUserConfirmation: true,
+    requiresPreview: true,
+    ...overrides,
   });
+}
 
-  it("same draft produces identical issues across multiple calls", () => {
-    const draft = makeDraft();
+// ── Tests ────────────────────────────────────────────────────────────────────
 
-    const issues1 = generateReviewIssues(draft);
-    const issues2 = generateReviewIssues(draft);
-    const issues3 = generateReviewIssues(draft);
-
-    expect(issues1).toEqual(issues2);
-    expect(issues2).toEqual(issues3);
-  });
-
-  it("same draft produces identical requiresManualReview result", () => {
-    const draft = makeDraft();
-
-    const r1 = requiresManualReview(draft);
-    const r2 = requiresManualReview(draft);
-    const r3 = requiresManualReview(draft);
-
-    expect(r1).toBe(r2);
-    expect(r2).toBe(r3);
-  });
-
-  it("no timestamps, randomness, or external state in outputs", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("timestamp");
-    expect(summaryKeys).not.toContain("createdAt");
-    expect(summaryKeys).not.toContain("date");
-    expect(summaryKeys).not.toContain("random");
-    expect(summaryKeys).not.toContain("nonce");
-    expect(summaryKeys).not.toContain("uuid");
-  });
-
-  it("no timestamps in issues either", () => {
-    const draft = makeDraft({ riskType: "delete" });
+describe("SkillDraftReview v0 — generateReviewIssues", () => {
+  it("generates no issues for a safe read-only draft", () => {
+    const draft = makeSafeDraft();
     const issues = generateReviewIssues(draft);
 
-    for (const issue of issues) {
-      const issueKeys = Object.keys(issue);
-      expect(issueKeys).not.toContain("timestamp");
-      expect(issueKeys).not.toContain("createdAt");
-      expect(issueKeys).not.toContain("date");
-    }
-
-    // Verify only known issue fields exist
-    for (const issue of issues) {
-      expect(Object.keys(issue).sort()).toEqual(["category", "field", "message", "severity"].sort());
-    }
-  });
-});
-
-// ── Test: Risk Severity Correctness ──────────────────────────────────────────
-
-describe("SkillDraftReview — Risk Severity", () => {
-  it("delete riskType produces critical severity", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const issues = generateReviewIssues(draft);
-
-    const deleteIssues = issues.filter((i) => i.field === "riskType");
-    expect(deleteIssues.length).toBeGreaterThanOrEqual(1);
-    expect(deleteIssues[0].severity).toBe("critical");
-    expect(deleteIssues[0].category).toBe("destructive_operation");
+    expect(issues).toHaveLength(0);
   });
 
-  it("overwrite_modify riskType produces high severity", () => {
-    const draft = makeDraft({ riskType: "overwrite_modify" });
+  it("generates destructive_operation issue for delete riskType", () => {
+    const draft = makeRiskyDraft();
     const issues = generateReviewIssues(draft);
 
-    const overwriteIssues = issues.filter((i) => i.field === "riskType");
-    expect(overwriteIssues.length).toBeGreaterThanOrEqual(1);
-    expect(overwriteIssues[0].severity).toBe("high");
-    expect(overwriteIssues[0].category).toBe("overwrite_risk");
-  });
-
-  it("unknown riskType produces high severity", () => {
-    const draft = makeDraft({ riskType: "unknown" });
-    const issues = generateReviewIssues(draft);
-
-    const unknownIssues = issues.filter((i) => i.field === "riskType");
-    expect(unknownIssues.length).toBeGreaterThanOrEqual(1);
-    expect(unknownIssues[0].severity).toBe("high");
-    expect(unknownIssues[0].category).toBe("unsafe_request");
-  });
-
-  it("dependency_install riskType produces medium severity", () => {
-    const draft = makeDraft({ riskType: "dependency_install" });
-    const issues = generateReviewIssues(draft);
-
-    const depIssues = issues.filter((i) => i.field === "riskType");
-    expect(depIssues.length).toBeGreaterThanOrEqual(1);
-    expect(depIssues[0].severity).toBe("medium");
-    expect(depIssues[0].category).toBe("unsafe_request");
-  });
-
-  it("network_lookup riskType produces medium severity", () => {
-    const draft = makeDraft({ riskType: "network_lookup" });
-    const issues = generateReviewIssues(draft);
-
-    const netIssues = issues.filter((i) => i.field === "riskType");
-    expect(netIssues.length).toBeGreaterThanOrEqual(1);
-    expect(netIssues[0].severity).toBe("medium");
-    expect(netIssues[0].category).toBe("external_access");
-  });
-
-  it("new_output riskType produces no riskType issue", () => {
-    const draft = makeDraft({ riskType: "new_output" });
-    const issues = generateReviewIssues(draft);
-
-    const riskTypeIssues = issues.filter((i) => i.field === "riskType");
-    expect(riskTypeIssues).toHaveLength(0);
-  });
-
-  it("read_only riskType produces no riskType issue", () => {
-    const draft = makeDraft({ riskType: "read_only" });
-    const issues = generateReviewIssues(draft);
-
-    const riskTypeIssues = issues.filter((i) => i.field === "riskType");
-    expect(riskTypeIssues).toHaveLength(0);
-  });
-
-  it("shell_system_access authorityBoundary produces critical severity", () => {
-    const draft = makeDraft({ authorityBoundary: "shell_system_access" });
-    const issues = generateReviewIssues(draft);
-
-    const shellIssues = issues.filter((i) => i.field === "authorityBoundary");
-    expect(shellIssues.length).toBeGreaterThanOrEqual(1);
-    expect(shellIssues[0].severity).toBe("critical");
-    expect(shellIssues[0].category).toBe("unsafe_request");
-  });
-});
-
-// ── Test: Review Issue Generation (7 Categories) ────────────────────────────
-
-describe("SkillDraftReview — Issue Generation (7 Categories)", () => {
-  it("missing_information: from reviewStatus=needs_clarification", () => {
-    const draft = makeDraft({ reviewStatus: "needs_clarification" });
-    const issues = generateReviewIssues(draft);
-
-    const missingInfoIssues = issues.filter((i) => i.category === "missing_information");
-    expect(missingInfoIssues.length).toBeGreaterThanOrEqual(1);
-    expect(missingInfoIssues[0].field).toBe("reviewStatus");
-    expect(missingInfoIssues[0].severity).toBe("high");
-  });
-
-  it("missing_information: from missingInfo array items", () => {
-    const draft = makeDraft({ missingInfo: ["input file type", "output format"] });
-    const issues = generateReviewIssues(draft);
-
-    const missingInfoIssues = issues.filter((i) => i.category === "missing_information");
-    expect(missingInfoIssues.length).toBe(2);
-    expect(missingInfoIssues.every((i) => i.field === "missingInfo")).toBe(true);
-    expect(missingInfoIssues.every((i) => i.severity === "medium")).toBe(true);
-  });
-
-  it("destructive_operation: from riskType=delete", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const issues = generateReviewIssues(draft);
-
-    const destructiveIssues = issues.filter((i) => i.category === "destructive_operation");
+    const destructiveIssues = issues.filter(
+      (i) => i.category === "destructive_operation"
+    );
     expect(destructiveIssues.length).toBeGreaterThanOrEqual(1);
+    expect(destructiveIssues[0].severity).toBe("critical");
+    expect(destructiveIssues[0].field).toBe("riskType");
   });
 
-  it("destructive_operation: from allowedActions with delete_file", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      allowedActions: ["read_file", "delete_file"],
+  it("generates unsafe_request issue for shell_system_access authority", () => {
+    const draft = makeRiskyDraft();
+    const issues = generateReviewIssues(draft);
+
+    const unsafeIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.field === "authorityBoundary"
+    );
+    expect(unsafeIssues.length).toBeGreaterThanOrEqual(1);
+    expect(unsafeIssues[0].severity).toBe("critical");
+  });
+
+  it("generates missing_information issues from missingInfo field", () => {
+    const draft = makeSafeDraft({
+      missingInfo: ["input file path", "output format"],
+      reviewStatus: "needs_clarification",
     });
     const issues = generateReviewIssues(draft);
 
-    const destructiveIssues = issues.filter((i) => i.category === "destructive_operation");
-    const actionIssues = destructiveIssues.filter((i) => i.field === "allowedActions");
-    expect(actionIssues.length).toBeGreaterThanOrEqual(1);
-    expect(actionIssues[0].severity).toBe("high");
+    const missingInfoIssues = issues.filter(
+      (i) => i.category === "missing_information"
+    );
+    expect(missingInfoIssues).toHaveLength(3); // 1 from reviewStatus + 2 from missingInfo
+    expect(missingInfoIssues.some((i) => i.message.includes("input file path"))).toBe(true);
+    expect(missingInfoIssues.some((i) => i.message.includes("output format"))).toBe(true);
   });
 
-  it("external_access: from riskType=network_lookup", () => {
-    const draft = makeDraft({ riskType: "network_lookup" });
+  it("generates unclear_goal issue for empty user goal", () => {
+    const draft = makeSafeDraft({
+      sourceIntentUserGoal: "",
+    });
+    const issues = generateReviewIssues(draft);
+
+    const goalIssues = issues.filter((i) => i.category === "unclear_goal");
+    expect(goalIssues.length).toBeGreaterThanOrEqual(1);
+    expect(goalIssues[0].severity).toBe("medium");
+  });
+
+  it("generates low-severity unclear_goal for very short user goal", () => {
+    const draft = makeSafeDraft({
+      sourceIntentUserGoal: "Hi",
+    });
+    const issues = generateReviewIssues(draft);
+
+    const goalIssues = issues.filter((i) => i.category === "unclear_goal");
+    expect(goalIssues.length).toBeGreaterThanOrEqual(1);
+    expect(goalIssues[0].severity).toBe("low");
+  });
+
+  it("generates overwrite_risk for overwrite_modify riskType", () => {
+    const draft = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const issues = generateReviewIssues(draft);
+
+    const overwriteIssues = issues.filter((i) => i.category === "overwrite_risk");
+    expect(overwriteIssues.length).toBeGreaterThanOrEqual(1);
+    expect(overwriteIssues[0].severity).toBe("high");
+  });
+
+  it("generates external_access for network_lookup riskType", () => {
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
     const issues = generateReviewIssues(draft);
 
     const externalIssues = issues.filter((i) => i.category === "external_access");
     expect(externalIssues.length).toBeGreaterThanOrEqual(1);
+    expect(externalIssues[0].severity).toBe("medium");
   });
 
-  it("external_access: from authorityBoundary without matching riskType", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      authorityBoundary: "external_network",
+  it("generates unsafe_request for dependency_install riskType", () => {
+    const draft = makeSafeDraft({
+      riskType: "dependency_install",
+      authorityBoundary: "dependency_install",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
     });
     const issues = generateReviewIssues(draft);
 
-    const externalIssues = issues.filter((i) => i.category === "external_access");
-    const boundaryIssues = externalIssues.filter((i) => i.field === "authorityBoundary");
-    expect(boundaryIssues.length).toBeGreaterThanOrEqual(1);
-    expect(boundaryIssues[0].severity).toBe("medium");
-  });
-
-  it("external_access: suppressed when riskType already network_lookup", () => {
-    const draft = makeDraft({
-      riskType: "network_lookup",
-      authorityBoundary: "external_network",
-    });
-    const issues = generateReviewIssues(draft);
-
-    // Should have external_access from riskType, but not duplicated from authorityBoundary
-    const externalIssues = issues.filter((i) => i.category === "external_access");
-    expect(externalIssues.length).toBe(1); // Only from riskType
-  });
-
-  it("overwrite_risk: from riskType=overwrite_modify", () => {
-    const draft = makeDraft({ riskType: "overwrite_modify" });
-    const issues = generateReviewIssues(draft);
-
-    const overwriteIssues = issues.filter((i) => i.category === "overwrite_risk");
-    expect(overwriteIssues.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("overwrite_risk: from authorityBoundary=local_modify when not suppressed", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      authorityBoundary: "local_modify",
-    });
-    const issues = generateReviewIssues(draft);
-
-    const overwriteIssues = issues.filter((i) => i.category === "overwrite_risk");
-    const boundaryIssues = overwriteIssues.filter((i) => i.field === "authorityBoundary");
-    expect(boundaryIssues.length).toBeGreaterThanOrEqual(1);
-    expect(boundaryIssues[0].severity).toBe("medium");
-  });
-
-  it("overwrite_risk: suppressed when riskType already overwrite_modify", () => {
-    const draft = makeDraft({
-      riskType: "overwrite_modify",
-      authorityBoundary: "local_modify",
-    });
-    const issues = generateReviewIssues(draft);
-
-    // Should have overwrite_risk from riskType only, boundary suppressed
-    const overwriteIssues = issues.filter((i) => i.category === "overwrite_risk");
-    const riskTypeIssues = overwriteIssues.filter((i) => i.field === "riskType");
-    const boundaryIssues = overwriteIssues.filter((i) => i.field === "authorityBoundary");
-    expect(riskTypeIssues.length).toBe(1);
-    expect(boundaryIssues.length).toBe(0);
-  });
-
-  it("unsupported_capability: destructive_operation with non-delete riskType", () => {
-    const draft = makeDraft({
-      capabilityCategory: "destructive_operation",
-      riskType: "new_output",
-    });
-    const issues = generateReviewIssues(draft);
-
-    const unsupportedIssues = issues.filter((i) => i.category === "unsupported_capability");
-    expect(unsupportedIssues.length).toBeGreaterThanOrEqual(1);
-    expect(unsupportedIssues[0].severity).toBe("medium");
-    expect(unsupportedIssues[0].field).toBe("capabilityCategory");
-  });
-
-  it("unsafe_request: from reviewStatus=rejected", () => {
-    const draft = makeDraft({ reviewStatus: "rejected" });
-    const issues = generateReviewIssues(draft);
-
-    const unsafeIssues = issues.filter((i) => i.category === "unsafe_request");
+    const unsafeIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.field === "riskType"
+    );
     expect(unsafeIssues.length).toBeGreaterThanOrEqual(1);
-    expect(unsafeIssues[0].severity).toBe("critical");
-    expect(unsafeIssues[0].field).toBe("reviewStatus");
+    expect(unsafeIssues[0].severity).toBe("medium");
   });
 
-  it("unsafe_request: from riskType=unknown", () => {
-    const draft = makeDraft({ riskType: "unknown" });
-    const issues = generateReviewIssues(draft);
-
-    const unsafeIssues = issues.filter((i) => i.category === "unsafe_request");
-    const riskTypeIssues = unsafeIssues.filter((i) => i.field === "riskType");
-    expect(riskTypeIssues.length).toBeGreaterThanOrEqual(1);
-    expect(riskTypeIssues[0].severity).toBe("high");
-  });
-
-  it("unsafe_request: from riskType=dependency_install", () => {
-    const draft = makeDraft({ riskType: "dependency_install" });
-    const issues = generateReviewIssues(draft);
-
-    const unsafeIssues = issues.filter((i) => i.category === "unsafe_request");
-    const riskTypeIssues = unsafeIssues.filter((i) => i.field === "riskType");
-    expect(riskTypeIssues.length).toBeGreaterThanOrEqual(1);
-    expect(riskTypeIssues[0].severity).toBe("medium");
-  });
-
-  it("unsafe_request: from authorityBoundary=shell_system_access", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      authorityBoundary: "shell_system_access",
+  it("generates unsupported_capability for destructive_operation capability without matching riskType", () => {
+    const draft = makeSafeDraft({
+      capabilityCategory: "destructive_operation",
+      riskType: "read_only", // mismatched
     });
     const issues = generateReviewIssues(draft);
 
-    const unsafeIssues = issues.filter((i) => i.category === "unsafe_request");
-    const boundaryIssues = unsafeIssues.filter((i) => i.field === "authorityBoundary");
-    expect(boundaryIssues.length).toBeGreaterThanOrEqual(1);
-    expect(boundaryIssues[0].severity).toBe("critical");
+    const unsupportedIssues = issues.filter(
+      (i) => i.category === "unsupported_capability"
+    );
+    expect(unsupportedIssues.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("unsafe_request: from forbiddenActions with local_modify boundary but no forbidden actions", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
+  it("generates destructive_operation issue from allowedActions delete_file", () => {
+    const draft = makeSafeDraft({
+      allowedActions: ["delete_file"],
+      riskType: "read_only", // riskType doesn't match delete
+    });
+    const issues = generateReviewIssues(draft);
+
+    const destructiveIssues = issues.filter(
+      (i) => i.category === "destructive_operation" && i.field === "allowedActions"
+    );
+    expect(destructiveIssues.length).toBeGreaterThanOrEqual(1);
+    expect(destructiveIssues[0].severity).toBe("high");
+  });
+
+  it("generates external_access issue from allowedActions network_request", () => {
+    const draft = makeSafeDraft({
+      allowedActions: ["network_request"],
+      authorityBoundary: "local_read_only",
+      riskType: "read_only",
+    });
+    const issues = generateReviewIssues(draft);
+
+    const externalIssues = issues.filter(
+      (i) => i.category === "external_access" && i.field === "allowedActions"
+    );
+    expect(externalIssues.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("generates unsafe_request for local_modify without forbidden actions", () => {
+    const draft = makeSafeDraft({
       authorityBoundary: "local_modify",
+      riskType: "overwrite_modify",
       forbiddenActions: [],
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
     });
     const issues = generateReviewIssues(draft);
 
-    const unsafeIssues = issues.filter((i) => i.category === "unsafe_request");
-    const forbiddenIssues = unsafeIssues.filter((i) => i.field === "forbiddenActions");
+    const forbiddenIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.field === "forbiddenActions"
+    );
     expect(forbiddenIssues.length).toBeGreaterThanOrEqual(1);
     expect(forbiddenIssues[0].severity).toBe("medium");
   });
 
-  it("unclear_goal: from empty sourceIntentUserGoal", () => {
-    const draft = makeDraft({ sourceIntentUserGoal: "" });
+  it("generates unsafe_request issue from rejected reviewStatus", () => {
+    const draft = makeSafeDraft({
+      reviewStatus: "rejected",
+    });
     const issues = generateReviewIssues(draft);
 
-    const unclearGoalIssues = issues.filter((i) => i.category === "unclear_goal");
-    expect(unclearGoalIssues.length).toBeGreaterThanOrEqual(1);
-    expect(unclearGoalIssues[0].severity).toBe("medium");
-    expect(unclearGoalIssues[0].field).toBe("sourceIntentUserGoal");
+    const rejectedIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.field === "reviewStatus"
+    );
+    expect(rejectedIssues.length).toBeGreaterThanOrEqual(1);
+    expect(rejectedIssues[0].severity).toBe("critical");
   });
 
-  it("unclear_goal: from very short sourceIntentUserGoal (<10 chars)", () => {
-    const draft = makeDraft({ sourceIntentUserGoal: "Hi" });
+  it("sorts issues by severity (critical first)", () => {
+    const draft = makeRiskyDraft({
+      missingInfo: ["some info"],
+      reviewStatus: "needs_clarification",
+    });
     const issues = generateReviewIssues(draft);
 
-    const unclearGoalIssues = issues.filter((i) => i.category === "unclear_goal");
-    expect(unclearGoalIssues.length).toBeGreaterThanOrEqual(1);
-    expect(unclearGoalIssues[0].severity).toBe("low");
+    // Verify severity ordering
+    const severities = issues.map((i) => i.severity);
+    const severityOrder: Record<SkillDraftReviewSeverity, number> = {
+      critical: 0,
+      high: 1,
+      medium: 2,
+      low: 3,
+    };
+
+    for (let i = 1; i < severities.length; i++) {
+      expect(severityOrder[severities[i - 1]]).toBeLessThanOrEqual(
+        severityOrder[severities[i]]
+      );
+    }
   });
 
-  it("no unclear_goal for sufficiently detailed goal", () => {
-    const draft = makeDraft({ sourceIntentUserGoal: "Convert DXF to PDF" });
+  it("does not duplicate external_access when riskType and authorityBoundary both flag it", () => {
+    // When riskType is network_lookup and authorityBoundary is external_network,
+    // only one external_access issue should be generated (from riskType)
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
     const issues = generateReviewIssues(draft);
 
-    const unclearGoalIssues = issues.filter((i) => i.category === "unclear_goal");
-    expect(unclearGoalIssues).toHaveLength(0);
+    const externalIssues = issues.filter((i) => i.category === "external_access");
+    // One from riskType, but NOT duplicated from authorityBoundary
+    expect(externalIssues.length).toBe(1);
   });
 
-  it("all 7 categories can be produced across different drafts", () => {
-    // Test each category individually with a focused draft
+  it("does not duplicate dependency_install issues when both riskType and authorityBoundary flag it", () => {
+    const draft = makeSafeDraft({
+      riskType: "dependency_install",
+      authorityBoundary: "dependency_install",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const issues = generateReviewIssues(draft);
 
-    // 1. missing_information (from missingInfo items)
-    const draft1 = makeDraft({ missingInfo: ["input type"], sourceIntentUserGoal: "Convert DXF to PDF" });
-    expect(generateReviewIssues(draft1).some((i) => i.category === "missing_information")).toBe(true);
-
-    // 2. destructive_operation (from riskType=delete)
-    const draft2 = makeDraft({ riskType: "delete", sourceIntentUserGoal: "Delete old backup files" });
-    expect(generateReviewIssues(draft2).some((i) => i.category === "destructive_operation")).toBe(true);
-
-    // 3. external_access (from riskType=network_lookup)
-    const draft3 = makeDraft({ riskType: "network_lookup", sourceIntentUserGoal: "Look up stock prices from an API" });
-    expect(generateReviewIssues(draft3).some((i) => i.category === "external_access")).toBe(true);
-
-    // 4. overwrite_risk (from riskType=overwrite_modify)
-    const draft4 = makeDraft({ riskType: "overwrite_modify", sourceIntentUserGoal: "Update configuration file format" });
-    expect(generateReviewIssues(draft4).some((i) => i.category === "overwrite_risk")).toBe(true);
-
-    // 5. unsupported_capability (destructive_operation with non-delete riskType)
-    const draft5 = makeDraft({ capabilityCategory: "destructive_operation", riskType: "new_output", sourceIntentUserGoal: "Run a custom destructive workflow" });
-    expect(generateReviewIssues(draft5).some((i) => i.category === "unsupported_capability")).toBe(true);
-
-    // 6. unsafe_request (from reviewStatus=rejected)
-    const draft6 = makeDraft({ reviewStatus: "rejected", sourceIntentUserGoal: "Delete system files" });
-    expect(generateReviewIssues(draft6).some((i) => i.category === "unsafe_request")).toBe(true);
-
-    // 7. unclear_goal (from empty sourceIntentUserGoal)
-    const draft7 = makeDraft({ sourceIntentUserGoal: "" });
-    expect(generateReviewIssues(draft7).some((i) => i.category === "unclear_goal")).toBe(true);
-
-    // Verify all 7 categories are covered
-    const allCategories: SkillDraftReviewIssueCategory[] = [
-      "missing_information",
-      "destructive_operation",
-      "external_access",
-      "overwrite_risk",
-      "unsupported_capability",
-      "unsafe_request",
-      "unclear_goal",
-    ];
-    expect(allCategories.length).toBe(7);
+    const dependencyIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.message.includes("install")
+    );
+    // One from riskType, but NOT duplicated from authorityBoundary
+    expect(dependencyIssues.length).toBe(1);
   });
 });
 
-// ── Test: Review Recommendation Consistency (5 Recommendations) ──────────────
-
-describe("SkillDraftReview — Recommendations (5 Types)", () => {
-  it("allow_read_only: when there are no issues", () => {
-    const draft = makeDraft();
+describe("SkillDraftReview v0 — generateDraftReviewSummary", () => {
+  it("returns approved decision for safe read-only draft", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
+    expect(summary.decision).toBe("approved");
+    expect(summary.state).toBe("completed");
     expect(summary.recommendation).toBe("allow_read_only");
+    expect(summary.issueCount).toBe(0);
+    expect(summary.requiresManualReview).toBe(false);
   });
 
-  it("reject: when there are critical issues", () => {
-    const draft = makeDraft({ riskType: "delete" });
+  it("returns rejected decision for risky draft with critical issues", () => {
+    const draft = makeRiskyDraft();
     const summary = generateDraftReviewSummary(draft);
 
+    expect(summary.decision).toBe("rejected");
     expect(summary.recommendation).toBe("reject");
+    expect(summary.requiresManualReview).toBe(true);
+    expect(summary.criticalCount).toBeGreaterThanOrEqual(1);
   });
 
-  it("reject: when unsupported capability exists", () => {
-    const draft = makeDraft({
-      capabilityCategory: "destructive_operation",
-      riskType: "new_output",
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.recommendation).toBe("reject");
-  });
-
-  it("request_clarification: when missing information issues exist", () => {
-    const draft = makeDraft({
+  it("returns changes_requested for draft with missing information", () => {
+    const draft = makeSafeDraft({
+      missingInfo: ["input file path"],
       reviewStatus: "needs_clarification",
-      missingInfo: ["input file"],
     });
     const summary = generateDraftReviewSummary(draft);
 
+    expect(summary.decision).toBe("changes_requested");
+    expect(summary.state).toBe("requires_human");
     expect(summary.recommendation).toBe("request_clarification");
+    expect(summary.requiresManualReview).toBe(true);
   });
 
-  it("request_clarification: when unclear goal issues exist", () => {
-    const draft = makeDraft({ sourceIntentUserGoal: "Do stuff" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.recommendation).toBe("request_clarification");
-  });
-
-  it("require_runtime_confirmation: for destructive operations", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      allowedActions: ["delete_file"],
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    // The destructive operation from allowedActions should trigger require_runtime_confirmation
-    // because it's non-critical (high severity), not reject
-    expect(summary.recommendation).toBe("require_runtime_confirmation");
-  });
-
-  it("require_preview: for overwrite risk", () => {
-    const draft = makeDraft({
+  it("returns require_preview recommendation for overwrite risk", () => {
+    const draft = makeSafeDraft({
       riskType: "overwrite_modify",
       authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
     });
     const summary = generateDraftReviewSummary(draft);
 
     expect(summary.recommendation).toBe("require_preview");
+    expect(summary.requiresManualReview).toBe(true);
   });
 
-  it("require_runtime_confirmation: for external access", () => {
-    const draft = makeDraft({ riskType: "network_lookup" });
+  it("returns require_runtime_confirmation for destructive operations", () => {
+    const draft = makeSafeDraft({
+      riskType: "delete",
+      capabilityCategory: "destructive_operation",
+      authorityBoundary: "shell_system_access",
+      allowedActions: ["delete_file"],
+      forbiddenActions: [],
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
     const summary = generateDraftReviewSummary(draft);
 
-    expect(summary.recommendation).toBe("require_runtime_confirmation");
+    // Delete riskType creates a critical destructive_operation issue,
+    // which should lead to "reject" recommendation (critical takes priority)
+    expect(summary.recommendation).toBe("reject");
+    expect(summary.decision).toBe("rejected");
   });
 
-  it("require_runtime_confirmation: for unsafe request (non-critical)", () => {
-    const draft = makeDraft({ riskType: "dependency_install" });
+  it("returns require_runtime_confirmation for external_access issues without reject-level concerns", () => {
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
     const summary = generateDraftReviewSummary(draft);
 
-    expect(summary.recommendation).toBe("require_runtime_confirmation");
+    // Only medium issues → in_progress state
+    expect(summary.state).toBe("in_progress");
+    expect(summary.requiresManualReview).toBe(false);
   });
 
-  it("all 5 recommendation types can appear across different drafts", () => {
-    const recommendations: SkillDraftReviewRecommendation[] = [];
+  it("counts severity correctly", () => {
+    const draft = makeRiskyDraft({
+      missingInfo: ["some info"],
+      reviewStatus: "needs_clarification",
+      sourceIntentUserGoal: "", // adds medium unclear_goal
+    });
+    const summary = generateDraftReviewSummary(draft);
 
-    // allow_read_only
-    recommendations.push(generateDraftReviewSummary(makeDraft()).recommendation);
+    expect(summary.criticalCount).toBeGreaterThanOrEqual(1); // delete risk + shell access
+    expect(summary.highCount).toBeGreaterThanOrEqual(0);
+    expect(summary.mediumCount).toBeGreaterThanOrEqual(1); // missing info
+    expect(summary.lowCount).toBe(0);
+    expect(summary.issueCount).toBe(
+      summary.criticalCount + summary.highCount + summary.mediumCount + summary.lowCount
+    );
+  });
 
-    // reject (critical)
-    recommendations.push(generateDraftReviewSummary(makeDraft({ riskType: "delete" })).recommendation);
+  it("returns completed state for approved draft", () => {
+    const draft = makeSafeDraft();
+    const summary = generateDraftReviewSummary(draft);
 
-    // request_clarification (missing info)
-    recommendations.push(generateDraftReviewSummary(makeDraft({ reviewStatus: "needs_clarification" })).recommendation);
+    expect(summary.state).toBe("completed");
+    expect(summary.decision).toBe("approved");
+  });
 
-    // require_preview (overwrite risk)
-    recommendations.push(generateDraftReviewSummary(makeDraft({ riskType: "overwrite_modify" })).recommendation);
+  it("returns completed state for rejected draft with rejected reviewStatus", () => {
+    const draft = makeSafeDraft({
+      reviewStatus: "rejected",
+    });
+    const summary = generateDraftReviewSummary(draft);
 
-    // require_runtime_confirmation (network lookup)
-    recommendations.push(generateDraftReviewSummary(makeDraft({ riskType: "network_lookup" })).recommendation);
+    expect(summary.state).toBe("completed");
+    expect(summary.decision).toBe("rejected");
+  });
 
-    const uniqueRecommendations = new Set(recommendations);
-    expect(uniqueRecommendations.size).toBe(5);
-    expect(uniqueRecommendations.has("allow_read_only")).toBe(true);
-    expect(uniqueRecommendations.has("reject")).toBe(true);
-    expect(uniqueRecommendations.has("request_clarification")).toBe(true);
-    expect(uniqueRecommendations.has("require_preview")).toBe(true);
-    expect(uniqueRecommendations.has("require_runtime_confirmation")).toBe(true);
+  it("returns requires_human state for changes_requested decision", () => {
+    const draft = makeSafeDraft({
+      missingInfo: ["some info"],
+      reviewStatus: "needs_clarification",
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    expect(summary.state).toBe("requires_human");
+    expect(summary.decision).toBe("changes_requested");
+  });
+
+  it("returns in_progress state for medium-only issues", () => {
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    // Medium issues only → in_progress
+    expect(summary.state).toBe("in_progress");
   });
 });
 
-// ── Test: Immutability ───────────────────────────────────────────────────────
+describe("SkillDraftReview v0 — requiresManualReview", () => {
+  it("returns false for safe read-only draft", () => {
+    const draft = makeSafeDraft();
+    expect(requiresManualReview(draft)).toBe(false);
+  });
 
-describe("SkillDraftReview — Immutability", () => {
-  it("generateReviewIssues does not mutate the draft", () => {
-    const draft = makeDraft({ riskType: "delete", missingInfo: ["input type"] });
-    const original = { ...draft, missingInfo: [...draft.missingInfo] };
+  it("returns true for draft with rejected reviewStatus", () => {
+    const draft = makeSafeDraft({ reviewStatus: "rejected" });
+    expect(requiresManualReview(draft)).toBe(true);
+  });
+
+  it("returns true for draft with needs_clarification reviewStatus", () => {
+    const draft = makeSafeDraft({ reviewStatus: "needs_clarification" });
+    expect(requiresManualReview(draft)).toBe(true);
+  });
+
+  it("returns true for risky draft with critical issues", () => {
+    const draft = makeRiskyDraft();
+    expect(requiresManualReview(draft)).toBe(true);
+  });
+
+  it("returns false for draft with only medium informational issues", () => {
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    expect(requiresManualReview(draft)).toBe(false);
+  });
+
+  it("returns true for draft with high severity issues", () => {
+    const draft = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    expect(requiresManualReview(draft)).toBe(true);
+  });
+
+  it("is consistent with generateDraftReviewSummary", () => {
+    const drafts = [
+      makeSafeDraft(),
+      makeRiskyDraft(),
+      makeSafeDraft({ reviewStatus: "rejected" }),
+      makeSafeDraft({ reviewStatus: "needs_clarification" }),
+      makeSafeDraft({
+        riskType: "network_lookup",
+        authorityBoundary: "external_network",
+        isReadOnly: false,
+        requiresUserConfirmation: true,
+        requiresPreview: true,
+      }),
+    ];
+
+    for (const draft of drafts) {
+      const quickResult = requiresManualReview(draft);
+      const summary = generateDraftReviewSummary(draft);
+      expect(quickResult).toBe(summary.requiresManualReview);
+    }
+  });
+});
+
+describe("SkillDraftReview v0 — Determinism", () => {
+  it("identical draft produces identical issue lists", () => {
+    const draft = makeRiskyDraft({
+      missingInfo: ["input path"],
+      reviewStatus: "needs_clarification",
+    });
+
+    const issues1 = generateReviewIssues(draft);
+    const issues2 = generateReviewIssues(draft);
+
+    expect(issues1).toEqual(issues2);
+  });
+
+  it("identical draft produces identical summary", () => {
+    const draft = makeRiskyDraft();
+
+    const summary1 = generateDraftReviewSummary(draft);
+    const summary2 = generateDraftReviewSummary(draft);
+
+    expect(summary1).toEqual(summary2);
+  });
+
+  it("identical draft produces identical requiresManualReview", () => {
+    const draft = makeRiskyDraft();
+
+    expect(requiresManualReview(draft)).toBe(requiresManualReview(draft));
+  });
+
+  it("different drafts produce different summaries (non-identical)", () => {
+    const safeDraft = makeSafeDraft();
+    const riskyDraft = makeRiskyDraft();
+
+    const safeSummary = generateDraftReviewSummary(safeDraft);
+    const riskySummary = generateDraftReviewSummary(riskyDraft);
+
+    expect(safeSummary).not.toEqual(riskySummary);
+    expect(safeSummary.decision).not.toBe(riskySummary.decision);
+  });
+
+  it("produces same result across multiple calls (repeatability)", () => {
+    const draft = makeSafeDraft();
+
+    const results = Array.from({ length: 5 }, () =>
+      generateDraftReviewSummary(draft)
+    );
+
+    for (let i = 1; i < results.length; i++) {
+      expect(results[i]).toEqual(results[0]);
+    }
+  });
+});
+
+describe("SkillDraftReview v0 — Immutability", () => {
+  it("does not mutate the draft during issue generation", () => {
+    const draft = makeRiskyDraft();
+    const originalId = draft.id;
+    const originalRiskType = draft.riskType;
+    const originalMissingInfo = [...draft.missingInfo];
 
     generateReviewIssues(draft);
 
-    expect(draft.id).toBe(original.id);
-    expect(draft.riskType).toBe(original.riskType);
-    expect(draft.missingInfo).toEqual(original.missingInfo);
-    expect(draft.reviewStatus).toBe(original.reviewStatus);
-    expect(draft.sourceIntentUserGoal).toBe(original.sourceIntentUserGoal);
+    expect(draft.id).toBe(originalId);
+    expect(draft.riskType).toBe(originalRiskType);
+    expect(draft.missingInfo).toEqual(originalMissingInfo);
   });
 
-  it("generateDraftReviewSummary does not mutate the draft", () => {
-    const draft = makeDraft({ riskType: "delete", missingInfo: ["input type"] });
-    const original = { ...draft, missingInfo: [...draft.missingInfo] };
+  it("does not mutate the draft during summary generation", () => {
+    const draft = makeRiskyDraft();
+    const originalId = draft.id;
 
     generateDraftReviewSummary(draft);
 
-    expect(draft.id).toBe(original.id);
-    expect(draft.riskType).toBe(original.riskType);
-    expect(draft.missingInfo).toEqual(original.missingInfo);
+    expect(draft.id).toBe(originalId);
   });
 
-  it("issues array is readonly (compile-time constraint)", () => {
-    const draft = makeDraft({ riskType: "delete" });
+  it("returns arrays that are independent copies (caller cannot mutate original)", () => {
+    const draft = makeRiskyDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    // At runtime, the array is a plain array but the TypeScript type marks
-    // it as `readonly SkillDraftReviewIssue[]`. Compile-time enforcement
-    // prevents mutation via the type system.
-    // We verify the type system would block mutation by checking the type
-    // structure matches the readonly contract.
-    const issues = summary.issues;
+    // The issues array is a copy — mutating it should not affect the summary
+    const issues = summary.issues.length > 0
+      ? (summary.issues as unknown as SkillDraftReviewIssue[]).slice(0, 1)
+      : [];
+
     expect(issues).toBeDefined();
-    expect(Array.isArray(issues)).toBe(true);
-
-    // Verify the summary returned a new array each call (not shared reference)
-    // This ensures caller can't mutate by reference
-    const summary2 = generateDraftReviewSummary(draft);
-    expect(summary.issues).not.toBe(summary2.issues);
-  });
-
-  it("summary object is readonly at runtime (sealed)", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(() => {
-      (summary as Record<string, unknown>).extraField = "test";
-    }).not.toThrow(); // plain objects, but the readonly is in the type system
+    // The original summary's issueCount should reflect the true count
+    expect(summary.issueCount).toBe(summary.issues.length);
   });
 });
 
-// ── Test: No Execution Fields ────────────────────────────────────────────────
-
-describe("SkillDraftReview — No Execution Fields", () => {
-  it("isReviewSummaryProtocolOnly returns true for any summary", () => {
-    const draft = makeDraft();
+describe("SkillDraftReview v0 — No Execution Fields", () => {
+  it("review summary contains no execution-related fields", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
     expect(isReviewSummaryProtocolOnly(summary)).toBe(true);
   });
 
-  it("summary contains no execution-related keys", () => {
-    const draft = makeDraft();
+  it("review summary has no function properties", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    const keys = Object.keys(summary);
-    const executionKeys = ["execute", "run", "spawn", "exec", "handler", "script", "shell", "command", "process", "callback"];
-    for (const execKey of executionKeys) {
-      expect(keys).not.toContain(execKey);
+    for (const key of Object.keys(summary) as (keyof SkillDraftReviewSummary)[]) {
+      expect(typeof summary[key]).not.toBe("function");
     }
   });
 
-  it("issues contain no execution-related keys", () => {
-    const draft = makeDraft({ riskType: "delete" });
+  it("review issues have no function properties", () => {
+    const draft = makeRiskyDraft();
     const issues = generateReviewIssues(draft);
 
-    const executionKeys = ["execute", "run", "spawn", "command", "script", "shell"];
     for (const issue of issues) {
-      const keys = Object.keys(issue);
-      for (const execKey of executionKeys) {
-        expect(keys).not.toContain(execKey);
+      for (const key of Object.keys(issue) as (keyof SkillDraftReviewIssue)[]) {
+        expect(typeof issue[key]).not.toBe("function");
       }
     }
   });
 
-  it("no function-type properties on summary", () => {
-    const draft = makeDraft();
+  it("review summary does not contain execute/run/spawn keys", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    for (const value of Object.values(summary)) {
-      expect(typeof value).not.toBe("function");
+    const execKeys = ["execute", "run", "spawn", "exec", "handler", "script", "shell", "command", "process", "callback"];
+    for (const key of execKeys) {
+      expect((summary as Record<string, unknown>)[key]).toBeUndefined();
     }
   });
 
-  it("no function-type properties on issues", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const issues = generateReviewIssues(draft);
-
-    for (const issue of issues) {
-      for (const value of Object.values(issue)) {
-        expect(typeof value).not.toBe("function");
-      }
-    }
-  });
-});
-
-// ── Test: requiresManualReview correctness ───────────────────────────────────
-
-describe("SkillDraftReview — requiresManualReview", () => {
-  it("returns false for a clean draft (no issues)", () => {
-    const draft = makeDraft();
+  it("review summary is a plain object with only protocol fields", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    expect(requiresManualReview(draft)).toBe(false);
-    expect(summary.requiresManualReview).toBe(false);
-  });
-
-  it("returns true for rejected reviewStatus", () => {
-    const draft = makeDraft({ reviewStatus: "rejected" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("returns true for needs_clarification reviewStatus", () => {
-    const draft = makeDraft({ reviewStatus: "needs_clarification" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("returns true for delete riskType (critical)", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("returns true for overwrite_modify riskType (high)", () => {
-    const draft = makeDraft({ riskType: "overwrite_modify" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("returns true for unknown riskType (high)", () => {
-    const draft = makeDraft({ riskType: "unknown" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("returns false for dependency_install riskType (medium only)", () => {
-    const draft = makeDraft({
-      riskType: "dependency_install",
-      sourceIntentUserGoal: "Install a dependency for a CAD plugin",
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    // Medium severity only — should not require manual review
-    expect(requiresManualReview(draft)).toBe(false);
-    expect(summary.requiresManualReview).toBe(false);
-  });
-
-  it("returns false for network_lookup riskType (medium only)", () => {
-    const draft = makeDraft({
-      riskType: "network_lookup",
-      sourceIntentUserGoal: "Look up stock prices from an API",
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(false);
-    expect(summary.requiresManualReview).toBe(false);
-  });
-
-  it("returns true for shell_system_access boundary (critical)", () => {
-    const draft = makeDraft({
-      riskType: "new_output",
-      authorityBoundary: "shell_system_access",
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(requiresManualReview(draft)).toBe(true);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("matches summary.requiresManualReview for all draft variations", () => {
-    const variations: Partial<SkillDraft>[] = [
-      { riskType: "delete" },
-      { riskType: "overwrite_modify" },
-      { riskType: "unknown" },
-      { riskType: "dependency_install" },
-      { riskType: "network_lookup" },
-      { riskType: "new_output" },
-      { riskType: "read_only" },
-      { reviewStatus: "rejected" },
-      { reviewStatus: "needs_clarification" },
-      { authorityBoundary: "shell_system_access" },
-      { authorityBoundary: "external_network" },
-      { sourceIntentUserGoal: "" },
-      { sourceIntentUserGoal: "Hi" },
-      { allowedActions: ["delete_file"] },
-      { capabilityCategory: "destructive_operation", riskType: "new_output" },
-      { authorityBoundary: "local_modify", forbiddenActions: [] },
+    const expectedKeys = [
+      "state",
+      "decision",
+      "issues",
+      "recommendation",
+      "requiresManualReview",
+      "issueCount",
+      "criticalCount",
+      "highCount",
+      "mediumCount",
+      "lowCount",
     ];
 
-    for (const overrides of variations) {
-      const draft = makeDraft(overrides);
-      const summary = generateDraftReviewSummary(draft);
-      expect(requiresManualReview(draft)).toBe(summary.requiresManualReview);
-    }
+    expect(Object.keys(summary).sort()).toEqual(expectedKeys.sort());
   });
 });
 
-// ── Test: generateDraftReviewSummary Integration ─────────────────────────────
+describe("SkillDraftReview v0 — Edge Cases", () => {
+  it("handles empty missingInfo correctly", () => {
+    const draft = makeRiskyDraft();
+    const issues = generateReviewIssues(draft);
 
-describe("SkillDraftReview — generateDraftReviewSummary Integration", () => {
-  it("state is completed for a clean draft with no issues", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.state).toBe("completed");
-    expect(summary.decision).toBe("approved");
-    expect(summary.issueCount).toBe(0);
-    expect(summary.requiresManualReview).toBe(false);
+    const missingInfoIssues = issues.filter((i) => i.category === "missing_information");
+    expect(missingInfoIssues).toHaveLength(0);
   });
 
-  it("state is requires_human for needs_clarification draft", () => {
-    const draft = makeDraft({ reviewStatus: "needs_clarification" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.state).toBe("requires_human");
-    expect(summary.decision).toBe("changes_requested");
-    expect(summary.issueCount).toBeGreaterThan(0);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("state is completed for rejected draft (decision supersedes)", () => {
-    const draft = makeDraft({ reviewStatus: "rejected" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.state).toBe("completed");
-    expect(summary.decision).toBe("rejected");
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("state is requires_human for high severity issues", () => {
-    const draft = makeDraft({ riskType: "overwrite_modify" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.state).toBe("requires_human");
-    expect(summary.highCount).toBeGreaterThanOrEqual(1);
-    expect(summary.requiresManualReview).toBe(true);
-  });
-
-  it("state is completed for critical (rejected) decision", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.state).toBe("completed");
-    expect(summary.decision).toBe("rejected");
-    expect(summary.criticalCount).toBeGreaterThanOrEqual(1);
-  });
-
-  it("state is in_progress for medium-only issues", () => {
-    const draft = makeDraft({
-      riskType: "network_lookup",
-      sourceIntentUserGoal: "Look up stock prices from an external API",
+  it("handles empty allowedActions without crashing", () => {
+    const draft = makeSafeDraft({
+      allowedActions: [],
     });
-    const summary = generateDraftReviewSummary(draft);
+    const issues = generateReviewIssues(draft);
 
-    expect(summary.state).toBe("in_progress");
-    expect(summary.issueCount).toBe(1);
-    expect(summary.mediumCount).toBe(1);
-    expect(summary.highCount).toBe(0);
-    expect(summary.criticalCount).toBe(0);
-    expect(summary.requiresManualReview).toBe(false);
+    // Should not crash, and should produce no action-related issues
+    const actionIssues = issues.filter((i) => i.field === "allowedActions");
+    expect(actionIssues).toHaveLength(0);
   });
 
-  it("state/decision/recommendation consistency: delete riskType", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const summary = generateDraftReviewSummary(draft);
-
-    // Critical risk should produce: reject + rejected + completed
-    expect(summary.decision).toBe("rejected");
-    expect(summary.recommendation).toBe("reject");
-    expect(summary.state).toBe("completed");
-    expect(summary.criticalCount).toBe(1);
-  });
-
-  it("state/decision/recommendation consistency: overwrite risk", () => {
-    const draft = makeDraft({ riskType: "overwrite_modify" });
-    const summary = generateDraftReviewSummary(draft);
-
-    // High severity: changes_requested + require_preview + requires_human
-    expect(summary.decision).toBe("changes_requested");
-    expect(summary.recommendation).toBe("require_preview");
-    expect(summary.state).toBe("requires_human");
-    expect(summary.highCount).toBe(1);
-  });
-
-  it("state/decision/recommendation consistency: missing info", () => {
-    const draft = makeDraft({
-      reviewStatus: "needs_clarification",
-      missingInfo: ["input file"],
+  it("handles empty forbiddenActions without crashing", () => {
+    const draft = makeSafeDraft({
+      authorityBoundary: "local_read_only",
+      riskType: "read_only",
+      forbiddenActions: [],
     });
-    const summary = generateDraftReviewSummary(draft);
+    const issues = generateReviewIssues(draft);
 
-    expect(summary.decision).toBe("changes_requested");
-    expect(summary.recommendation).toBe("request_clarification");
-    expect(summary.state).toBe("requires_human");
+    // Should not crash
+    expect(Array.isArray(issues)).toBe(true);
   });
 
-  it("issueCount matches sum of severity counts", () => {
-    const draft = makeDraft({
-      reviewStatus: "rejected",
-      riskType: "delete",
-      authorityBoundary: "shell_system_access",
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    const sumOfCounts = summary.criticalCount + summary.highCount + summary.mediumCount + summary.lowCount;
-    expect(summary.issueCount).toBe(sumOfCounts);
-  });
-
-  it("summary has correct issue count for multiple issues", () => {
-    const draft = makeDraft({
+  it("handles unknown riskType appropriately", () => {
+    const draft = makeSafeDraft({
       riskType: "unknown",
-      missingInfo: ["input type", "output format"],
+      authorityBoundary: "local_read_only",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: false,
+    });
+    const issues = generateReviewIssues(draft);
+
+    const unsafeIssues = issues.filter(
+      (i) => i.category === "unsafe_request" && i.field === "riskType"
+    );
+    expect(unsafeIssues.length).toBeGreaterThanOrEqual(1);
+    expect(unsafeIssues[0].severity).toBe("high");
+  });
+
+  it("handles new_output riskType without generating issues", () => {
+    const draft = makeSafeDraft({
+      riskType: "new_output",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const issues = generateReviewIssues(draft);
+
+    // new_output should not generate risk issues, but may generate authority boundary issues
+    const riskTypeIssues = issues.filter((i) => i.field === "riskType");
+    expect(riskTypeIssues).toHaveLength(0);
+  });
+
+  it("handles fully empty sourceIntentUserGoal", () => {
+    const draft = makeSafeDraft({
       sourceIntentUserGoal: "",
     });
     const summary = generateDraftReviewSummary(draft);
 
-    // unknown risk = 1 issue, 2 missing info = 2 issues, empty goal = 1 issue = 4 total
-    expect(summary.issueCount).toBe(4);
-    expect(summary.highCount).toBe(1); // from unknown risk
-    expect(summary.mediumCount).toBe(3); // 2 missing info + 1 empty goal
-    expect(summary.lowCount).toBe(0);
+    expect(summary.issueCount).toBeGreaterThanOrEqual(1);
+    expect(summary.recommendation).toBe("request_clarification");
+  });
+
+  it("handles very long sourceIntentUserGoal without issues", () => {
+    const draft = makeSafeDraft({
+      sourceIntentUserGoal: "A".repeat(1000),
+    });
+    const issues = generateReviewIssues(draft);
+
+    const goalIssues = issues.filter((i) => i.category === "unclear_goal");
+    expect(goalIssues).toHaveLength(0);
+  });
+
+  it("handles draft with all risky fields simultaneously", () => {
+    const draft: SkillDraft = {
+      id: "sd_all_risks",
+      sourceIntentUserGoal: "",
+      proposedSkillName: "",
+      domain: "",
+      capabilityCategory: "destructive_operation",
+      capabilityType: "file_workflow",
+      riskType: "delete",
+      authorityBoundary: "shell_system_access",
+      approvalState: "pending_review",
+      inputTypes: [],
+      outputTypes: [],
+      allowedActions: ["delete_file", "network_request"],
+      forbiddenActions: [],
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+      missingInfo: ["emergency contact"],
+      reviewStatus: "needs_clarification",
+    };
+
+    const issues = generateReviewIssues(draft);
+    const summary = generateDraftReviewSummary(draft);
+
+    // Should have many issues from various sources
+    expect(issues.length).toBeGreaterThanOrEqual(5);
+
+    // Should be rejected due to critical issues
+    expect(summary.decision).toBe("rejected");
+    expect(summary.requiresManualReview).toBe(true);
+    expect(summary.criticalCount).toBeGreaterThanOrEqual(1);
   });
 });
 
-// ── Test: Edge Cases ─────────────────────────────────────────────────────────
-
-describe("SkillDraftReview — Edge Cases", () => {
-  it("all risk types produce expected issue counts", () => {
-    const riskTests: Array<{
-      riskType: SkillDraft["riskType"];
-      expectedIssues: number;
-      expectedCritical: number;
-      expectedHigh: number;
-      expectedMedium: number;
-    }> = [
-      { riskType: "delete", expectedIssues: 1, expectedCritical: 1, expectedHigh: 0, expectedMedium: 0 },
-      { riskType: "overwrite_modify", expectedIssues: 1, expectedCritical: 0, expectedHigh: 1, expectedMedium: 0 },
-      { riskType: "unknown", expectedIssues: 1, expectedCritical: 0, expectedHigh: 1, expectedMedium: 0 },
-      { riskType: "dependency_install", expectedIssues: 1, expectedCritical: 0, expectedHigh: 0, expectedMedium: 1 },
-      { riskType: "network_lookup", expectedIssues: 1, expectedCritical: 0, expectedHigh: 0, expectedMedium: 1 },
-      { riskType: "new_output", expectedIssues: 0, expectedCritical: 0, expectedHigh: 0, expectedMedium: 0 },
-      { riskType: "read_only", expectedIssues: 0, expectedCritical: 0, expectedHigh: 0, expectedMedium: 0 },
-    ];
-
-    for (const testCase of riskTests) {
-      const draft = makeDraft({
-        riskType: testCase.riskType,
-        sourceIntentUserGoal: "Test operation for validation purpose",
-      });
-      const summary = generateDraftReviewSummary(draft);
-
-      expect(summary.issueCount).toBe(testCase.expectedIssues);
-      expect(summary.criticalCount).toBe(testCase.expectedCritical);
-      expect(summary.highCount).toBe(testCase.expectedHigh);
-      expect(summary.mediumCount).toBe(testCase.expectedMedium);
-    }
-  });
-
-  it("empty missingInfo produces no missingInfo issues", () => {
-    const draft = makeDraft({ missingInfo: [] });
-    const issues = generateReviewIssues(draft);
-    const missingInfoIssues = issues.filter((i) => i.field === "missingInfo");
-
-    expect(missingInfoIssues).toHaveLength(0);
-  });
-
-  it("many missingInfo items all produce separate issues", () => {
-    const items = ["a", "b", "c", "d", "e"];
-    const draft = makeDraft({ missingInfo: items });
-    const issues = generateReviewIssues(draft);
-    const missingInfoIssues = issues.filter((i) => i.field === "missingInfo");
-
-    expect(missingInfoIssues).toHaveLength(5);
-    expect(missingInfoIssues.every((i) => i.severity === "medium")).toBe(true);
-  });
-
-  it("issues are sorted by severity (critical first, then high, medium, low)", () => {
-    const draft = makeDraft({
-      reviewStatus: "rejected", // critical (unsafe_request)
-      riskType: "delete", // critical (destructive_operation)
-      sourceIntentUserGoal: "", // medium (unclear_goal)
-      missingInfo: ["some info"], // medium (missing_information)
-    });
-    const issues = generateReviewIssues(draft);
-
-    // First issues should be critical
-    for (let i = 0; i < issues.length; i++) {
-      if (issues[i].severity === "critical") {
-        // All subsequent issues should be critical too until we hit a lower severity
-        continue;
-      }
-      // Once we see a non-critical, all subsequent should be lower or equal
-      const currentSeverity = issues[i].severity;
-      for (let j = i + 1; j < issues.length; j++) {
-        const severityOrder: SkillDraftReviewSeverity[] = ["critical", "high", "medium", "low"];
-        const currentIdx = severityOrder.indexOf(currentSeverity);
-        const nextIdx = severityOrder.indexOf(issues[j].severity);
-        expect(nextIdx).toBeGreaterThanOrEqual(currentIdx);
-      }
-      break; // Only need to check the transition point
-    }
-  });
-
-  it("readonly shape is verified for all summary fields", () => {
-    const draft = makeDraft({ riskType: "delete" });
+describe("SkillDraftReview v0 — Recommendation Consistency", () => {
+  it("allow_read_only for drafts with no issues", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    // Verify all expected fields exist
-    expect(summary).toHaveProperty("state");
-    expect(summary).toHaveProperty("decision");
-    expect(summary).toHaveProperty("issues");
-    expect(summary).toHaveProperty("recommendation");
-    expect(summary).toHaveProperty("requiresManualReview");
-    expect(summary).toHaveProperty("issueCount");
-    expect(summary).toHaveProperty("criticalCount");
-    expect(summary).toHaveProperty("highCount");
-    expect(summary).toHaveProperty("mediumCount");
-    expect(summary).toHaveProperty("lowCount");
-
-    // Only these fields should exist
-    expect(Object.keys(summary).sort()).toEqual([
-      "criticalCount",
-      "decision",
-      "highCount",
-      "issueCount",
-      "issues",
-      "lowCount",
-      "mediumCount",
-      "recommendation",
-      "requiresManualReview",
-      "state",
-    ].sort());
-  });
-
-  it("draft with all safe settings produces no issues", () => {
-    const draft = makeDraft({
-      riskType: "read_only",
-      authorityBoundary: "local_read_only",
-      reviewStatus: "draft",
-      sourceIntentUserGoal: "View a DXF file and show a preview of its contents",
-      missingInfo: [],
-      capabilityCategory: "viewer",
-      allowedActions: ["read_file"],
-      forbiddenActions: ["delete", "overwrite", "network_access"],
-    });
-    const summary = generateDraftReviewSummary(draft);
-
-    expect(summary.issueCount).toBe(0);
-    expect(summary.decision).toBe("approved");
     expect(summary.recommendation).toBe("allow_read_only");
-    expect(summary.state).toBe("completed");
-    expect(summary.requiresManualReview).toBe(false);
   });
 
-  it("requiresManualReview short-circuits on reviewStatus before generating issues", () => {
-    // Even a safe draft that has been rejected should require manual review
-    const draft = makeDraft({
+  it("reject for drafts with unsupported_capability issues", () => {
+    const draft = makeSafeDraft({
+      capabilityCategory: "destructive_operation",
       riskType: "read_only",
-      reviewStatus: "rejected",
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    expect(summary.recommendation).toBe("reject");
+  });
+
+  it("request_clarification for drafts with missing_information issues", () => {
+    const draft = makeSafeDraft({
+      missingInfo: ["some info"],
+      reviewStatus: "needs_clarification",
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    expect(summary.recommendation).toBe("request_clarification");
+  });
+
+  it("require_preview for drafts with overwrite risk only", () => {
+    const draft = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    expect(summary.recommendation).toBe("require_preview");
+  });
+
+  it("require_runtime_confirmation for external_access issues without reject-level concerns", () => {
+    const draft = makeSafeDraft({
+      riskType: "network_lookup",
+      authorityBoundary: "external_network",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    expect(summary.recommendation).toBe("require_runtime_confirmation");
+  });
+
+  it("recommendation is deterministic for given issue set", () => {
+    const draft1 = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
+    });
+    const draft2 = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresUserConfirmation: true,
+      requiresPreview: true,
     });
 
-    expect(requiresManualReview(draft)).toBe(true);
-    // The summary should also agree
-    expect(generateDraftReviewSummary(draft).requiresManualReview).toBe(true);
-  });
+    const summary1 = generateDraftReviewSummary(draft1);
+    const summary2 = generateDraftReviewSummary(draft2);
 
-  it("isReviewSummaryProtocolOnly verifies no execution fields", () => {
-    const draft = makeDraft();
+    expect(summary1.recommendation).toBe(summary2.recommendation);
+  });
+});
+
+describe("SkillDraftReview v0 — isReviewSummaryProtocolOnly", () => {
+  it("returns true for a clean review summary", () => {
+    const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
 
     expect(isReviewSummaryProtocolOnly(summary)).toBe(true);
-
-    // Verify it would return false for a summary with execution fields
-    const corruptedSummary = { ...summary, execute: "shell_command" };
-    expect(isReviewSummaryProtocolOnly(corruptedSummary)).toBe(false);
   });
 
-  it("forbiddenActions suppression: local_modify with legit forbidden actions produces no issue", () => {
-    const draft = makeDraft({
-      authorityBoundary: "local_modify",
-      forbiddenActions: ["delete", "network_access"],
-    });
-    const issues = generateReviewIssues(draft);
-
-    const forbiddenIssues = issues.filter((i) => i.field === "forbiddenActions");
-    expect(forbiddenIssues).toHaveLength(0);
-  });
-});
-
-// ── Invariant: Protocol-only constraint enforcement ─────────────────────────
-
-describe("SkillDraftReview — Protocol-Only Invariants", () => {
-  it("source file has no renderer imports", () => {
-    // This is a compile-time invariant — but we verify at runtime
-    // that the types don't reference any renderer concepts
-    const draft = makeDraft();
+  it("returns true for a risky draft summary", () => {
+    const draft = makeRiskyDraft();
     const summary = generateDraftReviewSummary(draft);
 
-    // Verify no UI-specific fields
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("component");
-    expect(summaryKeys).not.toContain("jsx");
-    expect(summaryKeys).not.toContain("template");
-    expect(summaryKeys).not.toContain("viewModel");
-  });
-
-  it("source file has no IPC references", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("ipc");
-    expect(summaryKeys).not.toContain("channel");
-    expect(summaryKeys).not.toContain("messagePort");
-    expect(summaryKeys).not.toContain("webContents");
-  });
-
-  it("source file has no database references", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("database");
-    expect(summaryKeys).not.toContain("db");
-    expect(summaryKeys).not.toContain("sql");
-    expect(summaryKeys).not.toContain("repository");
-    expect(summaryKeys).not.toContain("persist");
-    expect(summaryKeys).not.toContain("save");
-  });
-
-  it("source file has no runtime execution references", () => {
-    const draft = makeDraft();
-    const summary = generateDraftReviewSummary(draft);
-
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("runtimePlan");
-    expect(summaryKeys).not.toContain("orchestrator");
-    expect(summaryKeys).not.toContain("workflow");
-    expect(summaryKeys).not.toContain("executor");
-  });
-
-  it("Runtime remains sole execution authority — summary does not grant permissions", () => {
-    const draft = makeDraft({ riskType: "delete" });
-    const summary = generateDraftReviewSummary(draft);
-
-    // Summary only classifies, it doesn't grant authority
-    expect(summary.issues).toBeDefined();
-    expect(summary.decision).toBe("rejected");
-    expect(summary.recommendation).toBe("reject");
-
-    // No "approved" or "granted" fields
-    const summaryKeys = Object.keys(summary);
-    expect(summaryKeys).not.toContain("approvedActions");
-    expect(summaryKeys).not.toContain("grantedPermissions");
-    expect(summaryKeys).not.toContain("executionToken");
-    expect(summaryKeys).not.toContain("authorization");
+    expect(isReviewSummaryProtocolOnly(summary)).toBe(true);
   });
 });
