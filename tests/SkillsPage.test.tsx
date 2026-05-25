@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SkillsPage } from "../renderer/SkillsPage";
 import { filterAndSortSkills, scoreSkillMatch } from "../renderer/components/skills/skillSearchMatcher";
 import { expandSearchQuery, normalizeSearchText } from "../renderer/components/skills/skillSearchNormalizer";
@@ -796,5 +797,251 @@ describe("SkillsPage", () => {
     // The dock sits inside the card's right side without changing card height
     expect(screen.getByText("产品思考框架")).toBeDefined();
     expect(screen.getByText("删除请求")).toBeDefined();
+  });
+
+  // ── Skill card body click opens default dock ──
+  it("clicking card body opens default action dock", async () => {
+    mockProjectList.mockResolvedValue([]);
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Click the card body (the product thinking framework card)
+    const cardBody = screen.getByText("产品思考框架");
+    await act(async () => {
+      fireEvent.click(cardBody);
+    });
+
+    // Default dock should be visible
+    expect(screen.getByText("管理")).toBeDefined();
+    expect(screen.getByText("加到工作区")).toBeDefined();
+    expect(screen.getByText("打开")).toBeDefined();
+    expect(screen.getByText("删除请求")).toBeDefined();
+    expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
+  });
+
+  it("clicking card body does NOT call the open handler", async () => {
+    mockProjectList.mockResolvedValue([]);
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const cardBody = screen.getByText("产品思考框架");
+    await act(async () => {
+      fireEvent.click(cardBody);
+    });
+
+    // Only card body click should open dock, not trigger project creation
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  // ── Manage mode: only management actions ──
+  it("manage mode shows only: 返回 重命名 修改分类 ×", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Open default dock via "..." button
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    // Click "管理" to enter management mode
+    await act(async () => {
+      fireEvent.click(screen.getByText("管理"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Should show management actions
+    expect(screen.getByText("返回")).toBeDefined();
+    expect(screen.getByText("重命名")).toBeDefined();
+    expect(screen.getByText("修改分类")).toBeDefined();
+    expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
+
+    // Should NOT show default actions
+    expect(screen.queryByText("打开")).toBeNull();
+    expect(screen.queryByText("加到工作区")).toBeNull();
+    expect(screen.queryByText("删除请求")).toBeNull();
+    expect(screen.queryByText("新建工作区卡片")).toBeNull();
+    expect(screen.queryByText("添加到已有工作区")).toBeNull();
+  });
+
+  // ── Workspace-reference mode: only workspace actions ──
+  it("workspace-reference mode shows only: 返回 新建工作区卡片 添加到已有工作区 ×", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    // Click "加到工作区" to enter workspace-reference mode
+    await act(async () => {
+      fireEvent.click(screen.getByText("加到工作区"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Should show workspace-reference actions
+    expect(screen.getByText("返回")).toBeDefined();
+    expect(screen.getByText("新建工作区卡片")).toBeDefined();
+    expect(screen.getByText("添加到已有工作区")).toBeDefined();
+    expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
+
+    // Should NOT show default/management actions
+    expect(screen.queryByText("打开")).toBeNull();
+    expect(screen.queryByText("管理")).toBeNull();
+    expect(screen.queryByText("删除请求")).toBeNull();
+    expect(screen.queryByText("重命名")).toBeNull();
+    expect(screen.queryByText("修改分类")).toBeNull();
+  });
+
+  // ── 返回 goes back to default dock ──
+  it("clicking 返回 in manage mode returns to default dock", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    // Enter manage mode
+    await act(async () => {
+      fireEvent.click(screen.getByText("管理"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(screen.getByText("重命名")).toBeDefined();
+
+    // Click 返回 to go back to default dock
+    await act(async () => {
+      fireEvent.click(screen.getByText("返回"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Default dock actions should be visible again
+    expect(screen.getByText("管理")).toBeDefined();
+    expect(screen.getByText("加到工作区")).toBeDefined();
+    expect(screen.getByText("打开")).toBeDefined();
+    expect(screen.getByText("删除请求")).toBeDefined();
+
+    // Management-specific actions should be gone
+    expect(screen.queryByText("重命名")).toBeNull();
+    expect(screen.queryByText("修改分类")).toBeNull();
+  });
+
+  it("clicking 返回 in workspace-reference mode returns to default dock", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    // Enter workspace-reference mode
+    await act(async () => {
+      fireEvent.click(screen.getByText("加到工作区"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(screen.getByText("新建工作区卡片")).toBeDefined();
+
+    // Click 返回 to go back to default dock
+    await act(async () => {
+      fireEvent.click(screen.getByText("返回"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Default dock actions should be visible again
+    expect(screen.getByText("管理")).toBeDefined();
+    expect(screen.getByText("加到工作区")).toBeDefined();
+    expect(screen.getByText("打开")).toBeDefined();
+
+    // Workspace-reference actions should be gone
+    expect(screen.queryByText("新建工作区卡片")).toBeNull();
+    expect(screen.queryByText("添加到已有工作区")).toBeNull();
+  });
+
+  // ── Old labels absent ──
+  it("管理 mode does not contain 引用 查看详情 复制", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("管理"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(screen.queryByText("引用")).toBeNull();
+    expect(screen.queryByText("查看详情")).toBeNull();
+    expect(screen.queryByText("复制")).toBeNull();
+  });
+
+  it("workspace-reference mode does not contain 引用 查看详情 复制", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("加到工作区"));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(screen.queryByText("引用")).toBeNull();
+    expect(screen.queryByText("查看详情")).toBeNull();
+    expect(screen.queryByText("复制")).toBeNull();
+  });
+
+  // ── No IPC/runtime imports (reinforced) ──
+  it("does not introduce IPC or runtime imports in SkillCard", async () => {
+    const skillCardContent = await import("../renderer/components/skills/SkillCard?raw");
+    const content = skillCardContent.default as string;
+
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("Runtime");
   });
 });

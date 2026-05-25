@@ -127,7 +127,7 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
     setDockLevel(null);
   }
 
-  function handleOpen() {
+    function handleOpen() {
     onOpen(skill);
     setDockLevel(null);
   }
@@ -135,6 +135,18 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
   function expandTo(e: React.MouseEvent, level: DockLevel) {
     e.stopPropagation();
     setDockLevel(level);
+  }
+
+  function goBackToBase(e: React.MouseEvent) {
+    e.stopPropagation();
+    setDockLevel("base");
+  }
+
+  function handleCardBodyClick() {
+    // Clicking card body opens the default dock
+    if (dockLevel === null) {
+      setDockLevel("base");
+    }
   }
 
   function handleDeleteAction(e: React.MouseEvent) {
@@ -174,7 +186,13 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
         className="group relative rounded-2xl border-zinc-200 bg-white px-4 py-3.5 shadow-sm hover:shadow-md"
         as="div"
       >
-        <div className="flex items-center gap-3.5">
+        <div
+          className="flex cursor-pointer items-center gap-3.5"
+          onClick={handleCardBodyClick}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCardBodyClick(); } }}
+        >
           {/* ── Icon — always visible ── */}
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-500">
             {renderSkillIcon(skill.icon)}
@@ -195,7 +213,7 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
           </div>
 
           {/* ── Right side: "..." or Action Dock ── */}
-          <div className="relative flex shrink-0 items-center">
+          <div className="relative flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
             {dockLevel === null ? (
               /* ── "..." button — hidden by default, shown on card hover ── */
               <button
@@ -209,7 +227,6 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
             ) : (
               /* ── Local Action Dock — slides in from the right ── */
               <div className="animate-dock-in flex items-center gap-1">
-                {/* Always show these top-level actions */}
                 {dockLevel === "base" && (
                   <FirstLevelActions
                     onManage={(e) => expandTo(e, "manage")}
@@ -220,20 +237,16 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
                 )}
                 {dockLevel === "manage" && (
                   <ManageActions
+                    onBack={goBackToBase}
                     onRename={handleRenameAction}
                     onRecategorize={handleRecategorizeAction}
-                    onReference={(e) => expandTo(e, "reference")}
-                    onOpen={handleOpen}
-                    onDelete={handleDeleteAction}
                   />
                 )}
                 {dockLevel === "reference" && (
                   <ReferenceActions
+                    onBack={goBackToBase}
                     onNewWorkspace={handleNewWorkspaceAction}
                     onExistingWorkspace={handleExistingWorkspaceAction}
-                    onManage={(e) => expandTo(e, "manage")}
-                    onOpen={handleOpen}
-                    onDelete={handleDeleteAction}
                   />
                 )}
 
@@ -302,28 +315,23 @@ function FirstLevelActions({
   );
 }
 
-/* ── Manage expansion row ── */
+/* ── Manage mode actions ── */
 function ManageActions({
+  onBack,
   onRename,
   onRecategorize,
-  onReference,
-  onOpen,
-  onDelete,
 }: {
+  onBack: (e: React.MouseEvent) => void;
   onRename: (e: React.MouseEvent) => void;
   onRecategorize: (e: React.MouseEvent) => void;
-  onReference: (e: React.MouseEvent) => void;
-  onOpen: () => void;
-  onDelete: (e: React.MouseEvent) => void;
 }) {
   return (
     <>
       <ActionPill
-        icon={<Trash2 size={12} />}
-        label="删除请求"
-        danger
-        title="删除请求（占位，不会实际删除）"
-        onClick={onDelete}
+        icon={<ChevronRight size={12} />}
+        label="返回"
+        title="返回默认操作"
+        onClick={onBack}
       />
       <div className="mx-1 h-5 w-px bg-zinc-200" />
       <ActionPill
@@ -338,55 +346,29 @@ function ManageActions({
         title="修改 Skill 分类"
         onClick={onRecategorize}
       />
-      <ActionPill
-        icon={<FolderOpen size={12} />}
-        label="加到工作区"
-        suffix={<ChevronRight size={10} />}
-        title="加到工作区"
-        onClick={onReference}
-      />
-      <ActionPill
-        icon={<ExternalLink size={12} />}
-        label="打开"
-        title="打开 Skill 工作区"
-        primary
-        onClick={onOpen}
-      />
     </>
   );
 }
 
-/* ── Reference expansion row ── */
+/* ── Workspace-reference mode actions ── */
 function ReferenceActions({
+  onBack,
   onNewWorkspace,
   onExistingWorkspace,
-  onManage,
-  onOpen,
-  onDelete,
 }: {
+  onBack: (e: React.MouseEvent) => void;
   onNewWorkspace: (e: React.MouseEvent) => void;
   onExistingWorkspace: (e: React.MouseEvent) => void;
-  onManage: (e: React.MouseEvent) => void;
-  onOpen: () => void;
-  onDelete: (e: React.MouseEvent) => void;
 }) {
   return (
     <>
       <ActionPill
-        icon={<Trash2 size={12} />}
-        label="删除请求"
-        danger
-        title="删除请求（占位，不会实际删除）"
-        onClick={onDelete}
+        icon={<ChevronRight size={12} />}
+        label="返回"
+        title="返回默认操作"
+        onClick={onBack}
       />
       <div className="mx-1 h-5 w-px bg-zinc-200" />
-      <ActionPill
-        icon={<Pencil size={12} />}
-        label="管理"
-        suffix={<ChevronRight size={10} />}
-        title="管理名称与分类"
-        onClick={onManage}
-      />
       <ActionPill
         icon={<Plus size={12} />}
         label="新建工作区卡片"
@@ -398,13 +380,6 @@ function ReferenceActions({
         label="添加到已有工作区"
         title="添加到已有工作区（占位）"
         onClick={onExistingWorkspace}
-      />
-      <ActionPill
-        icon={<ExternalLink size={12} />}
-        label="打开"
-        title="打开 Skill 工作区"
-        primary
-        onClick={onOpen}
       />
     </>
   );
