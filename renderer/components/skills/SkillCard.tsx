@@ -1,17 +1,28 @@
-import React, { useEffect, useRef, useState } from "react";
-import { EllipsisVertical, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronRight,
+  Edit3,
+  EllipsisVertical,
+  ExternalLink,
+  FolderOpen,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
-import { Button } from "../ui/button";
 import { WodenCategoryBadge } from "../ui/woden-badge";
 import { WodenCard } from "../ui/woden-card";
-import { SkillCardActionMenu } from "./SkillCardActionMenu";
+
+type DockLevel = "base" | "manage" | "reference";
 
 function renderSkillIcon(icon: string): React.ReactNode {
   const trimmed = icon.trim();
   if (trimmed === "sparkles") {
-    return <Sparkles size={16} className="text-[var(--text-secondary)]" />;
+    return <Sparkles size={16} className="text-zinc-500" />;
   }
-  return <span className="text-base">{trimmed}</span>;
+  return <span className="text-base leading-none">{trimmed}</span>;
 }
 
 interface SkillCardProps {
@@ -21,8 +32,10 @@ interface SkillCardProps {
 }
 
 function getSafeCategory(skill: SkillDefinition): string {
-  const category = (skill as Record<string, unknown>).capabilityCategory as string | undefined;
-  if (!category) return "通用工具";
+  const capabilityCategory = (
+    skill as SkillDefinition & { capabilityCategory?: string }
+  ).capabilityCategory;
+  if (!capabilityCategory) return "通用工具";
 
   const map: Record<string, string> = {
     view: "查看 / 分析",
@@ -36,7 +49,7 @@ function getSafeCategory(skill: SkillDefinition): string {
     utility: "通用工具",
   };
 
-  return map[category.toLowerCase()] ?? "通用工具";
+  return map[capabilityCategory.toLowerCase()] ?? "通用工具";
 }
 
 function formatRelativeTime(dateStr: string | null | undefined): string {
@@ -62,90 +75,373 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
 }
 
 export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [dockLevel, setDockLevel] = useState<DockLevel | null>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
 
   const lastUsed = formatRelativeTime(project?.lastUsedAt ?? null);
   const category = getSafeCategory(skill);
 
+  /* ── Close dock on Escape ── */
   useEffect(() => {
-    if (!menuOpen) return;
+    if (dockLevel === null) return;
 
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") setDockLevel(null);
     };
-
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [menuOpen]);
+  }, [dockLevel]);
 
-  function handleOpenClick(e: React.MouseEvent) {
+  /* ── Close dock on outside click ── */
+  useEffect(() => {
+    if (dockLevel === null) return;
+
+    function handleClickOutside(e: MouseEvent) {
+      if (outerRef.current && !outerRef.current.contains(e.target as Node)) {
+        setDockLevel(null);
+      }
+    }
+
+    const timer = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [dockLevel]);
+
+  function handleMoreClick(e: React.MouseEvent) {
     e.stopPropagation();
-    onOpen(skill);
+    // If dock is already open at any level, close it
+    if (dockLevel !== null) {
+      setDockLevel(null);
+    } else {
+      setDockLevel("base");
+    }
   }
 
-  function handleMenuClick(e: React.MouseEvent) {
+  function closeDock(e: React.MouseEvent) {
     e.stopPropagation();
-    setMenuOpen((prev) => !prev);
+    setDockLevel(null);
+  }
+
+  function handleOpen() {
+    onOpen(skill);
+    setDockLevel(null);
+  }
+
+  function expandTo(e: React.MouseEvent, level: DockLevel) {
+    e.stopPropagation();
+    setDockLevel(level);
+  }
+
+  function handleDeleteAction(e: React.MouseEvent) {
+    e.stopPropagation();
+    // Placeholder — no real delete
+    setDockLevel(null);
+  }
+
+  function handleRenameAction(e: React.MouseEvent) {
+    e.stopPropagation();
+    // Placeholder — no real rename
+    setDockLevel(null);
+  }
+
+  function handleRecategorizeAction(e: React.MouseEvent) {
+    e.stopPropagation();
+    // Placeholder — no real recategorize
+    setDockLevel(null);
+  }
+
+  function handleNewWorkspaceAction(e: React.MouseEvent) {
+    e.stopPropagation();
+    // Placeholder — no real new workspace
+    setDockLevel(null);
+  }
+
+  function handleExistingWorkspaceAction(e: React.MouseEvent) {
+    e.stopPropagation();
+    // Placeholder — no real existing workspace
+    setDockLevel(null);
   }
 
   return (
-    <WodenCard
-      interactive
-      onClick={() => onOpen(skill)}
-      compact
-      className="group relative min-h-[84px] rounded-xl border-zinc-200 bg-white shadow-sm hover:shadow-md"
-      as="div"
-    >
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-[var(--text-secondary)]">
-          {renderSkillIcon(skill.icon)}
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="truncate text-sm font-semibold text-zinc-950">{skill.name}</h3>
-            <WodenCategoryBadge category={category} className="shrink-0" />
+    <div ref={outerRef}>
+      <WodenCard
+        compact
+        className="group relative rounded-2xl border-zinc-200 bg-white px-4 py-3.5 shadow-sm hover:shadow-md"
+        as="div"
+      >
+        <div className="flex items-center gap-3.5">
+          {/* ── Icon — always visible ── */}
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-500">
+            {renderSkillIcon(skill.icon)}
           </div>
-          <p className="line-clamp-1 text-xs text-zinc-500">{skill.description}</p>
-          <p className="text-[11px] text-zinc-400">{lastUsed}</p>
+
+          {/* ── Content — always visible, never changes ── */}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-sm font-semibold leading-5 text-zinc-950">
+                {skill.name}
+              </h3>
+              <WodenCategoryBadge category={category} className="shrink-0" />
+            </div>
+            <p className="mt-1 line-clamp-1 text-xs leading-5 text-zinc-500">
+              {skill.description}
+            </p>
+            <p className="mt-1 text-[11px] text-zinc-400">{lastUsed}</p>
+          </div>
+
+          {/* ── Right side: "..." or Action Dock ── */}
+          <div className="relative flex shrink-0 items-center">
+            {dockLevel === null ? (
+              /* ── "..." button — hidden by default, shown on card hover ── */
+              <button
+                type="button"
+                onClick={handleMoreClick}
+                aria-label="更多操作"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 opacity-0 transition-all duration-150 hover:bg-zinc-100 hover:text-zinc-600 group-hover:opacity-100"
+              >
+                <EllipsisVertical size={14} />
+              </button>
+            ) : (
+              /* ── Local Action Dock — slides in from the right ── */
+              <div className="animate-dock-in flex items-center gap-1">
+                {/* Always show these top-level actions */}
+                {dockLevel === "base" && (
+                  <FirstLevelActions
+                    onManage={(e) => expandTo(e, "manage")}
+                    onReference={(e) => expandTo(e, "reference")}
+                    onDelete={handleDeleteAction}
+                    onOpen={handleOpen}
+                  />
+                )}
+                {dockLevel === "manage" && (
+                  <ManageActions
+                    onRename={handleRenameAction}
+                    onRecategorize={handleRecategorizeAction}
+                    onReference={(e) => expandTo(e, "reference")}
+                    onOpen={handleOpen}
+                    onDelete={handleDeleteAction}
+                  />
+                )}
+                {dockLevel === "reference" && (
+                  <ReferenceActions
+                    onNewWorkspace={handleNewWorkspaceAction}
+                    onExistingWorkspace={handleExistingWorkspaceAction}
+                    onManage={(e) => expandTo(e, "manage")}
+                    onOpen={handleOpen}
+                    onDelete={handleDeleteAction}
+                  />
+                )}
+
+                {/* ── × close button — always at right edge of dock ── */}
+                <button
+                  type="button"
+                  onClick={closeDock}
+                  aria-label="关闭操作栏"
+                  className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+      </WodenCard>
+    </div>
+  );
+}
 
-        <div className="relative flex shrink-0 items-center gap-1.5" ref={menuRef}>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleOpenClick}
-            aria-label={`打开 ${skill.name}`}
-            className="h-8 px-3 text-xs"
-          >
-            打开
-          </Button>
+/* ── First-level actions row ── */
+function FirstLevelActions({
+  onManage,
+  onReference,
+  onDelete,
+  onOpen,
+}: {
+  onManage: (e: React.MouseEvent) => void;
+  onReference: (e: React.MouseEvent) => void;
+  onDelete: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+}) {
+  return (
+    <>
+      <ActionPill
+        icon={<Trash2 size={12} />}
+        label="删除请求"
+        danger
+        title="删除请求（占位，不会实际删除）"
+        onClick={onDelete}
+      />
+      <div className="mx-1 h-5 w-px bg-zinc-200" />
+      <ActionPill
+        icon={<Pencil size={12} />}
+        label="管理"
+        suffix={<ChevronRight size={10} />}
+        title="管理名称与分类"
+        onClick={onManage}
+      />
+      <ActionPill
+        icon={<FolderOpen size={12} />}
+        label="引用"
+        suffix={<ChevronRight size={10} />}
+        title="引用到工作空间"
+        onClick={onReference}
+      />
+      <ActionPill
+        icon={<ExternalLink size={12} />}
+        label="打开"
+        title="打开 Skill 工作区"
+        primary
+        onClick={onOpen}
+      />
+    </>
+  );
+}
 
-          <Button
-            variant="icon"
-            size="icon"
-            onClick={handleMenuClick}
-            aria-label="更多操作"
-            aria-haspopup="true"
-            aria-expanded={menuOpen}
-            className="h-8 w-8"
-          >
-            <EllipsisVertical size={14} />
-          </Button>
+/* ── Manage expansion row ── */
+function ManageActions({
+  onRename,
+  onRecategorize,
+  onReference,
+  onOpen,
+  onDelete,
+}: {
+  onRename: (e: React.MouseEvent) => void;
+  onRecategorize: (e: React.MouseEvent) => void;
+  onReference: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+  onDelete: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <>
+      <ActionPill
+        icon={<Trash2 size={12} />}
+        label="删除请求"
+        danger
+        title="删除请求（占位，不会实际删除）"
+        onClick={onDelete}
+      />
+      <div className="mx-1 h-5 w-px bg-zinc-200" />
+      <ActionPill
+        icon={<Pencil size={12} />}
+        label="重命名"
+        title="重命名 Skill 名称"
+        onClick={onRename}
+      />
+      <ActionPill
+        icon={<Edit3 size={12} />}
+        label="修改分类"
+        title="修改 Skill 分类"
+        onClick={onRecategorize}
+      />
+      <ActionPill
+        icon={<FolderOpen size={12} />}
+        label="引用"
+        suffix={<ChevronRight size={10} />}
+        title="引用到工作空间"
+        onClick={onReference}
+      />
+      <ActionPill
+        icon={<ExternalLink size={12} />}
+        label="打开"
+        title="打开 Skill 工作区"
+        primary
+        onClick={onOpen}
+      />
+    </>
+  );
+}
 
-          {menuOpen && (
-            <SkillCardActionMenu
-              onRename={() => {}}
-              onRecategorize={() => {}}
-              onDuplicate={() => {}}
-              onViewDetails={() => {}}
-              onDeleteRequest={() => {}}
-              onClose={() => setMenuOpen(false)}
-            />
-          )}
-        </div>
-      </div>
-    </WodenCard>
+/* ── Reference expansion row ── */
+function ReferenceActions({
+  onNewWorkspace,
+  onExistingWorkspace,
+  onManage,
+  onOpen,
+  onDelete,
+}: {
+  onNewWorkspace: (e: React.MouseEvent) => void;
+  onExistingWorkspace: (e: React.MouseEvent) => void;
+  onManage: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+  onDelete: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <>
+      <ActionPill
+        icon={<Trash2 size={12} />}
+        label="删除请求"
+        danger
+        title="删除请求（占位，不会实际删除）"
+        onClick={onDelete}
+      />
+      <div className="mx-1 h-5 w-px bg-zinc-200" />
+      <ActionPill
+        icon={<Pencil size={12} />}
+        label="管理"
+        suffix={<ChevronRight size={10} />}
+        title="管理名称与分类"
+        onClick={onManage}
+      />
+      <ActionPill
+        icon={<Plus size={12} />}
+        label="新建工作空间"
+        title="新建工作空间（占位）"
+        onClick={onNewWorkspace}
+      />
+      <ActionPill
+        icon={<FolderOpen size={12} />}
+        label="已有工作空间"
+        title="引用到已有工作空间（占位）"
+        onClick={onExistingWorkspace}
+      />
+      <ActionPill
+        icon={<ExternalLink size={12} />}
+        label="打开"
+        title="打开 Skill 工作区"
+        primary
+        onClick={onOpen}
+      />
+    </>
+  );
+}
+
+/* ── Shared ActionPill component ── */
+function ActionPill({
+  icon,
+  label,
+  suffix,
+  danger,
+  primary,
+  title,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  suffix?: React.ReactNode;
+  danger?: boolean;
+  primary?: boolean;
+  title?: string;
+  onClick: (e: React.MouseEvent) => void;
+}) {
+  let style = "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-800";
+  if (danger) style = "text-red-500 hover:bg-red-50 hover:text-red-600";
+  if (primary) style = "text-blue-600 hover:bg-blue-50 hover:text-blue-700";
+
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${style}`}
+    >
+      {icon}
+      {label}
+      {suffix && <span className="opacity-60">{suffix}</span>}
+    </button>
   );
 }

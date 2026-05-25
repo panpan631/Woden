@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Lightbulb, Plus } from "lucide-react";
+import { Lightbulb, Plus, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
+import { filterAndSortSkills } from "./components/skills/skillSearchMatcher";
 import type { SkillFormState } from "./components/skills/skillPromptBuilder";
-import { WodenCard } from "./components/ui/woden-card";
+import { CategoryManagementPanel } from "./components/skills/CategoryManagementPanel";
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
@@ -18,6 +19,9 @@ export function SkillsPage() {
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
   const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState("全部");
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -29,6 +33,28 @@ export function SkillsPage() {
     }
     return map;
   }, [projects]);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(skills.map((skill) => skill.category).filter(Boolean)));
+    return ["全部", ...unique];
+  }, [skills]);
+
+  const filteredSkills = useMemo(() => {
+    let list = [...skills];
+
+    if (activeCategory !== "全部") {
+      list = list.filter((skill) => skill.category === activeCategory);
+    }
+
+    list = filterAndSortSkills(list, searchQuery);
+
+    list.sort((a, b) => {
+      const aTime = latestProjectBySkill.get(a.id)?.lastUsedAt ?? "";
+      const bTime = latestProjectBySkill.get(b.id)?.lastUsedAt ?? "";
+      return bTime.localeCompare(aTime) || a.name.localeCompare(b.name, "zh-CN");
+    });
+    return list;
+  }, [skills, activeCategory, searchQuery, latestProjectBySkill]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
@@ -136,6 +162,22 @@ export function SkillsPage() {
     }
   }
 
+  function handleCreateSkill() {
+    alert("Skill 创建功能即将提供");
+  }
+
+  function handleCategoryChange(value: string) {
+    if (value === "manage") {
+      setShowCategoryManager(true);
+      return;
+    }
+    setActiveCategory(value);
+  }
+
+  function closeCategoryManager() {
+    setShowCategoryManager(false);
+  }
+
   if (showSkillList) {
     return (
       <WodenPageShell
@@ -144,22 +186,70 @@ export function SkillsPage() {
             icon={<Lightbulb size={15} />}
             title="技能中心"
             subtitle={`共 ${skills.length} 项`}
+            actions={
+              <button
+                type="button"
+                onClick={handleCreateSkill}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800"
+              >
+                <Plus size={14} />
+                + 新建 Skill
+              </button>
+            }
           />
         }
       >
-        <div className="p-6">
-          {loading ? (
-            <WodenEmptyState title="正在加载 Skill..." small />
-          ) : skills.length === 0 ? (
-            <WodenEmptyState
-              title="暂无 Skill"
-              description="安装或添加后会显示在这里。"
-              icon={<Lightbulb size={20} />}
-            />
-          ) : (
-            <div className="mx-auto max-w-3xl space-y-3">
-              <div className="space-y-2">
-                {skills.map((skill) => (
+        <div className="px-6 py-5">
+          <div className="mx-auto max-w-5xl">
+            <div className="mb-3 max-w-4xl rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                  />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜索 Skill..."
+                    aria-label="搜索 Skill"
+                    className="h-9 w-full min-w-[220px] rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <label className="flex h-9 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-600">
+                    <span>分类</span>
+                    <select
+                      value={activeCategory}
+                      onChange={(e) => handleCategoryChange(e.target.value)}
+                      className="bg-transparent text-xs text-zinc-700 outline-none"
+                      aria-label="分类"
+                    >
+                      {categories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                      <option value="manage">管理分类</option>
+                    </select>
+                  </label>
+
+                </div>
+              </div>
+            </div>
+
+            {loading ? (
+              <WodenEmptyState title="正在加载 Skill..." small />
+            ) : filteredSkills.length === 0 ? (
+              <WodenEmptyState
+                title="没有匹配的 Skill"
+                description="换一个关键词试试，或调整分类和筛选条件。"
+                icon={<Lightbulb size={20} />}
+              />
+            ) : (
+              <div className="max-w-4xl space-y-2.5">
+                {filteredSkills.map((skill) => (
                   <SkillCard
                     key={skill.id}
                     skill={skill}
@@ -168,29 +258,8 @@ export function SkillsPage() {
                   />
                 ))}
               </div>
-
-              <WodenCard
-                interactive
-                compact
-                onClick={() => alert("Skill 创建功能即将提供")}
-                className="mt-4"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg)]">
-                    <Plus size={15} className="text-[var(--text-secondary)]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                      + 创建 Skill
-                    </h3>
-                    <p className="truncate text-xs text-[var(--text-secondary)]">
-                      定义并整理一个新的 Skill
-                    </p>
-                  </div>
-                </div>
-              </WodenCard>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {pickerSkill && (
@@ -209,6 +278,13 @@ export function SkillsPage() {
               void handleCreateNewProject(skill);
             }}
             onClose={() => setPickerSkill(null)}
+          />
+        )}
+
+        {showCategoryManager && (
+          <CategoryManagementPanel
+            categories={categories}
+            onClose={closeCategoryManager}
           />
         )}
       </WodenPageShell>

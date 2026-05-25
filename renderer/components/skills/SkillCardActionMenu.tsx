@@ -49,6 +49,7 @@ export function SkillCardActionMenu({
       ref={ref}
       className="absolute right-0 top-full z-50 mt-1 w-40 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] py-1 shadow-lg"
       role="menu"
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="px-1">
         {menuItems.map((item) => {
@@ -65,7 +66,8 @@ export function SkillCardActionMenu({
               key={item.label}
               type="button"
               role="menuitem"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 handler();
                 onClose();
               }}
@@ -84,7 +86,8 @@ export function SkillCardActionMenu({
         <button
           type="button"
           role="menuitem"
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
             onDeleteRequest();
             onClose();
           }}

@@ -179,6 +179,23 @@ button, .btn {
   animation: toast-slide-in 220ms ease-out both;
 }
 
+/* ── Skill card action dock animation ─────────────────────────────── */
+@keyframes dock-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-dock-in {
+  animation: dock-slide-in 150ms ease-out both;
+  pointer-events: auto;
+}
+
 .toast-item.toast-exit {
   animation: toast-fade-out 180ms ease-in both;
 }
