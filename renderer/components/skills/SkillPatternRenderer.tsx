@@ -29,10 +29,12 @@ import { RuntimeEnvironmentValidationPanel } from "./RuntimeEnvironmentValidatio
 import { createUnknownRuntimeEnvironmentValidation } from "../../../shared/runtimeEnvironmentValidation";
 import { readyValidation, warningValidation } from "./runtimeEnvironmentValidationMock";
 import { createPreviewPayloadFromSkill } from "./runtimePreviewPayloadMock";
+import { RuntimeRequestDraftPanel } from "./RuntimeRequestDraftPanel";
+import { safeDraft, warningDraft, blockedDraft, readOnlyDraft } from "./runtimeRequestDraftMock";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type SkillFlowStep = "input" | "preview" | "result" | "summary";
+export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "summary";
 
 export interface SkillPatternRendererProps {
   skill: HubSkillDefinition;
@@ -114,7 +116,7 @@ interface FilePipelineSkeletonProps {
   pattern: SkillRuntimePattern;
 }
 
-/** file_pipeline: file/folder input → Runtime Preview → Environment Validation → Confirmation → Summary */
+/** file_pipeline: file/folder input → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Summary */
 function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [executing, setExecuting] = useState(false);
@@ -122,6 +124,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
   const [summary, setSummary] = useState<ReturnType<typeof buildMockSummary> | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
+  const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((values: SkillFormValues) => {
     setExecuting(true);
@@ -138,7 +141,17 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const handleConfirm = useCallback(() => {
     if (!previewData) return;
     setExecuting(true);
-    // Mock execution
+    // Transition to Runtime Request Draft after confirmation (not directly to summary)
+    setTimeout(() => {
+      setExecuting(false);
+      setStep("draft");
+    }, 300);
+  }, [previewData]);
+
+  const handleDraftProceed = useCallback(() => {
+    if (!previewData) return;
+    setExecuting(true);
+    // Proceed from draft to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
@@ -178,9 +191,6 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             payload={warningConfirmationMock()}
             confirming={executing}
             onConfirm={handleConfirm}
-            onRequirementToggle={(id, acknowledged) => {
-              // UI-local toggle handled internally by the panel
-            }}
           />
 
           <div className="flex items-center gap-2">
@@ -190,6 +200,31 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
             >
               返回修改
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Request Draft — after confirmation, before summary */}
+      {step === "draft" && (
+        <div className="space-y-4">
+          <RuntimeRequestDraftPanel draft={draft} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("preview"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回确认
+            </button>
+            <button
+              type="button"
+              onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
             </button>
           </div>
         </div>
@@ -213,7 +248,7 @@ interface HybridSkeletonProps {
   pattern: SkillRuntimePattern;
 }
 
-/** hybrid: file/knowledge + instruction → AI interpretation → Runtime Preview → Environment Validation → Confirmation → Output */
+/** hybrid: file/knowledge + instruction → AI interpretation → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Output */
 function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [executing, setExecuting] = useState(false);
@@ -222,6 +257,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
   const [summary, setSummary] = useState<ReturnType<typeof buildMockSummary> | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
+  const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((values: SkillFormValues) => {
     setExecuting(true);
@@ -239,6 +275,17 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const handleConfirm = useCallback(() => {
     if (!previewData) return;
     setExecuting(true);
+    // Transition to Runtime Request Draft after confirmation
+    setTimeout(() => {
+      setExecuting(false);
+      setStep("draft");
+    }, 300);
+  }, [previewData]);
+
+  const handleDraftProceed = useCallback(() => {
+    if (!previewData) return;
+    setExecuting(true);
+    // Proceed from draft to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
@@ -298,6 +345,31 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
         </div>
       )}
 
+      {/* Runtime Request Draft — after confirmation, before summary */}
+      {step === "draft" && (
+        <div className="space-y-4">
+          <RuntimeRequestDraftPanel draft={draft} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("preview"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回确认
+            </button>
+            <button
+              type="button"
+              onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {step === "summary" && summary && (
         <ExecutionSummaryPanel summary={summary} />
       )}
@@ -310,12 +382,13 @@ interface LauncherSkeletonProps {
   pattern: SkillRuntimePattern;
 }
 
-/** launcher: status card → environment precheck → Preview → Confirmation → Log/Result */
+/** launcher: status card → environment precheck → Preview → Confirmation → Runtime Request Draft → Log/Result */
 function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
+  const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setExecuting(true);
@@ -329,6 +402,14 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, [skill, pattern]);
 
   const handleConfirm = useCallback(() => {
+    setExecuting(true);
+    setTimeout(() => {
+      setExecuting(false);
+      setStep("draft");
+    }, 300);
+  }, []);
+
+  const handleDraftProceed = useCallback(() => {
     setExecuting(true);
     setTimeout(() => {
       setExecuting(false);
@@ -377,6 +458,31 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
             >
               返回修改
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Request Draft — after confirmation, before summary */}
+      {step === "draft" && (
+        <div className="space-y-4">
+          <RuntimeRequestDraftPanel draft={draft} />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => { setStep("preview"); setError(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回确认
+            </button>
+            <button
+              type="button"
+              onClick={handleDraftProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
             </button>
           </div>
         </div>

@@ -824,3 +824,425 @@ describe("Runtime Confirmation Protocol", () => {
     expect(mock.state).toBe("idle");
   });
 });
+
+// ── Runtime Request Draft tests ──────────────────────────────────────────────
+
+import {
+  createEmptyRuntimeRequestDraft,
+  createMockRuntimeRequestDraft,
+  canRuntimeRequestDraftProceed,
+  hasHighRiskRuntimeRequestDraft,
+  getRuntimeRequestDraftStateLabel,
+  type RuntimeRequestDraft,
+} from "../shared/runtimeRequestDraft";
+import {
+  safeDraft,
+  warningDraft,
+  blockedDraft,
+  readOnlyDraft,
+} from "../renderer/components/skills/runtimeRequestDraftMock";
+import { RuntimeRequestDraftPanel } from "../renderer/components/skills/RuntimeRequestDraftPanel";
+
+describe("Runtime Request Draft", () => {
+  beforeEach(() => {
+    mockGetHubDefinition.mockResolvedValue(mockSkill);
+  });
+
+  // ── 41. Runtime Request Draft appears after confirmation ──────────────────
+  it("Runtime Request Draft appears after confirmation", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    // Acknowledge all blocking requirements so the confirm button is enabled
+    await act(async () => {
+      fireEvent.click(screen.getByText("已确认预览内容"));
+    });
+    await waitFor(() => {
+      // Verify the requirement was acknowledged (progress bar updates)
+      expect(screen.getByText("25%")).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认输出信息"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("50%")).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认环境信息"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("75%")).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认权限范围"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("100%")).toBeDefined();
+    });
+
+    // Now the confirm button should be enabled
+    const confirmButton = screen.getByText("确认");
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    // Wait for draft panel to appear
+    await screen.findByText("Runtime 请求草稿", {}, { timeout: 2000 });
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+  });
+
+  // ── 42. Draft summary renders correctly ───────────────────────────────────
+  it("draft summary renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.getByText("Runtime 请求草稿")).toBeDefined();
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+    // Skill name may be split across elements — check with flexible matcher
+    expect(screen.getByText((content) => content.includes("文件整理助手"))).toBeDefined();
+    // Pattern appears as part of "Pattern: file_pipeline" text — use flexible matcher
+    expect(screen.getByText((content) => content.includes("file_pipeline"))).toBeDefined();
+  });
+
+  // ── 43. Reviewed inputs render correctly ──────────────────────────────────
+  it("reviewed inputs render correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.getByText("输入预览")).toBeDefined();
+    expect(screen.getByText("目标文件夹")).toBeDefined();
+    expect(screen.getByText("输出文件名")).toBeDefined();
+    expect(screen.getByText("/docs/input")).toBeDefined();
+    // "result.docx" appears in both input value and output label — use getAllByText
+    const resultDocxElements = screen.getAllByText("result.docx");
+    expect(resultDocxElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 44. Reviewed outputs render correctly ─────────────────────────────────
+  it("reviewed outputs render correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.getByText("输出预览")).toBeDefined();
+    const resultDocxElements = screen.getAllByText("result.docx");
+    expect(resultDocxElements.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("/docs/output/result.docx")).toBeDefined();
+  });
+
+  // ── 45. Blocked draft renders blocked state ───────────────────────────────
+  it("blocked draft renders blocked state", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={blockedDraft()} />
+      );
+    });
+
+    expect(screen.getByText("Runtime 请求草稿")).toBeDefined();
+    expect(screen.getByText("已阻塞")).toBeDefined();
+  });
+
+  // ── 46. Read-only draft renders correctly ─────────────────────────────────
+  it("read-only draft renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={readOnlyDraft()} />
+      );
+    });
+
+    expect(screen.getByText("Runtime 请求草稿")).toBeDefined();
+    expect(screen.getByText("只读")).toBeDefined();
+  });
+
+  // ── 47. Confirmation completion renders correctly ─────────────────────────
+  it("confirmation completion renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    // "已完成确认" appears as both a badge and a status line — check at least one exists
+    const confirmationElements = screen.getAllByText("已完成确认");
+    expect(confirmationElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 48. Environment validation completion renders correctly ───────────────
+  it("environment validation completion renders correctly", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.getByText("已完成预览")).toBeDefined();
+    // "环境已验证" appears as both a badge and a status line — check at least one exists
+    const envValidationElements = screen.getAllByText("环境已验证");
+    expect(envValidationElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 49. Safe wording appears ──────────────────────────────────────────────
+  it("safe wording appears", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.getByText("Runtime 请求草稿")).toBeDefined();
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+    expect(screen.getByText("尚未真正执行")).toBeDefined();
+    expect(screen.getByText("可进入后续 Runtime 阶段")).toBeDefined();
+    expect(screen.getByText("已完成预览")).toBeDefined();
+    // "已完成确认" appears as both a badge and a status line — check at least one exists
+    const confirmationElements = screen.getAllByText("已完成确认");
+    expect(confirmationElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 50. Unsafe wording absent ─────────────────────────────────────────────
+  it("unsafe wording absent", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    expect(screen.queryByText("Execute")).toBeNull();
+    expect(screen.queryByText("Run")).toBeNull();
+    expect(screen.queryByText("Launch")).toBeNull();
+    expect(screen.queryByText("Install")).toBeNull();
+    expect(screen.queryByText("Auto-run")).toBeNull();
+    expect(screen.queryByText("自动执行")).toBeNull();
+    expect(screen.queryByText("立即运行")).toBeNull();
+    expect(screen.queryByText("自动安装")).toBeNull();
+  });
+
+  // ── 51. Opening Skill does not execute Runtime (draft does not introduce) ─
+  it("opening Skill does not execute Runtime (draft does not introduce execution)", async () => {
+    const executeSpy = vi.fn();
+    (window as any).workspace.skills.execute = executeSpy;
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    // Navigate through to draft
+    await goToPreview();
+
+    // Acknowledge all requirements first
+    await act(async () => {
+      fireEvent.click(screen.getByText("已确认预览内容"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认输出信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认环境信息"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认权限范围"));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("100%")).toBeDefined();
+    });
+
+    const confirmButton = screen.getByText("确认");
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
+
+    await screen.findByText("Runtime 请求草稿", {}, { timeout: 2000 });
+    expect(screen.getByText("当前为草稿阶段")).toBeDefined();
+
+    // "进入后续 Runtime 阶段" appears twice — use getAllByText
+    const proceedButtons = screen.getAllByText("进入后续 Runtime 阶段");
+    expect(proceedButtons.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      fireEvent.click(proceedButtons[0]);
+    });
+
+    // No real Runtime execution
+    expect(executeSpy).not.toHaveBeenCalled();
+  });
+
+  // ── 52. No IPC/runtime imports in RuntimeRequestDraftPanel ────────────────
+  it("does not introduce IPC or runtime imports in RuntimeRequestDraftPanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/RuntimeRequestDraftPanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 53. No IPC/runtime imports in runtimeRequestDraftMock ─────────────────
+  it("does not introduce IPC or runtime imports in runtimeRequestDraftMock", async () => {
+    const content = (
+      await import("../renderer/components/skills/runtimeRequestDraftMock?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 54. shared/runtimeRequestDraft is pure — no Node APIs ─────────────────
+  it("shared/runtimeRequestDraft is pure — no Node APIs", async () => {
+    const content = (
+      await import("../shared/runtimeRequestDraft?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+  });
+
+  // ── 55. No Runtime authority introduced ────────────────────────────────────
+  it("no Runtime authority introduced", async () => {
+    await act(async () => {
+      render(
+        <RuntimeRequestDraftPanel draft={safeDraft()} />
+      );
+    });
+
+    // The draft panel must not have any execute buttons
+    expect(screen.queryByText("执行")).toBeNull();
+    expect(screen.queryByText("运行")).toBeNull();
+    expect(screen.queryByText("启动")).toBeNull();
+    // Should not reference real execution
+    expect(screen.getByText("尚未真正执行")).toBeDefined();
+  });
+});
+
+// ── Runtime Request Draft Protocol tests ─────────────────────────────────────
+
+describe("Runtime Request Draft Protocol", () => {
+  // ── 56. createEmptyRuntimeRequestDraft ────────────────────────────────────
+  it("createEmptyRuntimeRequestDraft returns default empty draft", () => {
+    const draft = createEmptyRuntimeRequestDraft();
+    expect(draft.id).toBe("");
+    expect(draft.skillId).toBe("");
+    expect(draft.skillName).toBe("");
+    expect(draft.pattern).toBe("interactive");
+    expect(draft.state).toBe("draft");
+    expect(draft.riskLevel).toBe("safe");
+    expect(draft.summary).toBe("");
+    expect(draft.inputs).toEqual([]);
+    expect(draft.outputs).toEqual([]);
+    expect(draft.actions).toEqual([]);
+    expect(draft.requiresConfirmation).toBe(false);
+    expect(draft.readOnly).toBe(false);
+    expect(draft.confirmationCompleted).toBe(false);
+    expect(draft.environmentValidated).toBe(false);
+  });
+
+  // ── 57. createMockRuntimeRequestDraft ─────────────────────────────────────
+  it("createMockRuntimeRequestDraft creates a complete draft", () => {
+    const draft = createMockRuntimeRequestDraft();
+    expect(draft.id).toBe("draft-mock-001");
+    expect(draft.skillId).toBe("skill-doc-export");
+    expect(draft.skillName).toBe("文件整理助手");
+    expect(draft.state).toBe("draft");
+    expect(draft.riskLevel).toBe("safe");
+    expect(draft.inputs.length).toBeGreaterThanOrEqual(2);
+    expect(draft.outputs.length).toBeGreaterThanOrEqual(1);
+    expect(draft.actions.length).toBeGreaterThanOrEqual(1);
+    expect(draft.confirmationCompleted).toBe(true);
+    expect(draft.environmentValidated).toBe(true);
+  });
+
+  // ── 58. canRuntimeRequestDraftProceed ─────────────────────────────────────
+  it("canRuntimeRequestDraftProceed returns true for ready draft", () => {
+    const draft = createMockRuntimeRequestDraft();
+    expect(canRuntimeRequestDraftProceed(draft)).toBe(true);
+  });
+
+  it("canRuntimeRequestDraftProceed returns false for blocked draft", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      state: "blocked",
+    };
+    expect(canRuntimeRequestDraftProceed(draft)).toBe(false);
+  });
+
+  it("canRuntimeRequestDraftProceed returns false for draft without confirmation", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      confirmationCompleted: false,
+    };
+    expect(canRuntimeRequestDraftProceed(draft)).toBe(false);
+  });
+
+  // ── 59. hasHighRiskRuntimeRequestDraft ────────────────────────────────────
+  it("hasHighRiskRuntimeRequestDraft returns true for high_risk", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      riskLevel: "high_risk",
+    };
+    expect(hasHighRiskRuntimeRequestDraft(draft)).toBe(true);
+  });
+
+  it("hasHighRiskRuntimeRequestDraft returns true for sensitive", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      riskLevel: "sensitive",
+    };
+    expect(hasHighRiskRuntimeRequestDraft(draft)).toBe(true);
+  });
+
+  it("hasHighRiskRuntimeRequestDraft returns false for safe", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      riskLevel: "safe",
+    };
+    expect(hasHighRiskRuntimeRequestDraft(draft)).toBe(false);
+  });
+
+  it("hasHighRiskRuntimeRequestDraft returns false for review", () => {
+    const draft: RuntimeRequestDraft = {
+      ...createMockRuntimeRequestDraft(),
+      riskLevel: "review",
+    };
+    expect(hasHighRiskRuntimeRequestDraft(draft)).toBe(false);
+  });
+
+  // ── 60. getRuntimeRequestDraftStateLabel ──────────────────────────────────
+  it("getRuntimeRequestDraftStateLabel returns correct labels", () => {
+    expect(getRuntimeRequestDraftStateLabel("draft")).toBe("草稿");
+    expect(getRuntimeRequestDraftStateLabel("reviewed")).toBe("已审查");
+    expect(getRuntimeRequestDraftStateLabel("ready")).toBe("就绪");
+    expect(getRuntimeRequestDraftStateLabel("blocked")).toBe("已阻塞");
+  });
+});
