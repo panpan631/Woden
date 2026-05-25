@@ -286,9 +286,9 @@ function FirstLevelActions({
       />
       <ActionPill
         icon={<FolderOpen size={12} />}
-        label="引用"
+        label="加到工作区"
         suffix={<ChevronRight size={10} />}
-        title="引用到工作空间"
+        title="加到工作区"
         onClick={onReference}
       />
       <ActionPill
@@ -340,9 +340,9 @@ function ManageActions({
       />
       <ActionPill
         icon={<FolderOpen size={12} />}
-        label="引用"
+        label="加到工作区"
         suffix={<ChevronRight size={10} />}
-        title="引用到工作空间"
+        title="加到工作区"
         onClick={onReference}
       />
       <ActionPill
@@ -389,14 +389,14 @@ function ReferenceActions({
       />
       <ActionPill
         icon={<Plus size={12} />}
-        label="新建工作空间"
-        title="新建工作空间（占位）"
+        label="新建工作区卡片"
+        title="新建工作区卡片（占位）"
         onClick={onNewWorkspace}
       />
       <ActionPill
         icon={<FolderOpen size={12} />}
-        label="已有工作空间"
-        title="引用到已有工作空间（占位）"
+        label="添加到已有工作区"
+        title="添加到已有工作区（占位）"
         onClick={onExistingWorkspace}
       />
       <ActionPill

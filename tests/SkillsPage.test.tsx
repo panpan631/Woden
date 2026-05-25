@@ -343,7 +343,7 @@ describe("SkillsPage", () => {
     expect(screen.getByText("管理")).toBeDefined();
   });
 
-  it("local action dock includes 删除请求 管理 引用 打开 and ×", async () => {
+  it("local action dock includes 删除请求 管理 加到工作区 打开 and ×", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -355,7 +355,7 @@ describe("SkillsPage", () => {
 
     expect(screen.getByText("删除请求")).toBeDefined();
     expect(screen.getByText("管理")).toBeDefined();
-    expect(screen.getByText("引用")).toBeDefined();
+    expect(screen.getByText("加到工作区")).toBeDefined();
     expect(screen.getByText("打开")).toBeDefined();
     expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
   });
@@ -401,7 +401,7 @@ describe("SkillsPage", () => {
     expect(screen.getByText("修改分类")).toBeDefined();
   });
 
-  it("clicking 引用 expands dock to show 新建工作空间 and 已有工作空间", async () => {
+  it("clicking 加到工作区 expands dock to show 新建工作区卡片 and 添加到已有工作区", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -411,17 +411,17 @@ describe("SkillsPage", () => {
       fireEvent.click(moreButton);
     });
 
-    // Click 引用 to expand
+    // Click 加到工作区 to expand
     await act(async () => {
-      fireEvent.click(screen.getByText("引用"));
+      fireEvent.click(screen.getByText("加到工作区"));
     });
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    expect(screen.getByText("新建工作空间")).toBeDefined();
-    expect(screen.getByText("已有工作空间")).toBeDefined();
+    expect(screen.getByText("新建工作区卡片")).toBeDefined();
+    expect(screen.getByText("添加到已有工作区")).toBeDefined();
   });
 
   it("查看详情 is absent from actions", async () => {
@@ -450,7 +450,7 @@ describe("SkillsPage", () => {
     expect(screen.queryByText("复制")).toBeNull();
   });
 
-  it("添加到工作区 is absent (renamed to 引用)", async () => {
+  it("引用 is absent (renamed to 加到工作区)", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -460,7 +460,7 @@ describe("SkillsPage", () => {
       fireEvent.click(moreButton);
     });
 
-    expect(screen.queryByText("添加到工作区")).toBeNull();
+    expect(screen.queryByText("引用")).toBeNull();
   });
 
   it("clicking 打开 calls the open handler and navigates to workspace", async () => {
@@ -526,9 +526,9 @@ describe("SkillsPage", () => {
       fireEvent.click(moreButton);
     });
 
-    // Click on 引用 (which is inside the dock)
+    // Click on 加到工作区 (which is inside the dock)
     await act(async () => {
-      fireEvent.click(screen.getByText("引用"));
+      fireEvent.click(screen.getByText("加到工作区"));
     });
 
     expect(mockProjectCreate).not.toHaveBeenCalled();
