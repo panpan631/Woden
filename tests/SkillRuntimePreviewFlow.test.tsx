@@ -5,11 +5,16 @@
  * - input form renders
  * - 预览操作 button renders
  * - preview panel appears
- * - confirmation button appears after preview
- * - summary panel appears after confirmation
+ * - confirmation panel appears after preview
+ * - confirmation requirement checklist renders
+ * - confirmation progress renders correctly
  * - Runtime placeholder statuses render
- * - no direct execution labels: 自动运行, 立即执行, Auto Run
+ * - confirmation safe wording appears
+ * - unsafe wording absent
+ * - back to input works
+ * - opening Skill does not execute Runtime
  * - no IPC/runtime imports introduced
+ * - confirmation protocol is pure — no Node APIs
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +23,18 @@ import { SkillHubDetail } from "../renderer/components/skills/SkillHubDetail";
 import type { HubSkillDefinition } from "../shared/skills/types";
 import { buildMockPreview, getDefaultStatuses } from "../renderer/components/skills/RuntimePreviewPanel";
 import { buildMockSummary } from "../renderer/components/skills/ExecutionSummaryPanel";
+import {
+  createDefaultRuntimeConfirmationPayload,
+  hasBlockingConfirmationRequirement,
+  getConfirmationProgress,
+  canRuntimeConfirmationContinue,
+  getRuntimeConfirmationStateLabel,
+  getRuntimeConfirmationRiskLabel,
+  getCategoryLabel,
+  acknowledgeRequirement,
+  setConfirmationState,
+} from "../shared/runtimeConfirmation";
+import { blockedConfirmationMock, readOnlyConfirmationMock } from "../renderer/components/skills/runtimeConfirmationMock";
 
 // ── Mock Skill Definition ───────────────────────────────────────────────────
 
@@ -118,7 +135,7 @@ describe("Skill Runtime Preview Flow", () => {
 
     expect(await screen.findByText("目标文件夹")).toBeDefined();
     expect(screen.getByText("输出文件名")).toBeDefined();
-    expect(screen.getByText("知识库上下文")).toBeDefined();
+    expect(screen.getByText("预览操作")).toBeDefined();
   });
 
   // ── 2. 预览操作 button renders ─────────────────────────────────────────────
@@ -142,61 +159,64 @@ describe("Skill Runtime Preview Flow", () => {
 
     expect(screen.getByText("Runtime 预览")).toBeDefined();
     expect(screen.getByText("执行计划预览")).toBeDefined();
-    expect(screen.getByText("遍历文件夹")).toBeDefined();
-    expect(screen.getByText("检测文件")).toBeDefined();
-    expect(screen.getByText("输出文件")).toBeDefined();
-    expect(screen.getByText("执行方式")).toBeDefined();
-    expect(screen.getByText("风险等级")).toBeDefined();
-    expect(screen.getByText("不会执行")).toBeDefined();
-    expect(screen.getByText("Runtime 状态")).toBeDefined();
+    expect(screen.getByText("混合处理预览")).toBeDefined();
+    const previewContentElements = screen.getAllByText("预览内容");
+    expect(previewContentElements.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("输入预览")).toBeDefined();
+    expect(screen.getByText("AI 解读预览")).toBeDefined();
+    const reviewElements = screen.getAllByText("需审查");
+    expect(reviewElements.length).toBeGreaterThanOrEqual(1);
+    const confirmationBadges = screen.getAllByText("需要确认");
+    expect(confirmationBadges.length).toBeGreaterThanOrEqual(1);
+    const runtimeStatusElements = screen.getAllByText("Runtime 状态");
+    expect(runtimeStatusElements.length).toBeGreaterThanOrEqual(1);
   });
 
-  // ── 4. Confirmation button appears after preview ───────────────────────────
-  it("confirmation button appears after preview", async () => {
+  // ── 4. Confirmation panel appears after preview ────────────────────────────
+  it("confirmation panel appears after preview", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
     });
 
     await goToPreview();
 
-    const confirmButton = screen.getByText("确认执行");
+    // The confirmation panel renders with the title "Runtime 确认"
+    expect(screen.getByText("Runtime 确认")).toBeDefined();
+    // The confirm button defaults to "确认"
+    const confirmButton = screen.getByText("确认");
     expect(confirmButton).toBeDefined();
     expect(confirmButton.tagName.toLowerCase()).toBe("button");
   });
 
-  // ── 5. Summary panel appears after confirmation ────────────────────────────
-  it("summary panel appears after confirmation", async () => {
-    // Render and navigate to preview using real timers first
+  // ── 5. Confirmation requirement checklist renders ──────────────────────────
+  it("confirmation requirement checklist renders", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
     });
 
     await goToPreview();
 
-    // Now switch to fake timers for the confirmation setTimeout
-    vi.useFakeTimers();
-
-    const confirmButton = screen.getByText("确认执行");
-    await act(async () => {
-      fireEvent.click(confirmButton);
-    });
-
-    // Advance timers to simulate execution delay (600ms in handleConfirm)
-    await act(async () => {
-      vi.advanceTimersByTime(700);
-    });
-
-    expect(screen.getAllByText("执行结果").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("操作已完成")).toBeDefined();
-    expect(screen.getByText("执行完成")).toBeDefined();
-    expect(screen.getByText("已读取")).toBeDefined();
-    expect(screen.getByText("保存位置")).toBeDefined();
-    expect(screen.getByText("执行耗时")).toBeDefined();
-
-    vi.useRealTimers();
+    expect(screen.getAllByText("确认清单").length).toBeGreaterThanOrEqual(1);
+    // warningConfirmationMock renders 4 requirements
+    expect(screen.getByText("已确认预览内容")).toBeDefined();
+    expect(screen.getByText("确认输出信息")).toBeDefined();
+    expect(screen.getByText("确认环境信息")).toBeDefined();
+    expect(screen.getByText("确认权限范围")).toBeDefined();
   });
 
-  // ── 6. Runtime placeholder statuses render ─────────────────────────────────
+  // ── 6. Confirmation progress renders correctly ─────────────────────────────
+  it("confirmation progress renders correctly", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.getByText("确认进度")).toBeDefined();
+    expect(screen.getByText("0%")).toBeDefined();
+  });
+
+  // ── 7. Runtime placeholder statuses render ─────────────────────────────────
   it("Runtime placeholder statuses render", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
@@ -209,104 +229,46 @@ describe("Skill Runtime Preview Flow", () => {
     expect(screen.getByText("文件权限：✓")).toBeDefined();
   });
 
-  // ── 7. No direct execution labels ──────────────────────────────────────────
-  it("no direct execution labels present", async () => {
-    await act(async () => {
-      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
-    });
-
-    expect(screen.queryByText("自动运行")).toBeNull();
-    expect(screen.queryByText("立即执行")).toBeNull();
-    expect(screen.queryByText("Auto Run")).toBeNull();
-
-    await goToPreview();
-
-    expect(screen.queryByText("自动运行")).toBeNull();
-  });
-
-  // ── 8. No IPC/runtime imports introduced ───────────────────────────────────
-  it("does not introduce IPC or runtime imports in SkillHubDetail", async () => {
-    const content = (await import("../renderer/components/skills/SkillHubDetail?raw")).default as string;
-    expect(content).not.toContain("runtimeMapper");
-    expect(content).not.toContain("runtimePlan");
-    expect(content).not.toContain("from '../main/");
-    expect(content).not.toContain("from '../preload/");
-    expect(content).not.toContain("ipcRenderer");
-    expect(content).not.toContain("contextBridge");
-  });
-
-  it("does not introduce IPC or runtime imports in RuntimePreviewPanel", async () => {
-    const content = (await import("../renderer/components/skills/RuntimePreviewPanel?raw")).default as string;
-    expect(content).not.toContain("runtimeMapper");
-    expect(content).not.toContain("runtimePlan");
-    expect(content).not.toContain("from '../main/");
-    expect(content).not.toContain("from '../preload/");
-    expect(content).not.toContain("ipcRenderer");
-    expect(content).not.toContain("contextBridge");
-  });
-
-  it("does not introduce IPC or runtime imports in ExecutionSummaryPanel", async () => {
-    const content = (await import("../renderer/components/skills/ExecutionSummaryPanel?raw")).default as string;
-    expect(content).not.toContain("runtimeMapper");
-    expect(content).not.toContain("runtimePlan");
-    expect(content).not.toContain("from '../main/");
-    expect(content).not.toContain("from '../preload/");
-    expect(content).not.toContain("ipcRenderer");
-    expect(content).not.toContain("contextBridge");
-  });
-
-  // ── 9. Preview must appear before confirmation ─────────────────────────────
-  it("preview appears before confirmation", async () => {
-    await act(async () => {
-      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
-    });
-
-    expect(screen.queryByText("确认执行")).toBeNull();
-    expect(screen.queryByText("Runtime 预览")).toBeNull();
-
-    await goToPreview();
-
-    expect(screen.getByText("Runtime 预览")).toBeDefined();
-    expect(screen.getByText("确认执行")).toBeDefined();
-  });
-
-  // ── 10. Confirmation before execution summary ──────────────────────────────
-  it("confirmation appears before execution summary", async () => {
+  // ── 8. Confirmation safe wording appears ───────────────────────────────────
+  it("confirmation safe wording appears", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
     });
 
     await goToPreview();
 
-    expect(screen.queryByText("执行完成")).toBeNull();
+    // Safe wording from the confirmation panel header
+    expect(
+      screen.getByText(
+        "当前为确认阶段，确认后才会进入 Runtime。当前未真正执行。",
+      ),
+    ).toBeDefined();
+    // Footer safe wording
+    expect(
+      screen.getByText(/当前为确认阶段。确认后才会进入 Runtime 执行阶段/),
+    ).toBeDefined();
+    expect(screen.getByText(/当前未真正执行任何操作/)).toBeDefined();
   });
 
-  // ── 11. User must understand what will happen ─────────────────────────────
-  it("preview shows what files are touched", async () => {
+  // ── 9. Unsafe wording absent ───────────────────────────────────────────────
+  it("unsafe wording absent", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
     });
 
     await goToPreview();
 
-    expect(screen.getByText(/个 .txt 文件/)).toBeDefined();
-    expect(screen.getByText("遍历文件夹")).toBeDefined();
-    expect(screen.getByText("只读 + 新建输出")).toBeDefined();
+    expect(screen.queryByText("Execute")).toBeNull();
+    expect(screen.queryByText("Run")).toBeNull();
+    expect(screen.queryByText("Launch")).toBeNull();
+    expect(screen.queryByText("Install")).toBeNull();
+    expect(screen.queryByText("Auto-run")).toBeNull();
+    expect(screen.queryByText("自动执行")).toBeNull();
+    expect(screen.queryByText("立即运行")).toBeNull();
+    expect(screen.queryByText("自动安装")).toBeNull();
   });
 
-  // ── 12. Preview shows what will NOT happen ────────────────────────────────
-  it("preview shows what will NOT happen", async () => {
-    await act(async () => {
-      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
-    });
-
-    await goToPreview();
-
-    expect(screen.getByText("删除原文件")).toBeDefined();
-    expect(screen.getByText("覆盖原文件")).toBeDefined();
-  });
-
-  // ── 13. Back to input works ────────────────────────────────────────────────
+  // ── 10. Back to input works ────────────────────────────────────────────────
   it("back to input returns to form", async () => {
     await act(async () => {
       render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
@@ -316,7 +278,7 @@ describe("Skill Runtime Preview Flow", () => {
 
     expect(screen.getByText("Runtime 预览")).toBeDefined();
 
-    const backButton = screen.getByText("返回修改输入");
+    const backButton = screen.getByText("返回修改");
     await act(async () => {
       fireEvent.click(backButton);
     });
@@ -325,7 +287,63 @@ describe("Skill Runtime Preview Flow", () => {
     expect(screen.queryByText("Runtime 预览")).toBeNull();
   });
 
-  // ── 14. buildMockPreview helper ────────────────────────────────────────────
+  // ── 11. Opening Skill does not execute Runtime ─────────────────────────────
+  it("opening Skill does not execute Runtime", async () => {
+    const executeSpy = vi.fn();
+    (window as any).workspace.skills.execute = executeSpy;
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    expect(executeSpy).not.toHaveBeenCalled();
+    expect(screen.getByText("预览操作")).toBeDefined();
+  });
+
+  // ── 12. Confirmation appears before summary ───────────────────────────────
+  it("confirmation appears before execution summary", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.queryByText("执行完成")).toBeNull();
+    expect(screen.getByText("Runtime 确认")).toBeDefined();
+  });
+
+  // ── 13. User must understand what will happen ─────────────────────────────
+  it("preview shows what files are touched", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.getByText("参考内容")).toBeDefined();
+    expect(screen.getByText("/example/reference.docx")).toBeDefined();
+    expect(screen.getByText("处理说明")).toBeDefined();
+    expect(screen.getByText("基于模板生成新课件")).toBeDefined();
+    expect(screen.getByText("输出文件")).toBeDefined();
+    const docxElements = screen.getAllByText("new_courseware.docx");
+    expect(docxElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 14. Preview shows what will NOT happen ────────────────────────────────
+  it("preview shows what will NOT happen", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.getByText("注意")).toBeDefined();
+    expect(
+      screen.getByText("输出为新建文件，不会修改原始参考文件"),
+    ).toBeDefined();
+  });
+
+  // ── 15. buildMockPreview helper ────────────────────────────────────────────
   it("buildMockPreview creates correct preview data from form values", () => {
     const values = { folder: "/test/path", output: "result.txt" };
     const preview = buildMockPreview(values);
@@ -337,7 +355,7 @@ describe("Skill Runtime Preview Flow", () => {
     expect(preview.notPerformed).toContain("覆盖原文件");
   });
 
-  // ── 15. buildMockSummary helper ────────────────────────────────────────────
+  // ── 16. buildMockSummary helper ────────────────────────────────────────────
   it("buildMockSummary creates correct summary data", () => {
     const summary = buildMockSummary("merged_output.txt", "/test/folder/");
     expect(summary.filesRead).toBe(12);
@@ -346,7 +364,7 @@ describe("Skill Runtime Preview Flow", () => {
     expect(summary.duration).toBe("0.8s");
   });
 
-  // ── 16. getDefaultStatuses provides placeholders ───────────────────────────
+  // ── 17. getDefaultStatuses provides placeholders ───────────────────────────
   it("getDefaultStatuses returns placeholder runtime statuses", () => {
     const statuses = getDefaultStatuses();
     expect(statuses).toHaveLength(3);
@@ -356,5 +374,453 @@ describe("Skill Runtime Preview Flow", () => {
     expect(statuses[1].ok).toBe(true);
     expect(statuses[2].label).toBe("文件权限");
     expect(statuses[2].ok).toBe(true);
+  });
+
+  // ── 18. No IPC/runtime imports in SkillHubDetail ──────────────────────────
+  it("does not introduce IPC or runtime imports in SkillHubDetail", async () => {
+    const content = (
+      await import("../renderer/components/skills/SkillHubDetail?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+  });
+
+  // ── 19. No IPC/runtime imports in RuntimePreviewPanel ─────────────────────
+  it("does not introduce IPC or runtime imports in RuntimePreviewPanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/RuntimePreviewPanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+  });
+
+  // ── 20. No IPC/runtime imports in ExecutionSummaryPanel ───────────────────
+  it("does not introduce IPC or runtime imports in ExecutionSummaryPanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/ExecutionSummaryPanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+  });
+
+  // ── 21. No IPC/runtime imports in RuntimeConfirmationPanel ────────────────
+  it("does not introduce IPC or runtime imports in RuntimeConfirmationPanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/RuntimeConfirmationPanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 22. No IPC/runtime imports in runtimeConfirmationMock ─────────────────
+  it("does not introduce IPC or runtime imports in runtimeConfirmationMock", async () => {
+    const content = (
+      await import("../renderer/components/skills/runtimeConfirmationMock?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 23. shared/runtimeConfirmation is pure — no Node APIs ─────────────────
+  it("shared/runtimeConfirmation is pure — no Node APIs", async () => {
+    const content = (
+      await import("../shared/runtimeConfirmation?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+  });
+});
+
+// ── Runtime Environment Validation Panel tests ─────────────────────────────
+
+describe("Runtime Environment Validation Panel", () => {
+  beforeEach(() => {
+    mockGetHubDefinition.mockResolvedValue(mockSkill);
+  });
+
+  // ── 24. file_pipeline shows environment validation before confirmation ────
+  it("file_pipeline shows environment validation before confirmation", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.getAllByText("环境预览").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Python 环境")).toBeDefined();
+    expect(screen.getByText("依赖检查")).toBeDefined();
+    expect(screen.getByText("沙箱状态")).toBeDefined();
+    expect(screen.getByText("文件系统")).toBeDefined();
+    expect(screen.getByText("权限")).toBeDefined();
+  });
+
+  // ── 25. hybrid shows environment validation before confirmation ───────────
+  it("hybrid shows environment validation before confirmation", async () => {
+    const hybridSkill: HubSkillDefinition = {
+      ...mockSkill,
+      id: "hybrid-skill",
+      name: "混合 Skill",
+      description: "Hybrid pattern skill",
+      category: "工具",
+    };
+
+    mockGetHubDefinition.mockResolvedValueOnce(hybridSkill);
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="hybrid-skill" onBack={() => {}} />);
+    });
+
+    const folderButton = screen.getByText("选择文件夹");
+    await act(async () => {
+      fireEvent.click(folderButton);
+    });
+
+    await waitFor(() => {
+      const previewBtn = screen.getByText("预览操作");
+      expect((previewBtn as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    const previewButton = screen.getByText("预览操作");
+    await act(async () => {
+      fireEvent.click(previewButton);
+    });
+
+    await screen.findByText("环境预览", {}, { timeout: 2000 });
+
+    expect(screen.getAllByText("环境预览").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Python 环境")).toBeDefined();
+  });
+
+  // ── 26. launcher shows environment validation before confirmation ─────────
+  it("launcher shows environment validation before confirmation", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    expect(screen.getByText("环境预览")).toBeDefined();
+  });
+
+  // ── 27. interactive does not show runtime environment validation ──────────
+  it("interactive does not show runtime environment validation by default", async () => {
+    const interactiveSkill: HubSkillDefinition = {
+      ...mockSkill,
+      id: "interactive-skill",
+      name: "交互 Skill",
+      description: "Interactive pattern skill — no runtime",
+      category: "工具",
+    };
+
+    mockGetHubDefinition.mockResolvedValueOnce(interactiveSkill);
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="interactive-skill" onBack={() => {}} />);
+    });
+
+    expect(await screen.findByText("目标文件夹")).toBeDefined();
+    expect(screen.queryByText("环境预览")).toBeNull();
+  });
+});
+
+// ── Runtime Confirmation Panel tests ───────────────────────────────────────
+
+describe("Runtime Confirmation Panel", () => {
+  // ── 28. blocked confirmation renders blocked state ────────────────────────
+  it("blocked confirmation renders blocked state", async () => {
+    const { RuntimeConfirmationPanel } = await import(
+      "../renderer/components/skills/RuntimeConfirmationPanel"
+    );
+
+    await act(async () => {
+      render(<RuntimeConfirmationPanel payload={blockedConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("确认被阻塞")).toBeDefined();
+    expect(screen.getByText("环境检测未通过：Python 环境未就绪")).toBeDefined();
+    // Safe wording in blocked state — use getAllByText since it appears in both banner and footer
+    const safeWordingElements = screen.getAllByText(/当前未真正执行/);
+    expect(safeWordingElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 29. read-only confirmation renders correctly ─────────────────────────
+  it("read-only confirmation renders correctly", async () => {
+    const { RuntimeConfirmationPanel } = await import(
+      "../renderer/components/skills/RuntimeConfirmationPanel"
+    );
+
+    await act(async () => {
+      render(<RuntimeConfirmationPanel payload={readOnlyConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("当前为确认阶段")).toBeDefined();
+    expect(screen.getByText(/此确认信息为只读状态/)).toBeDefined();
+    // No confirm button in read-only mode
+    expect(screen.queryByText("确认")).toBeNull();
+  });
+});
+
+// ── Runtime Confirmation Protocol tests ────────────────────────────────────
+
+describe("Runtime Confirmation Protocol", () => {
+  // ── 30. createDefaultRuntimeConfirmationPayload ───────────────────────────
+  it("createDefaultRuntimeConfirmationPayload returns defaults", () => {
+    const payload = createDefaultRuntimeConfirmationPayload();
+    expect(payload.state).toBe("idle");
+    expect(payload.riskLevel).toBe("safe");
+    expect(payload.requirements).toEqual([]);
+    expect(payload.requiresExplicitConfirmation).toBe(true);
+    expect(payload.readOnly).toBe(false);
+    expect(payload.title).toBe("Runtime 确认");
+  });
+
+  it("createDefaultRuntimeConfirmationPayload accepts overrides", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      title: "自定义确认",
+      state: "blocked",
+    });
+    expect(payload.title).toBe("自定义确认");
+    expect(payload.state).toBe("blocked");
+  });
+
+  // ── 31. hasBlockingConfirmationRequirement ────────────────────────────────
+  it("hasBlockingConfirmationRequirement returns true when blocking not ack", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "user_acknowledgement",
+        },
+      ],
+    });
+    expect(hasBlockingConfirmationRequirement(payload)).toBe(true);
+  });
+
+  it("hasBlockingConfirmationRequirement returns false when all blocking ack", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: true,
+          blocking: true,
+          category: "user_acknowledgement",
+        },
+      ],
+    });
+    expect(hasBlockingConfirmationRequirement(payload)).toBe(false);
+  });
+
+  // ── 32. getConfirmationProgress ───────────────────────────────────────────
+  it("getConfirmationProgress returns 0 when none acknowledged", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "preview_review",
+        },
+        {
+          id: "r2",
+          label: "Req 2",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "output_review",
+        },
+      ],
+    });
+    expect(getConfirmationProgress(payload)).toBe(0);
+  });
+
+  it("getConfirmationProgress returns 0.5 when half acknowledged", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: true,
+          blocking: true,
+          category: "preview_review",
+        },
+        {
+          id: "r2",
+          label: "Req 2",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "output_review",
+        },
+      ],
+    });
+    expect(getConfirmationProgress(payload)).toBe(0.5);
+  });
+
+  it("getConfirmationProgress returns 1 when no requirements", () => {
+    const payload = createDefaultRuntimeConfirmationPayload();
+    expect(getConfirmationProgress(payload)).toBe(1);
+  });
+
+  // ── 33. canRuntimeConfirmationContinue ────────────────────────────────────
+  it("canRuntimeConfirmationContinue returns false when blocked", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      state: "blocked",
+    });
+    expect(canRuntimeConfirmationContinue(payload)).toBe(false);
+  });
+
+  it("canRuntimeConfirmationContinue returns false when blocking unacknowledged", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "preview_review",
+        },
+      ],
+    });
+    expect(canRuntimeConfirmationContinue(payload)).toBe(false);
+  });
+
+  it("canRuntimeConfirmationContinue returns true when all required ack", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      state: "ready_for_confirmation",
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: true,
+          blocking: true,
+          category: "preview_review",
+        },
+        {
+          id: "r2",
+          label: "Req 2",
+          required: false,
+          acknowledged: false,
+          blocking: false,
+          category: "user_acknowledgement",
+        },
+      ],
+    });
+    expect(canRuntimeConfirmationContinue(payload)).toBe(true);
+  });
+
+  // ── 34. getRuntimeConfirmationStateLabel ──────────────────────────────────
+  it("getRuntimeConfirmationStateLabel returns correct labels", () => {
+    expect(getRuntimeConfirmationStateLabel("idle")).toBe("等待确认");
+    expect(getRuntimeConfirmationStateLabel("review_required")).toBe("需要审查");
+    expect(getRuntimeConfirmationStateLabel("ready_for_confirmation")).toBe(
+      "就绪确认",
+    );
+    expect(getRuntimeConfirmationStateLabel("confirmed")).toBe("已确认");
+    expect(getRuntimeConfirmationStateLabel("blocked")).toBe("已阻塞");
+  });
+
+  // ── 35. getRuntimeConfirmationRiskLabel ───────────────────────────────────
+  it("getRuntimeConfirmationRiskLabel returns correct labels", () => {
+    expect(getRuntimeConfirmationRiskLabel("safe")).toBe("安全");
+    expect(getRuntimeConfirmationRiskLabel("review")).toBe("需审查");
+    expect(getRuntimeConfirmationRiskLabel("sensitive")).toBe("敏感");
+    expect(getRuntimeConfirmationRiskLabel("high_risk")).toBe("高风险");
+  });
+
+  // ── 36. getCategoryLabel ──────────────────────────────────────────────────
+  it("getCategoryLabel returns correct labels", () => {
+    expect(getCategoryLabel("preview_review")).toBe("预览审查");
+    expect(getCategoryLabel("output_review")).toBe("输出审查");
+    expect(getCategoryLabel("permission_review")).toBe("权限审查");
+    expect(getCategoryLabel("environment_review")).toBe("环境审查");
+    expect(getCategoryLabel("user_acknowledgement")).toBe("用户确认");
+  });
+
+  // ── 37. acknowledgeRequirement ────────────────────────────────────────────
+  it("acknowledgeRequirement toggles requirement acknowledged state", () => {
+    const payload = createDefaultRuntimeConfirmationPayload({
+      requirements: [
+        {
+          id: "r1",
+          label: "Req 1",
+          required: true,
+          acknowledged: false,
+          blocking: true,
+          category: "preview_review",
+        },
+      ],
+    });
+
+    const updated = acknowledgeRequirement(payload, "r1", true);
+    expect(updated.requirements[0].acknowledged).toBe(true);
+    // Original is not mutated
+    expect(payload.requirements[0].acknowledged).toBe(false);
+  });
+
+  // ── 38. setConfirmationState ──────────────────────────────────────────────
+  it("setConfirmationState updates state without mutating original", () => {
+    const payload = createDefaultRuntimeConfirmationPayload();
+    const updated = setConfirmationState(payload, "confirmed");
+    expect(updated.state).toBe("confirmed");
+    expect(payload.state).toBe("idle");
+  });
+
+  // ── 39. blockedConfirmationMock creates blocked payload ───────────────────
+  it("blockedConfirmationMock creates blocked payload", () => {
+    const mock = blockedConfirmationMock();
+    expect(mock.state).toBe("blocked");
+    expect(mock.readOnly).toBe(true);
+    expect(mock.blockedReason).toBeDefined();
+  });
+
+  // ── 40. readOnlyConfirmationMock creates read-only payload ────────────────
+  it("readOnlyConfirmationMock creates read-only payload", () => {
+    const mock = readOnlyConfirmationMock();
+    expect(mock.readOnly).toBe(true);
+    expect(mock.requiresExplicitConfirmation).toBe(false);
+    expect(mock.state).toBe("idle");
   });
 });

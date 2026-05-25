@@ -2,13 +2,14 @@
  * RuntimePreviewPanel — Phase Skill-Runtime-Preview-Flow-v0
  *
  * Mock Runtime Preview panel displayed after user clicks [预览操作].
- * Shows a simulated execution plan with:
- * - Target folder/files
- * - Output file
- * - Execution method
- * - Risk level
- * - What will NOT happen
- * - Runtime validation placeholders
+ * Renders preview data using RuntimePreviewPayloadRenderer as the shared body.
+ *
+ * Supports both:
+ * - Legacy RuntimePreviewData (backward compat)
+ * - RuntimePreviewPayload (new standardized protocol)
+ *
+ * When a `payload` prop is provided, the panel renders using
+ * RuntimePreviewPayloadRenderer as the body.
  *
  * Renderer-only — no IPC, no real Runtime execution.
  * Future Phase 2.1 will supply real Runtime Environment Validation data.
@@ -18,6 +19,8 @@ import { Shield, ShieldCheck, FileText, FolderOpen, AlertTriangle } from "lucide
 import { WodenCard } from "../ui/woden-card";
 import { WodenSection } from "../ui/woden-section";
 import type { SkillFormValues } from "./GenericSkillForm";
+import type { RuntimePreviewPayload } from "../../../shared/runtimePreviewPayload";
+import { RuntimePreviewPayloadRenderer } from "./RuntimePreviewPayloadRenderer";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -44,7 +47,7 @@ export interface RuntimeStatus {
 }
 
 export interface RuntimePreviewPanelProps {
-  /** The preview data to display. */
+  /** The preview data to display (legacy format). */
   preview: RuntimePreviewData;
   /** Runtime status indicators (placeholder). */
   statuses: RuntimeStatus[];
@@ -54,6 +57,10 @@ export interface RuntimePreviewPanelProps {
   confirming?: boolean;
   /** Called when user clicks [确认执行]. */
   onConfirm?: () => void;
+  /** Optional standardized payload. When provided, renders via RuntimePreviewPayloadRenderer. */
+  payloadOverride?: RuntimePreviewPayload;
+  /** Optional extra content rendered after the payload renderer (e.g. environment validation). */
+  children?: React.ReactNode;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -103,7 +110,66 @@ export function RuntimePreviewPanel({
   showConfirmation = true,
   confirming = false,
   onConfirm,
+  payloadOverride,
+  children,
 }: RuntimePreviewPanelProps) {
+  // When payloadOverride is provided, render using the standardized
+  // RuntimePreviewPayloadRenderer as the body content.
+  if (payloadOverride) {
+    return (
+      <WodenSection title="Runtime 预览" subtitle="执行计划预览" bordered>
+        <div className="space-y-4">
+          <RuntimePreviewPayloadRenderer payload={payloadOverride} />
+
+          {/* ── Runtime Status Placeholders ───────────────────────────── */}
+          <WodenCard compact>
+            <p className="mb-2 text-[11px] font-semibold text-[var(--text-secondary)]">
+              Runtime 状态
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {statuses.map((s) => (
+                <span
+                  key={s.label}
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px]"
+                  style={{
+                    borderColor: s.ok ? "var(--color-border)" : "var(--color-border)",
+                    backgroundColor: s.ok ? "var(--sidebar-active)" : "var(--sidebar-active)",
+                  }}
+                >
+                  {s.ok ? (
+                    <ShieldCheck size={12} className="text-green-500" />
+                  ) : (
+                    <AlertTriangle size={12} className="text-amber-500" />
+                  )}
+                  {s.label}：{s.ok ? "✓" : "✗"}
+                </span>
+              ))}
+            </div>
+          </WodenCard>
+
+          {children}
+
+          {/* ── Confirmation ──────────────────────────────────────────── */}
+          {showConfirmation && (
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                仔细确认上述预览内容后，进行下一步操作
+              </span>
+              <button
+                onClick={onConfirm}
+                disabled={confirming}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {confirming ? "执行中…" : "确认执行"}
+              </button>
+            </div>
+          )}
+        </div>
+      </WodenSection>
+    );
+  }
+
+  // Legacy rendering path (backward compat)
   return (
     <WodenSection title="Runtime 预览" subtitle="执行计划预览" bordered>
       <div className="space-y-4">
@@ -212,6 +278,8 @@ export function RuntimePreviewPanel({
             ))}
           </div>
         </WodenCard>
+
+        {children}
 
         {/* ── Confirmation ──────────────────────────────────────────── */}
         {showConfirmation && (
