@@ -583,6 +583,23 @@ describe("SkillDraftReviewFlow v0 — No Executable Fields", () => {
 // ── Tests: deriveInitialReviewFlowState ──────────────────────────────────────
 
 describe("SkillDraftReviewFlow v0 — deriveInitialReviewFlowState", () => {
+  it("returns ready_for_review when review summary recommends require_preview", () => {
+    // overwrite_modify risk → require_preview recommendation
+    const draft = makeSafeDraft({
+      riskType: "overwrite_modify",
+      authorityBoundary: "local_modify",
+      isReadOnly: false,
+      requiresPreview: false,
+      requiresUserConfirmation: false,
+      missingInfo: [],
+      reviewStatus: "draft",
+    });
+    const summary = generateDraftReviewSummary(draft);
+
+    const state = deriveInitialReviewFlowState(draft, summary);
+    expect(state).toBe("ready_for_review");
+  });
+
   it("returns review_completed for safe read-only draft", () => {
     const draft = makeSafeDraft();
     const summary = generateDraftReviewSummary(draft);
@@ -686,12 +703,14 @@ describe("SkillDraftReviewFlow v0 — deriveInitialReviewFlowState", () => {
     expect(state).toBe("review_completed");
   });
 
-  it("returns draft_created for draft with no special conditions", () => {
-    // A draft with "draft" reviewStatus, no missing info, and a recommendation
-    // that doesn't match any special case → fallback to draft_created
-    // We need a draft that produces require_preview or something else
+  it("returns draft_created for draft with request_clarification recommendation and no missingInfo", () => {
+    // A draft with very short goal → unclear_goal issue → request_clarification recommendation
+    // No missingInfo items → steps 1-2 pass through
+    // request_clarification is not in {reject, require_runtime_confirmation, require_preview, allow_read_only}
+    // → falls through to draft_created
     const draft = makeSafeDraft({
-      riskType: "overwrite_modify",
+      sourceIntentUserGoal: "Hi", // very short → unclear_goal → request_clarification
+      riskType: "new_output",
       authorityBoundary: "local_modify",
       isReadOnly: false,
       requiresUserConfirmation: false,
@@ -701,11 +720,6 @@ describe("SkillDraftReviewFlow v0 — deriveInitialReviewFlowState", () => {
     });
     const summary = generateDraftReviewSummary(draft);
 
-    // overwrite_modify → require_preview → no special match for require_preview
-    // but requiresPreview is false and requiresUserConfirmation is false
-    // so it would need to check if require_preview is handled...
-    // Actually, require_preview doesn't have a separate case in deriveInitialReviewFlowState
-    // It would fall through to the default
     const state = deriveInitialReviewFlowState(draft, summary);
     expect(state).toBe("draft_created");
   });

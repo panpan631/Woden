@@ -310,10 +310,11 @@ export function createInitialReviewFlowSnapshot(
  * 3. If recommendation is "reject" → rejected (terminal)
  * 4. If recommendation is "require_runtime_confirmation"
  *    → runtime_confirmation_required (metadata only)
- * 5. If requiresPreview is true → ready_for_review
- * 6. If requiresUserConfirmation is true → ready_for_review
- * 7. If recommendation is "allow_read_only" → review_completed (no review needed)
- * 8. Default → draft_created
+ * 5. If recommendation is "require_preview" → ready_for_review
+ * 6. If requiresPreview is true → ready_for_review
+ * 7. If requiresUserConfirmation is true → ready_for_review
+ * 8. If recommendation is "allow_read_only" → review_completed (no review needed)
+ * 9. Default → draft_created
  *
  * @param draft - The SkillDraft to evaluate
  * @param reviewSummary - The review summary from generateDraftReviewSummary
@@ -344,6 +345,11 @@ export function deriveInitialReviewFlowState(
   // 4. If review summary recommends runtime confirmation → metadata only
   if (reviewSummary.recommendation === "require_runtime_confirmation") {
     return "runtime_confirmation_required";
+  }
+
+  // 4a. If review summary recommends preview → needs human review
+  if (reviewSummary.recommendation === "require_preview") {
+    return "ready_for_review";
   }
 
   // 5. If draft requires a preview → needs human review
