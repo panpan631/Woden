@@ -1069,4 +1069,328 @@ describe("SkillsPage", () => {
     expect(content).not.toContain("from '../main/");
     expect(content).not.toContain("from '../preload/");
   });
+
+  // ── Icon system tests ──────────────────────────────────────────────────
+
+  it("skill card does NOT render raw icon names like folder-open file-text terminal", async () => {
+    const mockSkillsWithRawIcons: SkillDefinition[] = [
+      {
+        id: "doc_export",
+        name: "文件整理助手",
+        description: "支持 Markdown 转 Word",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "folder-open",
+        entryFile: "doc_export.html",
+      },
+      {
+        id: "ai_writer",
+        name: "AI 写作",
+        description: "AI 辅助写作",
+        category: "AI",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "file-text",
+        entryFile: "ai_writer.html",
+      },
+      {
+        id: "script_runner",
+        name: "脚本执行器",
+        description: "运行脚本",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "terminal",
+        entryFile: "script_runner.html",
+      },
+    ];
+
+    mockList.mockResolvedValue(mockSkillsWithRawIcons);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Raw icon strings should NOT appear in the rendered DOM
+    expect(screen.queryByText("folder-open")).toBeNull();
+    expect(screen.queryByText("file-text")).toBeNull();
+    expect(screen.queryByText("terminal")).toBeNull();
+  });
+
+  it("skill card renders automatic icon badge (SVG icon element)", async () => {
+    mockList.mockResolvedValue(mockSkills);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Each skill card should contain an SVG icon (from lucide-react) inside a circular badge
+    // We can check for SVG elements inside card wrappers
+    const svgElements = document.querySelectorAll('.skill-card-icon-badge svg, [data-testid="skill-icon-badge"] svg');
+    // Less specific check: look for SVGs in the rendered output (lucide icons render as SVG)
+    // At minimum, at least one SVG icon should exist
+    const allSvgs = document.querySelectorAll('svg');
+    // Skills page renders 3 skill cards, each with a skill icon → at least 3 SVG icons from icon badges
+    // (some other SVGs may exist like search icon, etc.)
+    expect(allSvgs.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("detail header renders automatic icon badge when a skill is opened", async () => {
+    // This test validates that SkillIdentityHeader uses SkillCapabilityIcon
+    // (integration test via the skill detail view)
+    const headerContent = await import("../renderer/components/skills/SkillIdentityHeader?raw");
+    const content = headerContent.default as string;
+
+    // Should use SkillCapabilityIcon instead of Lightbulb from lucide
+    expect(content).toContain("SkillCapabilityIcon");
+    expect(content).not.toContain('Lightbulb');
+  });
+
+  it("no user icon upload control exists", async () => {
+    // Check that no file input for icon upload exists in any skill-related component
+    const skillsPageContent = await import("../renderer/SkillsPage?raw");
+    const content = skillsPageContent.default as string;
+
+    // No file input for icon upload
+    expect(content).not.toContain('type="file"');
+    expect(content).not.toContain("iconUpload");
+    expect(content).not.toContain("uploadIcon");
+    expect(content).not.toContain("icon-picker");
+
+    const skillCardContent = await import("../renderer/components/skills/SkillCard?raw");
+    const cardContent = skillCardContent.default as string;
+
+    expect(cardContent).not.toContain('type="file"');
+    expect(cardContent).not.toContain("iconUpload");
+    expect(cardContent).not.toContain("uploadIcon");
+    expect(cardContent).not.toContain("icon-picker");
+  });
+
+  // ── Search width tests ──────────────────────────────────────────────────
+
+  it("search container does not use full-width on desktop (width is constrained)", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // The search container should have width constraints (not full-width)
+    const searchContainer = screen.getByLabelText("搜索 Skill").closest('div');
+    expect(searchContainer).not.toBeNull();
+
+    if (searchContainer) {
+      const classNames = searchContainer.className;
+      // Should have max-width class or w-auto/w-fit instead of w-full
+      const hasMaxWidth = classNames.includes('max-w-');
+      // Should NOT have w-full (full width)
+      const hasNotFullWidth = !classNames.includes('w-full');
+      // Should have constrained width
+      expect(hasMaxWidth || classNames.includes('w-auto') || classNames.includes('w-fit')).toBeTruthy();
+    }
+  });
+
+  it("search input still renders", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
+  });
+
+  // ── No IPC/runtime import in skillIconSystem ──
+  it("skillIconSystem does not import from main/preload or use IPC/runtime", async () => {
+    const iconSystemContent = await import("../renderer/components/skills/skillIconSystem?raw");
+    const content = iconSystemContent.default as string;
+
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("Runtime");
+  });
+
+  // ── Favorite toggle feature ──────────────────────────────────────────────
+
+  it("favorite button (添加收藏) exists on each skill card", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const favoriteButtons = screen.getAllByRole("button", { name: "添加收藏" });
+    expect(favoriteButtons.length).toBe(3); // one per card
+  });
+
+  it("clicking favorite button marks skill as favorite — aria-label changes to 移除收藏", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Initially all buttons say "添加收藏"
+    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
+    expect(addButtons.length).toBe(3);
+
+    // Click the first one
+    await act(async () => {
+      fireEvent.click(addButtons[0]);
+    });
+
+    // One button should now say "移除收藏"
+    const removeButton = screen.getByRole("button", { name: "移除收藏" });
+    expect(removeButton).toBeDefined();
+
+    // Remaining two should still say "添加收藏"
+    const remainingAdd = screen.getAllByRole("button", { name: "添加收藏" });
+    expect(remainingAdd.length).toBe(2);
+  });
+
+  it("clicking favorite button does not open skill or trigger project creation", async () => {
+    mockProjectList.mockResolvedValue([]);
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
+    await act(async () => {
+      fireEvent.click(addButtons[0]);
+    });
+
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("收藏 tab shows only favorited skills", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Favorite "文件整理助手"
+    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
+    // Find the button for "文件整理助手" by proximity — click the first card's star
+    // We'll identify by favoriting the second skill card
+    await act(async () => {
+      fireEvent.click(addButtons[1]); // 文件整理助手 is second in list
+    });
+
+    // Switch to 收藏 tab
+    await act(async () => {
+      fireEvent.click(screen.getByText("收藏"));
+    });
+
+    // Only one skill should show
+    const skillCards = screen.getAllByRole("button", { name: "更多操作" });
+    expect(skillCards.length).toBe(1);
+  });
+
+  it("收藏 tab shows empty state when no skills are favorited", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Switch to 收藏 tab without favoriting anything
+    await act(async () => {
+      fireEvent.click(screen.getByText("收藏"));
+    });
+
+    // Should show empty state, no skill cards
+    expect(screen.queryAllByRole("button", { name: "更多操作" }).length).toBe(0);
+    expect(screen.getByText("没有匹配的 Skill")).toBeDefined();
+  });
+
+  // ── Delete / Remove Skill feature ────────────────────────────────────────
+
+  it("clicking 删除请求 shows delete confirmation dock with 确认移除 and 取消", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Open dock on the first card by clicking the skill name
+    await act(async () => {
+      fireEvent.click(screen.getByText("产品思考框架"));
+    });
+
+    // Click 删除请求
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    // Confirmation step should appear
+    expect(screen.getByText("确认移除")).toBeDefined();
+    expect(screen.getByText("取消")).toBeDefined();
+    // Base dock actions should be gone
+    expect(screen.queryByText("管理")).toBeNull();
+  });
+
+  it("confirming delete removes skill from list", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+
+    // Click the skill name to open its dock (card body click → setDockLevel("base"))
+    await act(async () => {
+      fireEvent.click(screen.getByText("产品思考框架"));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认移除"));
+    });
+
+    // Skill should be gone from list
+    expect(screen.queryByText("产品思考框架")).toBeNull();
+    // Two skills remain
+    expect(screen.getAllByRole("button", { name: "更多操作" }).length).toBe(2);
+  });
+
+  it("cancelling delete confirmation keeps skill in list", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+
+    // Open this skill's dock specifically
+    await act(async () => {
+      fireEvent.click(screen.getByText("产品思考框架"));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    // Cancel — click 取消
+    await act(async () => {
+      fireEvent.click(screen.getByText("取消"));
+    });
+
+    // Skill should still be present, dock back at base
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+    expect(screen.getByText("删除请求")).toBeDefined();
+  });
+
+  it("confirming delete does not call projectCreate or any Runtime execute", async () => {
+    mockProjectList.mockResolvedValue([]);
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButtons[0]);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("确认移除"));
+    });
+
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
 });

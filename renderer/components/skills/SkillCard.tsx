@@ -7,28 +7,24 @@ import {
   FolderOpen,
   Pencil,
   Plus,
-  Sparkles,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
 import { WodenCategoryBadge } from "../ui/woden-badge";
 import { WodenCard } from "../ui/woden-card";
+import { SkillCapabilityIcon } from "./skillIconSystem";
 
-type DockLevel = "base" | "manage" | "reference";
-
-function renderSkillIcon(icon: string): React.ReactNode {
-  const trimmed = icon.trim();
-  if (trimmed === "sparkles") {
-    return <Sparkles size={16} className="text-zinc-500" />;
-  }
-  return <span className="text-base leading-none">{trimmed}</span>;
-}
+type DockLevel = "base" | "manage" | "reference" | "delete_confirm";
 
 interface SkillCardProps {
   skill: SkillDefinition;
   project?: SkillProjectRecord | null;
   onOpen: (skill: SkillDefinition) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: (skill: SkillDefinition) => void;
+  onRemove?: (skill: SkillDefinition) => void;
 }
 
 function getSafeCategory(skill: SkillDefinition): string {
@@ -74,7 +70,7 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
   return new Date(dateStr).toLocaleDateString("zh-CN");
 }
 
-export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
+export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggleFavorite, onRemove }: SkillCardProps) {
   const [dockLevel, setDockLevel] = useState<DockLevel | null>(null);
   const outerRef = useRef<HTMLDivElement>(null);
 
@@ -149,9 +145,19 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
     }
   }
 
+  function handleFavoriteClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    onToggleFavorite?.(skill);
+  }
+
   function handleDeleteAction(e: React.MouseEvent) {
     e.stopPropagation();
-    // Placeholder — no real delete
+    setDockLevel("delete_confirm");
+  }
+
+  function handleDeleteConfirm(e: React.MouseEvent) {
+    e.stopPropagation();
+    onRemove?.(skill);
     setDockLevel(null);
   }
 
@@ -193,9 +199,9 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCardBodyClick(); } }}
         >
-          {/* ── Icon — always visible ── */}
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-500">
-            {renderSkillIcon(skill.icon)}
+          {/* ── Icon — automatic capability icon in circular badge ── */}
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-500">
+            <SkillCapabilityIcon skill={skill} size={18} />
           </div>
 
           {/* ── Content — always visible, never changes ── */}
@@ -212,8 +218,21 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
             <p className="mt-1 text-[11px] text-zinc-400">{lastUsed}</p>
           </div>
 
-          {/* ── Right side: "..." or Action Dock ── */}
-          <div className="relative flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+          {/* ── Right side: favorite star + "..." or Action Dock ── */}
+          <div className="relative flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+            {/* ── Favorite star — always visible ── */}
+            <button
+              type="button"
+              aria-label={isFavorite ? "移除收藏" : "添加收藏"}
+              onClick={handleFavoriteClick}
+              className="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-amber-50"
+            >
+              <Star
+                size={14}
+                className={isFavorite ? "fill-amber-400 text-amber-400" : "text-zinc-300 hover:text-amber-400"}
+              />
+            </button>
+
             {dockLevel === null ? (
               /* ── "..." button — hidden by default, shown on card hover ── */
               <button
@@ -247,6 +266,12 @@ export function SkillCard({ skill, project, onOpen }: SkillCardProps) {
                     onBack={goBackToBase}
                     onNewWorkspace={handleNewWorkspaceAction}
                     onExistingWorkspace={handleExistingWorkspaceAction}
+                  />
+                )}
+                {dockLevel === "delete_confirm" && (
+                  <DeleteConfirmActions
+                    onConfirm={handleDeleteConfirm}
+                    onBack={goBackToBase}
                   />
                 )}
 
@@ -380,6 +405,34 @@ function ReferenceActions({
         label="添加到已有工作区"
         title="添加到已有工作区（占位）"
         onClick={onExistingWorkspace}
+      />
+    </>
+  );
+}
+
+/* ── Delete confirmation actions ── */
+function DeleteConfirmActions({
+  onConfirm,
+  onBack,
+}: {
+  onConfirm: (e: React.MouseEvent) => void;
+  onBack: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <>
+      <span className="px-1 text-xs text-zinc-500">仅从列表移除</span>
+      <ActionPill
+        icon={<Trash2 size={12} />}
+        label="确认移除"
+        danger
+        title="确认从技能中心列表移除"
+        onClick={onConfirm}
+      />
+      <ActionPill
+        icon={<X size={12} />}
+        label="取消"
+        title="取消删除"
+        onClick={onBack}
       />
     </>
   );

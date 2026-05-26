@@ -28,26 +28,28 @@ export interface SkillInputZoneProps {
 
 function LauncherPrecheckCard() {
   return (
-    <WodenCard compact>
+    <WodenCard compact className="bg-zinc-50">
       <div className="space-y-2">
-        <div className="flex items-center gap-2 text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
-          <Cpu size={13} />
+        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
+          <Cpu size={12} />
           环境预检
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           {[
             { label: "Python 环境", ok: true },
             { label: "依赖检查", ok: true },
             { label: "权限验证", ok: true },
           ].map((item) => (
-            <div key={item.label} className="flex items-center gap-2 text-xs">
-              <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold ${
-                item.ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
-              }`}>
+            <div key={item.label} className="flex items-center gap-1.5 text-xs text-zinc-600">
+              <span
+                className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] font-bold ${
+                  item.ok ? "bg-green-100 text-green-600" : "bg-amber-100 text-amber-600"
+                }`}
+              >
                 {item.ok ? "✓" : "!"}
               </span>
-              <span style={{ color: "var(--text-primary)" }}>{item.label}</span>
-              <span className="text-[10px]" style={{ color: "var(--text-secondary)" }}>
+              <span>{item.label}</span>
+              <span className="text-[10px] text-zinc-400">
                 {item.ok ? "通过" : "未检查"}
               </span>
             </div>
@@ -58,55 +60,14 @@ function LauncherPrecheckCard() {
   );
 }
 
-// ── Interactive input hint ──────────────────────────────────────────────────
+// ── Pattern-specific hints (compact, flat) ──────────────────────────────────
 
-function InteractiveHint() {
+function HintLine({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <WodenCard compact>
-      <div className="flex items-start gap-2 text-xs" style={{ color: "var(--text-secondary)" }}>
-        <FileText size={13} className="mt-0.5 shrink-0" />
-        <span>输入提示内容后点击「预览操作」，AI 将根据你的输入生成结果。</span>
-      </div>
-    </WodenCard>
-  );
-}
-
-// ── File pipeline hint ─────────────────────────────────────────────────────
-
-function FilePipelineHint() {
-  return (
-    <WodenCard compact>
-      <div className="flex items-start gap-2 text-xs" style={{ color: "var(--text-secondary)" }}>
-        <FolderOpen size={13} className="mt-0.5 shrink-0" />
-        <span>选择文件或文件夹后点击「预览操作」，查看 Runtime 预览并确认后执行。</span>
-      </div>
-    </WodenCard>
-  );
-}
-
-// ── Hybrid hint ────────────────────────────────────────────────────────────
-
-function HybridHint() {
-  return (
-    <WodenCard compact>
-      <div className="flex items-start gap-2 text-xs" style={{ color: "var(--text-secondary)" }}>
-        <AlertTriangle size={13} className="mt-0.5 shrink-0 text-purple-500" />
-        <span>提供文件/知识引用和指令描述后点击「预览操作」，AI 将结合文件内容生成结果。</span>
-      </div>
-    </WodenCard>
-  );
-}
-
-// ── Launcher hint ──────────────────────────────────────────────────────────
-
-function LauncherHint() {
-  return (
-    <WodenCard compact>
-      <div className="flex items-start gap-2 text-xs" style={{ color: "var(--text-secondary)" }}>
-        <Terminal size={13} className="mt-0.5 shrink-0" />
-        <span>确认环境预检通过后，点击「预览操作」查看启动详情并确认。</span>
-      </div>
-    </WodenCard>
+    <div className="flex items-start gap-1.5 text-xs text-zinc-400 leading-relaxed">
+      <span className="mt-0.5 shrink-0 text-zinc-300">{icon}</span>
+      <span>{children}</span>
+    </div>
   );
 }
 
@@ -119,13 +80,40 @@ export function SkillInputZone({
   error,
   onSubmit,
 }: SkillInputZoneProps) {
+  // ── Workspace pattern: custom button labels ────────────────────────────
+  const isFilePipeline = pattern === "file_pipeline";
+
   return (
-    <div className="space-y-4">
-      {/* Pattern-specific hint */}
-      {pattern === "interactive" && <InteractiveHint />}
-      {pattern === "file_pipeline" && <FilePipelineHint />}
-      {pattern === "hybrid" && <HybridHint />}
-      {pattern === "launcher" && <LauncherHint />}
+    <div className="space-y-3">
+      {/* Pattern-specific hint — flat text, no card wrapper */}
+      {pattern === "interactive" && (
+        <div className="rounded-lg bg-zinc-50 px-3 py-2">
+          <HintLine icon={<FileText size={12} />}>
+            输入提示内容后点击「预览操作」，AI 将根据你的输入生成结果。
+          </HintLine>
+        </div>
+      )}
+      {pattern === "file_pipeline" && (
+        <div className="rounded-lg bg-zinc-50 px-3 py-2">
+          <HintLine icon={<FolderOpen size={12} />}>
+            选择输入文件/文件夹，配置输出保存位置，生成受控 Runtime 请求。
+          </HintLine>
+        </div>
+      )}
+      {pattern === "hybrid" && (
+        <div className="rounded-lg bg-zinc-50 px-3 py-2">
+          <HintLine icon={<AlertTriangle size={12} />}>
+            提供文件/知识引用和指令描述后点击「预览操作」，AI 将结合文件内容生成结果。
+          </HintLine>
+        </div>
+      )}
+      {pattern === "launcher" && (
+        <div className="rounded-lg bg-zinc-50 px-3 py-2">
+          <HintLine icon={<Terminal size={12} />}>
+            确认环境预检通过后，点击「预览操作」查看启动详情并确认。
+          </HintLine>
+        </div>
+      )}
 
       {/* Launcher gets a precheck card above the form */}
       {pattern === "launcher" && <LauncherPrecheckCard />}
@@ -136,6 +124,9 @@ export function SkillInputZone({
         executing={executing}
         error={error}
         onSubmit={onSubmit}
+        submitLabel={isFilePipeline ? "生成 Runtime 请求" : undefined}
+        submitLoadingLabel={isFilePipeline ? "生成中…" : undefined}
+        footerHint={isFilePipeline ? "仅生成受控 Runtime 请求，不绕过 Runtime Gate" : undefined}
       />
     </div>
   );

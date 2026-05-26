@@ -22,6 +22,14 @@ export interface GenericSkillFormProps {
   executing?: boolean;
   error?: string | null;
   onSubmit: (values: SkillFormValues) => void;
+  /** Custom submit button text (default: "预览操作") */
+  submitLabel?: string;
+  /** Custom loading button text (default: "分析中…") */
+  submitLoadingLabel?: string;
+  /** Optional hint text shown below the submit button */
+  footerHint?: string;
+  /** When true, hide the submit button section entirely */
+  hideSubmit?: boolean;
 }
 
 /**
@@ -213,6 +221,10 @@ export function GenericSkillForm({
   executing = false,
   error = null,
   onSubmit,
+  submitLabel = "预览操作",
+  submitLoadingLabel = "分析中…",
+  footerHint,
+  hideSubmit = false,
 }: GenericSkillFormProps) {
   const [values, setValues] = useState<SkillFormValues>(() => {
     const init: SkillFormValues = {};
@@ -273,30 +285,39 @@ export function GenericSkillForm({
         </div>
       )}
 
-      <div className="flex items-center justify-between pt-1">
-        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-          {fields.filter((f) => f.required && values[f.id]?.trim()).length} / {fields.filter((f) => f.required).length} 必填项
-        </span>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={!canSubmit || executing}
-          onClick={() => onSubmit(values)}
-          className="gap-1.5"
-        >
-          {executing ? (
-            <>
-              <RefreshCw size={13} className="animate-spin" />
-              分析中…
-            </>
-          ) : (
-            <>
-              <Play size={13} />
-              预览操作
-            </>
+      {!hideSubmit && (
+        <div className="flex flex-col gap-1.5 pt-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+              {fields.filter((f) => f.required && values[f.id]?.trim()).length} / {fields.filter((f) => f.required).length} 必填项
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!canSubmit || executing}
+              onClick={() => onSubmit(values)}
+              className="gap-1.5"
+            >
+              {executing ? (
+                <>
+                  <RefreshCw size={13} className="animate-spin" />
+                  {submitLoadingLabel}
+                </>
+              ) : (
+                <>
+                  <Play size={13} />
+                  {submitLabel}
+                </>
+              )}
+            </Button>
+          </div>
+          {footerHint && (
+            <p className="text-[10px] leading-relaxed text-zinc-400 text-right">
+              {footerHint}
+            </p>
           )}
-        </Button>
-      </div>
+        </div>
+      )}
     </Card>
   );
 }

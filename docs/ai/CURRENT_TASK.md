@@ -1,118 +1,173 @@
 ---
 # Current Active Phase
 
-Phase 记忆与技能飞轮 (Entering from Official Skill Registry & Skill Center Stabilization)
+Phase 2 — Runtime Safety Preconditions (Runtime Authority Entry)
+
+Runtime authority roadmap supersedes the previous "Memory & Skill Flywheel" direction.
+See `docs/ai/runtime/Woden_Runtime_Status.md` for canonical Runtime Kernel status.
 
 ## Completed Phases
-Recent completed phases:
-- Phase Foundation-Hardening - COMPLETE
-- Phase UI-Polish - COMPLETE
-- Phase Official Skill Registry & Skill Center Stabilization - COMPLETE
+- Phase Foundation-Hardening — COMPLETE
+- Phase UI-Polish — COMPLETE
+- Phase Official Skill Registry & Skill Center Stabilization — COMPLETE
+- Phase Memory & Skill Flywheel — ARCHIVED (superseded by Runtime authority roadmap)
 
 ## Current Test Baseline
-- 51 files / 703 tests passing
+- 51 files / 703 tests passing (verified as baseline)
 - `npm run build` passes
 
-## Engineering Health Check (2026-05-23)
+---
 
-- **Circular dependency check (Madge)**: passed — no circular dependencies detected.
-- **Dead-code scan (Knip)**: completed. Unused files, exports, and dependencies were reported, but many are likely dynamic-import, runtime, or future-phase false positives. No cleanup is performed in this phase.
-- **Cleanup is deferred** — do not delete platform scanners (`main/platform/windows/appScanner.ts`, `main/platform/macos/appScanner.ts`, `main/platform/linux/appScanner.ts`) or skill/vault future hooks.
-- **`createVaultNoteFromSkillResult`** is relevant to the upcoming "记忆与技能飞轮" phase; do not remove.
+## Runtime Authority Roadmap — Active Architecture Direction
+
+### Permanent Architecture Rules (enforced)
+
+| Rule | Enforcement |
+|------|-------------|
+| **main = sole execution authority** | All system/shell/fs access only via `main/` |
+| **renderer = zero execution authority** | No shell access, no direct fs, no subprocess |
+| **AI = zero execution authority** | AI output passes through SafeTaskSpec → RuntimePlan only |
+
+### Forbidden (never to be implemented)
+- renderer → shell
+- AI → pip install
+- Hidden execution
+- Silent install
+- Unrestricted subprocess
+- Plugin marketplace
+- Workflow engine
+- RAG/vector DB/embeddings
+
+### Required Runtime Chain
+
+```
+Requirement Review
+  → Install Confirmation
+  → Runtime Gate
+  → main Runtime boundary
+  → Install Runtime
+  → Verification
+  → Summary
+```
+
+### Phase 2 — Runtime Safety Preconditions (Current)
+- Runtime Environment Validation
+- Requirement Review
+- Dependency Install Confirmation
+- Sandbox / Isolation baseline
+
+### Phase 3 — Runtime Preview, Confirmation & Traceability
+Future — not started.
+
+### Phase 4 — Controlled Runtime Execution v0
+Scope: `read_only`, `new_output` only.
+NOT allowed: overwrite mutation, delete mutation, unrestricted subprocess, etc.
 
 ---
 
-## Official Skill Registry & Skill Center Status (Completed)
-Completed and now reference-only.
-Canonical ownership for stable Skill Center, registry, Vault limits, and security baseline context lives in `docs/ai/Woden_Project_Context.md`.
+## Current Implementation Status
+
+### Runtime Kernel Layers (Stable — v0 complete)
+| Layer | File | Status |
+|-------|------|--------|
+| SafeTaskSpec | `shared/safeTaskSpec.ts` | Stable |
+| SafeTaskSpec Parser | `shared/safeTaskSpecParser.ts` | Stable |
+| SafeTaskSpec Normalizer | `shared/safeTaskSpecNormalizer.ts` | Stable |
+| Runtime Mapper | `shared/runtimeMapper.ts` | Stable |
+| RuntimePlan | `shared/runtimePlan.ts` | Stable |
+| Protocol Guards | `shared/runtimeBoundaries.ts` | Stable |
+
+### Runtime Protocol UI — In Progress
+Allowed UI scope:
+- Runtime protocol UI scaffolding
+- Runtime UX scaffolding
+- Install progress UI
+- Verification status UI
+- Retry/recovery UI
+- Permission guidance
+- Mirror source guidance
+- Path/tool discovery guidance
+
+### Runtime Protocol Modules — Stable
+| Module | File | Status |
+|--------|------|--------|
+| Runtime Environment Validation | `shared/runtimeEnvironmentValidation.ts` | Stable |
+| Requirement Review | `shared/runtimeRequirementReview.ts` | Stable |
+| Runtime Gate | `shared/runtimeGate.ts` | Stable |
+| Install Confirmation | `shared/dependencyInstallConfirmation.ts` | Stable |
+| Install Runtime | `shared/dependencyInstallRuntime.ts` | Stable |
+| Controlled Runtime Execution | `shared/controlledRuntimeExecution.ts` | Stable |
+| Runtime Confirmation | `shared/runtimeConfirmation.ts` | Stable |
+| Runtime Preview Payload | `shared/runtimePreviewPayload.ts` | Stable |
+| Execution Candidate | `shared/runtimeExecutionCandidate.ts` | Stable |
+| Runtime Plan Consumption | `shared/runtimePlanConsumption.ts` | Stable |
+| Runtime Boundaries | `shared/runtimeBoundaries.ts` | Stable |
 
 ---
 
-## UI-Polish Status (Completed)
-Completed historical phase.
-Keep only as context for the current phase handoff; detailed polish history does not belong here.
+## Skill Hub Status (Renderer-Only UX — No Runtime Authority)
+
+Skill Center remains renderer-only UX:
+- Skill list, form, tabs, search — all renderer-side
+- No Runtime execution initiated from Skill Center
+- Skills are capability definitions only (form fields, prompt templates, AI interaction)
+- Opening a Skill creates UI context (tab + form), NOT a Runtime execution context
+
+### Two Skill Types
+| Type | Description | Runtime Boundary |
+|------|-------------|-----------------|
+| Interactive Skill | UI + AI only | Never crosses Runtime boundary |
+| Runtime Skill | Requires system execution | Crosses into SafeTaskSpec → RuntimePlan → Preview → Confirm → Execute (future) |
+
+### Current Renderer/Skill Modifications Status
+- All existing renderer/skills modifications are preserved
+- No UI state was reset
+- No git state changes
+- Test deletion guard bug fixed (stale `pm_thinking` protection removed)
 
 ---
 
-## 当前 Knowledge Vault 架构位
+## Current Priorities
 
-SafeTaskSpec Normalizer v0 must follow the Woden Runtime Philosophy in Woden_Project_Context.md.
+1. **Runtime Environment Validation** — implement validation checks for runtime preconditions
+2. **Requirement Review** — implement requirement analysis flow
+3. **Dependency Install Confirmation** — implement install confirmation UI
+4. **Sandbox/Isolation baseline** — implement isolation constraints
+5. Continue Runtime Authority Entry implementation via existing runtime protocol infrastructure
 
-### 稳定
-- Note 创建/编辑
-- Link 创建
-- 批量删除
-- 手动 AI 引用
-
-### 当前限制
-- 50k parser 截断上限（fileParser.ts 在保存前截断）
-- 5k UI 预览截断上限（仅表现层）
-- 500-char AI 注入摘要（contextBuilder.ts）
-- 无语义检索
-- 无 chunking
-- 无 workspace-aware ranking
-
-### 架构定位
-- 「手动引用 + 摘要注入」
-- 非「完整语义记忆系统」
-- 无 vector search，无 embedding-based retrieval
+### Do NOT start (out of scope for now)
+- Final visual system
+- Onboarding polish
+- Beginner UX polish
+- Branding polish
+- Animation system
+- Product polish
 
 ---
 
-## Runtime Mapper v0 — Completed
-Completed and tracked as runtime status, not current task detail.
-See `docs/ai/runtime/Woden_Runtime_Status.md` for the canonical Runtime Kernel / Runtime Mapper status.
+## Phase 2 Implementation Progress
+
+| Task | Status |
+|------|--------|
+| Runtime Environment Validation implementation | Not started |
+| Requirement Review implementation | Not started |
+| Dependency Install Confirmation implementation | Not started |
+| Sandbox/Isolation baseline | Not started |
+| Runtime protocol UI scaffolding | Pending |
 
 ---
-
-## 下一阶段：记忆与技能飞轮
-
-### 近期优先事项
-1. Dialog 替换向导
-2. AI 工作台引用选择器完善
-3. 显示参考了哪条记录
-4. Skill 执行结果自动入库
-5. AI 输出一键沉淀优化
-6. 知识库内容一键转 Skill
-
-### Planned Memory Improvements
-Longer-term memory improvements are owned by `docs/ai/Woden_Runtime_Roadmap_v2.md`.
-
----
-
-## Completed AI-Chat-Enhanced Sprints (historical)
-Historical reference only.
-Detailed completed sprint history belongs in archive materials, not the current task truth source.
-
----
-
-## Productization Order (after 记忆与技能飞轮)
-Long-term sequencing is owned by `docs/ai/Woden_Runtime_Roadmap_v2.md`.
-
----
-
-## Deferred Notes
-- Knowledge graph remains deferred; first memory implementation stays Vault-based.
-- Package happens after the current phase, Foundation-Hardening, and full product QA.
-- Store / upload / share / user skill creation remain out of scope for now.
-
----
-
-## Deferred from Earlier Phases (still open)
-Older carry-over cleanup items remain deferred.
-Only treat them as active if they block the current phase directly.
 
 ## Known Technical Debt (Accepted)
 
 ### Type-only Circular Dependencies
-Status: Deferred intentionally. Not a blocker.
+Status: Deferred. Not a blocker.
 
-1. shared/types.ts <-> shared/ai/windowTypes.ts — type-only, no runtime risk
-2. shared/types.ts <-> shared/backupTypes.ts — type-only, no runtime risk
+1. `shared/types.ts` <-> `shared/ai/windowTypes.ts` — type-only
+2. `shared/types.ts` <-> `shared/backupTypes.ts` — type-only
 
 ### Rule
-- Do not attempt to resolve these cycles in current phase
-- New code must not add AI-window or backup domain types to shared/types.ts
+- Do not attempt to resolve these cycles
+- New code must not add AI-window or backup domain types to `shared/types.ts`
 
 ---
 
@@ -120,8 +175,8 @@ Status: Deferred intentionally. Not a blocker.
 - No large redesigns without phase planning
 - No navigation rewrites
 - No unrelated architecture changes
-- No block persistence (blocks are renderer-derived)
+- No block persistence
 - No SkillStep model creation without dedicated phase planning
-- **Do not build Store / upload / share / user Skill creation yet**
-- **Do not treat database as source of truth for official skill definitions**
-- **Audit before implementation** — read AI docs first; verify against official Skill registry
+- Do not build Store / upload / share / user Skill creation
+- Do not treat database as source of truth for official skill definitions
+- **Audit before implementation** — read AI docs first; verify against Runtime authority rules

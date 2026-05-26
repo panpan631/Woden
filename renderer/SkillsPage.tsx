@@ -27,6 +27,7 @@ const TABS: SkillTab[] = ["recent", "favorites", "official", "mine"];
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -60,8 +61,10 @@ export function SkillsPage() {
       list = list.filter((skill) => skill.kind === "built-in");
     } else if (activeTab === "mine") {
       list = list.filter((skill) => skill.kind !== "built-in");
+    } else if (activeTab === "favorites") {
+      list = list.filter((skill) => favoriteIds.has(skill.id));
     }
-    // 'recent' and 'favorites' don't filter - 'favorites' is UI-only for now
+    // 'recent' shows all without additional filtering
 
     // Category filter
     if (activeCategory !== "全部") {
@@ -80,7 +83,7 @@ export function SkillsPage() {
       return a.name.localeCompare(b.name, "zh-CN");
     });
     return list;
-  }, [skills, activeCategory, searchQuery, latestProjectBySkill, activeTab]);
+  }, [skills, activeCategory, searchQuery, latestProjectBySkill, activeTab, favoriteIds]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
@@ -188,6 +191,27 @@ export function SkillsPage() {
     }
   }
 
+  function handleToggleFavorite(skill: SkillDefinition) {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(skill.id)) {
+        next.delete(skill.id);
+      } else {
+        next.add(skill.id);
+      }
+      return next;
+    });
+  }
+
+  function handleRemoveSkill(skill: SkillDefinition) {
+    setSkills((prev) => prev.filter((s) => s.id !== skill.id));
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      next.delete(skill.id);
+      return next;
+    });
+  }
+
   function handleCreateSkill() {
     alert("Skill 创建功能即将提供");
   }
@@ -220,7 +244,7 @@ export function SkillsPage() {
             {/* ── Compact toolbar ── */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
               {/* Left: Search */}
-              <div className="relative min-w-[180px] flex-1">
+              <div className="relative min-w-[180px] w-full max-w-[420px] sm:max-w-[360px]">
                 <Search
                   size={14}
                   className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
@@ -299,6 +323,9 @@ export function SkillsPage() {
                     skill={skill}
                     project={latestProjectBySkill.get(skill.id) ?? null}
                     onOpen={handleOpenSkill}
+                    isFavorite={favoriteIds.has(skill.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    onRemove={handleRemoveSkill}
                   />
                 ))}
               </div>

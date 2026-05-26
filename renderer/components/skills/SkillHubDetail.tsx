@@ -10,17 +10,16 @@
  * Renderer-only — no IPC, no Runtime execution.
  * Pattern only decides which UI skeleton to show.
  * Opening a Skill is NOT Runtime execution.
+ *
+ * Visual: Woden Skill Center — white/zinc/slate neutral palette.
+ * Clean toolbar, minimal borders, compact spacing.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import type { VaultItem } from "../../../shared/types";
-import type { HubSkillDefinition, SkillExecuteResult } from "../../../shared/skills/types";
+import type { HubSkillDefinition } from "../../../shared/skills/types";
 import type { SkillRuntimePattern } from "../../../shared/skillRuntimePattern";
 import { classifyHubSkill } from "./classifySkillPattern";
 import { SkillPatternRenderer } from "./SkillPatternRenderer";
-import type { SkillFormValues } from "./GenericSkillForm";
-import type { SkillResultMetadata } from "./SkillResultRenderer";
-import { Button } from "../ui/button";
 
 export interface SkillHubDetailProps {
   skillId: string;
@@ -81,40 +80,48 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
     [skill, onSaveResult],
   );
 
-  // ── Loading state ───────────────────────────────────────────────────────
+  // ── Loading state (Woden style) ─────────────────────────────────────────
   if (loading) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
-          <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
+      <div className="flex h-full flex-col bg-white">
+        <div className="flex shrink-0 items-center gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+          >
             <ArrowLeft size={14} />
             返回
-          </Button>
-          <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+          </button>
+          <span className="text-xs font-semibold text-zinc-400">
             加载中…
           </span>
         </div>
-        <div className="flex flex-1 items-center justify-center text-sm" style={{ color: "var(--text-secondary)" }}>
+        <div className="flex flex-1 items-center justify-center text-sm text-zinc-300">
           正在加载技能配置…
         </div>
       </div>
     );
   }
 
-  // ── Error loading skill ─────────────────────────────────────────────────
+  // ── Error loading skill (Woden style) ──────────────────────────────────
   if (loadError || !skill || !pattern) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
-          <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
+      <div className="flex h-full flex-col bg-white">
+        <div className="flex shrink-0 items-center gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+          >
             <ArrowLeft size={14} />
             返回
-          </Button>
-          <span className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+          </button>
+          <span className="text-xs font-semibold text-red-500">
             错误
           </span>
         </div>
-        <div className="flex flex-1 items-center justify-center text-sm text-red-600">
+        <div className="flex flex-1 items-center justify-center text-sm text-red-400">
           {loadError ?? "技能未找到"}
         </div>
       </div>
@@ -123,34 +130,27 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
 
   // ── Main view — pattern-aware UI skeleton ─────────────────────────────────
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--content-border)] bg-[var(--content-bg)] px-6 py-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
-            <ArrowLeft size={14} />
-            返回
-          </Button>
-          <div>
-            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-              {skill.name}
-            </h2>
-            <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              {skill.category}
-            </p>
-          </div>
-        </div>
+    <div className="flex h-full flex-col bg-white">
+      {/* Minimal toolbar — no border-b, identity strip provides visual separation */}
+      <div className="flex shrink-0 items-center px-4 py-2.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+        >
+          <ArrowLeft size={14} />
+          返回
+        </button>
+        <div className="ml-auto" />
       </div>
 
       {/* Content — renders pattern-specific UI skeleton */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-3xl">
-          <SkillPatternRenderer
-            skill={skill}
-            pattern={pattern}
-            onSaveResult={handleSaveResult}
-          />
-        </div>
+      <div className="flex-1 overflow-hidden">
+        <SkillPatternRenderer
+          skill={skill}
+          pattern={pattern}
+          onSaveResult={handleSaveResult}
+        />
       </div>
     </div>
   );

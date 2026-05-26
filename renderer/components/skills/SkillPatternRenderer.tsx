@@ -11,8 +11,11 @@
  *
  * Renderer-only — no IPC, no Runtime execution.
  * Opening a Skill is NOT Runtime execution.
+ *
+ * Visual: Woden Skill Center style — white/zinc/slate neutral palette.
+ * Clean two-column workspace layout with soft cards and subtle shadows.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 import type { SkillRuntimePattern } from "../../../shared/skillRuntimePattern";
 import { type SkillFormValues } from "./GenericSkillForm";
@@ -43,6 +46,13 @@ import { safeCandidate, blockedCandidate } from "./runtimeExecutionCandidateMock
 import { RuntimeGatePanel } from "./RuntimeGatePanel";
 import { safeGateReview } from "./runtimeGateMock";
 import { ControlledRuntimeHandoff } from "./ControlledRuntimeHandoff";
+import { RuntimeStatusCheckCard } from "./RuntimeStatusCheckCard";
+import { RuntimeFlowCompactCard } from "./RuntimeFlowCompactCard";
+import { RuntimeRequestPlaceholderCard } from "./RuntimeRequestPlaceholderCard";
+import { RuntimeStatusCard } from "./RuntimeStatusCard";
+import { RuntimePipelineStatus } from "./RuntimePipelineStatus";
+import { RuntimeRequestForm, type RuntimeRequestFormValues } from "./RuntimeRequestForm";
+import { FolderOpen, Save } from "lucide-react";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -54,7 +64,97 @@ export interface SkillPatternRendererProps {
   onSaveResult?: (content: string) => void;
 }
 
-// ── Pattern skeletons ───────────────────────────────────────────────────────
+// ── Shared Detail Layout (Woden Skill Center style) ─────────────────────────
+
+interface DetailLayoutProps {
+  skill: HubSkillDefinition;
+  pattern: SkillRuntimePattern;
+  leftContent: ReactNode;
+  rightTitle: string;
+  rightContent: ReactNode;
+}
+
+/**
+ * DetailLayout — clean two-column workspace with identity strip.
+ * Visual: white bg, zinc borders, compact spacing, no dashed boxes.
+ */
+function DetailLayout({ skill, pattern, leftContent, rightTitle, rightContent }: DetailLayoutProps) {
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      {/* Identity strip (full width) */}
+      <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
+        <SkillIdentityHeader skill={skill} pattern={pattern} />
+      </div>
+
+      {/* 2-column workspace */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left: Input Workspace — 400px fixed */}
+        <div className="w-[400px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-100 p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            输入工作区
+          </span>
+          {leftContent}
+        </div>
+
+        {/* Right: Result / Runtime Flow Panel */}
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            {rightTitle}
+          </span>
+          {rightContent}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Empty state placeholder ─────────────────────────────────────────────────
+
+function EmptyRightPlaceholder({ text, subtext }: { text: string; subtext: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 py-16 text-center">
+      <p className="text-sm text-zinc-400">{text}</p>
+      <p className="mt-1 text-xs text-zinc-300">{subtext}</p>
+    </div>
+  );
+}
+
+// ── Action button group (back / proceed) ────────────────────────────────────
+
+function BackButton({ onClick, label = "返回修改" }: { onClick: () => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+    >
+      {label}
+    </button>
+  );
+}
+
+function ProceedButton({
+  onClick,
+  label,
+  disabled = false,
+}: {
+  onClick: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
+}
+
+// ── Interactive skeleton ─────────────────────────────────────────────────────
 
 interface InteractiveSkeletonProps {
   skill: HubSkillDefinition;
@@ -62,7 +162,6 @@ interface InteractiveSkeletonProps {
   onSaveResult?: (content: string) => void;
 }
 
-/** interactive: text input / prompt → AI result preview → save result */
 function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [preparingSummary, setPreparingSummary] = useState(false);
@@ -72,7 +171,6 @@ function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkelet
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setPreparingSummary(true);
     setError(null);
-    // Mock: simulate AI processing delay
     setTimeout(() => {
       setPreparingSummary(false);
       setResult("这是 AI 基于输入生成的结果预览。\n\n实际结果将在集成 AI 后生成。");
@@ -86,11 +184,17 @@ function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkelet
     }
   }, [result, onSaveResult]);
 
-  return (
-    <div className="space-y-4">
-      <SkillIdentityHeader skill={skill} pattern={pattern} />
+  const handleBack = useCallback(() => {
+    setStep("input");
+    setResult(null);
+    setError(null);
+  }, []);
 
-      {step === "input" && (
+  return (
+    <DetailLayout
+      skill={skill}
+      pattern={pattern}
+      leftContent={
         <SkillInputZone
           skill={skill}
           pattern={pattern}
@@ -98,267 +202,167 @@ function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkelet
           error={error}
           onSubmit={handleSubmit}
         />
-      )}
-
-      {step === "result" && (
-        <>
-          <SkillResultRenderer
-            content={result}
-            loading={false}
-            saved={false}
-            onSave={handleSave}
+      }
+      rightTitle="结果预览"
+      rightContent={
+        step === "input" ? (
+          <EmptyRightPlaceholder
+            text="填写输入后点击「预览操作」"
+            subtext="AI 结果将在此处显示"
           />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => { setStep("input"); setResult(null); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回修改
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+        ) : (
+          step === "result" && result ? (
+            <div className="space-y-3">
+              <SkillResultRenderer
+                content={result}
+                loading={false}
+                saved={false}
+                onSave={handleSave}
+              />
+              <BackButton onClick={handleBack} />
+            </div>
+          ) : null
+        )
+      }
+    />
   );
 }
+
+// ── File Pipeline skeleton — Skill Workspace layout ─────────────────────────
+//
+// Phase: Skill Runtime Preparation Workspace (v1)
+// Replaces the old "preview page / backend form" with a clean two-column
+// preparation workspace. This is NOT an execution result page.
+//
+// Left column:  Input configuration (file/folder) + Output save settings
+// Right column: Runtime status checks + Flow diagram + Gate placeholder
+//
+// Renderer-only — mock states, no IPC, no real execution, no subprocess.
 
 interface FilePipelineSkeletonProps {
   skill: HubSkillDefinition;
   pattern: SkillRuntimePattern;
 }
 
-/** file_pipeline: file/folder input → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Summary */
+/**
+ * OutputSaveSettingsCard — lightweight output folder selector
+ *
+ * Rendered as a compact card in the left column. Shares the output filename
+ * from the form (simplified — reuses the current values from the parent).
+ */
+
+function OutputSaveSettingsCard() {
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-white">
+      <div className="border-b border-zinc-100 px-3 py-2">
+        <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <Save size={12} />
+          输出保存设置
+        </span>
+      </div>
+      <div className="space-y-3 px-3 py-3">
+        {/* Output folder selector */}
+        <div className="flex flex-col gap-1">
+          <label className="text-[11px] font-medium text-zinc-600">
+            保存到
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              placeholder="未选择文件夹"
+              className="flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-500 cursor-default"
+              value=""
+            />
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 transition-colors"
+            >
+              <FolderOpen size={12} />
+              选择文件夹
+            </button>
+          </div>
+        </div>
+
+        {/* Note about filename reuse */}
+        <p className="text-[10px] leading-relaxed text-zinc-400">
+          执行完成后将输出到所选文件夹
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
-  const [step, setStep] = useState<SkillFlowStep>("input");
-  const [preparingSummary, setPreparingSummary] = useState(false);
+  const [executing, setExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
-  const [summary, setSummary] = useState<ReturnType<typeof buildMockSummary> | null>(null);
-  const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
-  const [draft, setDraft] = useState(safeDraft());
 
-  const handleSubmit = useCallback((values: SkillFormValues) => {
-    setPreparingSummary(true);
+  const handleSubmit = useCallback((_values: RuntimeRequestFormValues) => {
+    setExecuting(true);
     setError(null);
-    // Build mock preview from form values
+    // Mock: simulate request generation
     setTimeout(() => {
-      setPreviewData(buildMockPreview(values));
-      setPreviewPayload(createPreviewPayloadFromSkill(skill, pattern));
-      setPreparingSummary(false);
-      setStep("preview");
-    }, 400);
-  }, [skill, pattern]);
-
-  const handleConfirm = useCallback(() => {
-    if (!previewData) return;
-    setPreparingSummary(true);
-    // Transition to Runtime Request Draft after confirmation (not directly to summary)
-    setTimeout(() => {
-      setPreparingSummary(false);
-      setStep("draft");
-    }, 300);
-  }, [previewData]);
-
-  const handleDraftProceed = useCallback(() => {
-    if (!previewData) return;
-    // Proceed from draft to candidate (mock evaluation)
-    setStep("candidate");
-  }, [previewData]);
-
-  const handleCandidateProceed = useCallback(() => {
-    if (!previewData) return;
-    // Proceed from candidate to gate review
-    setStep("gate");
-  }, [previewData]);
-
-  const handleGateReviewComplete = useCallback(() => {
-    if (!previewData) return;
-    // Proceed from gate to handoff (controlled Runtime execution handoff)
-    setStep("handoff");
-  }, [previewData]);
-
-  const handleHandoffComplete = useCallback(() => {
-    if (!previewData) return;
-    setPreparingSummary(true);
-    // Proceed from handoff to summary (mock preparation)
-    setTimeout(() => {
-      setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
-      setPreparingSummary(false);
-      setStep("summary");
+      setExecuting(false);
+      // No actual state transition — this is a preparation-only page.
+      // Future phase: generate Runtime request and update Gate placeholder.
     }, 600);
-  }, [previewData]);
-
-  const handleGateBack = useCallback(() => {
-    setStep("candidate");
   }, []);
 
   return (
-    <div className="space-y-4">
-      <SkillIdentityHeader skill={skill} pattern={pattern} />
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      {/* Identity strip (full width) — NO action buttons */}
+      <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
+        <SkillIdentityHeader skill={skill} pattern={pattern} hideActions />
+      </div>
 
-      {step === "input" && (
-        <SkillInputZone
-          skill={skill}
-          pattern={pattern}
-          executing={preparingSummary}
-          error={error}
-          onSubmit={handleSubmit}
-        />
-      )}
+      {/* 2-column workspace */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* ── Left column: Input configuration + Output save settings ── */}
+        <div className="w-[400px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-100 p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            输入配置
+          </span>
 
-      {step === "preview" && previewData && (
-        <div className="space-y-4">
-          {/* Runtime Preview Payload — preview data */}
-          <RuntimePreviewPanel
-            preview={previewData}
-            payloadOverride={previewPayload ?? undefined}
-            statuses={getDefaultStatuses()}
-            showConfirmation={false}
+          {/* Combined Runtime Request form — input, output, submit */}
+          <RuntimeRequestForm
+            onSubmit={handleSubmit}
+            executing={executing}
+            error={error}
           />
-
-          {/* Runtime Environment Validation — interactive precheck */}
-          <RuntimeEnvironmentValidationPanel
-            validation={unknownValidation}
-            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
-          />
-
-          {/* Requirement Review — shows missing capabilities / dependency guidance */}
-          <RequirementReviewPanel
-            review={createEmptyRuntimeRequirementReview()}
-          />
-
-          {/* Dependency Install Confirmation — approval for install candidates */}
-          <DependencyInstallConfirmationPanel
-            payload={reviewRequiredInstallConfirmationMock()}
-          />
-
-          {/* Runtime Confirmation — standardized confirmation protocol */}
-          <RuntimeConfirmationPanel
-            payload={warningConfirmationMock()}
-            confirming={preparingSummary}
-            onConfirm={handleConfirm}
-          />
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => { setStep("input"); setPreviewData(null); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回修改
-            </button>
-          </div>
         </div>
-      )}
 
-      {/* Runtime Request Draft — after confirmation, before candidate */}
-      {step === "draft" && (
-        <div className="space-y-4">
-          <RuntimeRequestDraftPanel draft={draft} />
+        {/* ── Right column: Runtime status + pipeline + placeholder ── */}
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            Runtime 准备
+          </span>
 
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("preview"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回确认
-            </button>
-            <button
-              type="button"
-              onClick={handleDraftProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime 候选阶段
-            </button>
-          </div>
+          {/* Runtime 状态 — compact status indicators */}
+          <RuntimeStatusCard />
+
+          {/* Runtime pipeline 状态 — vertical stage list */}
+          <RuntimePipelineStatus />
+
+          {/* Gate 状态占位 — no execution results */}
+          <RuntimeRequestPlaceholderCard />
         </div>
-      )}
-
-      {/* Runtime Execution Candidate — after draft, before gate */}
-      {step === "candidate" && (
-        <div className="space-y-4">
-          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("draft"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选
-            </button>
-            <button
-              type="button"
-              onClick={handleCandidateProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime Gate 审查
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Gate — after candidate, before handoff */}
-      {step === "gate" && (
-        <div className="space-y-4">
-          <RuntimeGatePanel
-            review={safeGateReview()}
-            onProceed={handleGateReviewComplete}
-            onBack={handleGateBack}
-          />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={handleGateBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选阶段
-            </button>
-            <button
-              type="button"
-              onClick={handleGateReviewComplete}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              可进入后续 Runtime 阶段
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Controlled Runtime Handoff — after gate, before summary */}
-      {step === "handoff" && (
-        <ControlledRuntimeHandoff
-          gateReview={safeGateReview()}
-          onHandoffComplete={handleHandoffComplete}
-          onBack={() => setStep("gate")}
-        />
-      )}
-
-      {step === "summary" && summary && (
-        <ExecutionSummaryPanel summary={summary} />
-      )}
+      </div>
     </div>
   );
 }
 
 /**
  * unknownValidation — shared default validation state for runtime pattern skeletons.
- * Display-only — no real detection; uses safe placeholder wording.
  */
 const unknownValidation = createUnknownRuntimeEnvironmentValidation();
+
+// ── Hybrid skeleton ─────────────────────────────────────────────────────────
 
 interface HybridSkeletonProps {
   skill: HubSkillDefinition;
   pattern: SkillRuntimePattern;
 }
 
-/** hybrid: file/knowledge + instruction → AI interpretation → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Output */
 function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [preparingSummary, setPreparingSummary] = useState(false);
@@ -372,7 +376,6 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const handleSubmit = useCallback((values: SkillFormValues) => {
     setPreparingSummary(true);
     setError(null);
-    // Mock: AI interpretation followed by Runtime Preview
     setTimeout(() => {
       setAiResult("AI 已分析输入内容，准备执行文件处理。\n\n解释结果将在此处显示。");
       setPreviewData(buildMockPreview(values));
@@ -385,7 +388,6 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const handleConfirm = useCallback(() => {
     if (!previewData) return;
     setPreparingSummary(true);
-    // Transition to Runtime Request Draft after confirmation
     setTimeout(() => {
       setPreparingSummary(false);
       setStep("draft");
@@ -394,26 +396,22 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
 
   const handleDraftProceed = useCallback(() => {
     if (!previewData) return;
-    // Proceed from draft to candidate (mock evaluation)
     setStep("candidate");
   }, [previewData]);
 
   const handleCandidateProceed = useCallback(() => {
     if (!previewData) return;
-    // Proceed from candidate to gate review
     setStep("gate");
   }, [previewData]);
 
   const handleGateReviewComplete = useCallback(() => {
     if (!previewData) return;
-    // Proceed from gate to handoff (controlled Runtime execution handoff)
     setStep("handoff");
   }, [previewData]);
 
   const handleHandoffComplete = useCallback(() => {
     if (!previewData) return;
     setPreparingSummary(true);
-    // Proceed from handoff to summary (mock preparation)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setPreparingSummary(false);
@@ -426,10 +424,10 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   }, []);
 
   return (
-    <div className="space-y-4">
-      <SkillIdentityHeader skill={skill} pattern={pattern} />
-
-      {step === "input" && (
+    <DetailLayout
+      skill={skill}
+      pattern={pattern}
+      leftContent={
         <SkillInputZone
           skill={skill}
           pattern={pattern}
@@ -437,160 +435,103 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
           error={error}
           onSubmit={handleSubmit}
         />
-      )}
+      }
+      rightTitle="Runtime 流程"
+      rightContent={
+        <>
+          {step === "input" && (
+            <EmptyRightPlaceholder
+              text="填写输入后点击「预览操作」"
+              subtext="Runtime 流程将在此处显示"
+            />
+          )}
 
-      {step === "preview" && aiResult && previewData && (
-        <div className="space-y-4">
-          {/* AI interpretation result */}
-          <SkillResultRenderer
-            content={aiResult}
-            loading={false}
-          />
+          {step === "preview" && aiResult && previewData && (
+            <div className="space-y-4">
+              <SkillResultRenderer content={aiResult} loading={false} />
+              <RuntimePreviewPanel
+                preview={previewData}
+                payloadOverride={previewPayload ?? undefined}
+                statuses={getDefaultStatuses()}
+                showConfirmation={false}
+              />
+              <RuntimeEnvironmentValidationPanel
+                validation={unknownValidation}
+                skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+              />
+              <RequirementReviewPanel
+                review={createEmptyRuntimeRequirementReview()}
+              />
+              <DependencyInstallConfirmationPanel
+                payload={reviewRequiredInstallConfirmationMock()}
+              />
+              <RuntimeConfirmationPanel
+                payload={warningConfirmationMock()}
+                confirming={preparingSummary}
+                onConfirm={handleConfirm}
+              />
+              <BackButton onClick={() => { setStep("input"); setPreviewData(null); setAiResult(null); setError(null); }} />
+            </div>
+          )}
 
-          {/* Runtime Preview Payload */}
-          <RuntimePreviewPanel
-            preview={previewData}
-            payloadOverride={previewPayload ?? undefined}
-            statuses={getDefaultStatuses()}
-            showConfirmation={false}
-          />
+          {step === "draft" && (
+            <div className="space-y-4">
+              <RuntimeRequestDraftPanel draft={draft} />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={() => { setStep("preview"); setError(null); }} />
+                <ProceedButton onClick={handleDraftProceed} disabled={preparingSummary} label="进入 Runtime 候选阶段" />
+              </div>
+            </div>
+          )}
 
-          {/* Runtime Environment Validation — interactive precheck */}
-          <RuntimeEnvironmentValidationPanel
-            validation={unknownValidation}
-            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
-          />
+          {step === "candidate" && (
+            <div className="space-y-4">
+              <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={() => { setStep("draft"); setError(null); }} label="返回候选" />
+                <ProceedButton onClick={handleCandidateProceed} disabled={preparingSummary} label="进入 Runtime Gate 审查" />
+              </div>
+            </div>
+          )}
 
-          {/* Requirement Review — shows missing capabilities / dependency guidance */}
-          <RequirementReviewPanel
-            review={createEmptyRuntimeRequirementReview()}
-          />
+          {step === "gate" && (
+            <div className="space-y-4">
+              <RuntimeGatePanel
+                review={safeGateReview()}
+                onProceed={handleGateReviewComplete}
+                onBack={handleGateBack}
+              />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={handleGateBack} label="返回候选阶段" />
+                <ProceedButton onClick={handleGateReviewComplete} disabled={preparingSummary} label="可进入后续 Runtime 阶段" />
+              </div>
+            </div>
+          )}
 
-          {/* Dependency Install Confirmation — approval for install candidates */}
-          <DependencyInstallConfirmationPanel
-            payload={reviewRequiredInstallConfirmationMock()}
-          />
+          {step === "handoff" && (
+            <ControlledRuntimeHandoff
+              gateReview={safeGateReview()}
+              onHandoffComplete={handleHandoffComplete}
+              onBack={() => setStep("gate")}
+            />
+          )}
 
-          {/* Runtime Confirmation — standardized confirmation protocol */}
-          <RuntimeConfirmationPanel
-            payload={warningConfirmationMock()}
-            confirming={preparingSummary}
-            onConfirm={handleConfirm}
-          />
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => { setStep("input"); setPreviewData(null); setAiResult(null); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回修改
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Request Draft — after confirmation, before candidate */}
-      {step === "draft" && (
-        <div className="space-y-4">
-          <RuntimeRequestDraftPanel draft={draft} />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("preview"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回确认
-            </button>
-            <button
-              type="button"
-              onClick={handleDraftProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime 候选阶段
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Execution Candidate — after draft, before gate */}
-      {step === "candidate" && (
-        <div className="space-y-4">
-          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("draft"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选
-            </button>
-            <button
-              type="button"
-              onClick={handleCandidateProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime Gate 审查
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Gate — after candidate, before handoff */}
-      {step === "gate" && (
-        <div className="space-y-4">
-          <RuntimeGatePanel
-            review={safeGateReview()}
-            onProceed={handleGateReviewComplete}
-            onBack={handleGateBack}
-          />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={handleGateBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选阶段
-            </button>
-            <button
-              type="button"
-              onClick={handleGateReviewComplete}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              可进入后续 Runtime 阶段
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Controlled Runtime Handoff — after gate, before summary */}
-      {step === "handoff" && (
-        <ControlledRuntimeHandoff
-          gateReview={safeGateReview()}
-          onHandoffComplete={handleHandoffComplete}
-          onBack={() => setStep("gate")}
-        />
-      )}
-
-      {step === "summary" && summary && (
-        <ExecutionSummaryPanel summary={summary} />
-      )}
-    </div>
+          {step === "summary" && summary && (
+            <ExecutionSummaryPanel summary={summary} />
+          )}
+        </>
+      }
+    />
   );
 }
+
+// ── Launcher skeleton ───────────────────────────────────────────────────────
 
 interface LauncherSkeletonProps {
   skill: HubSkillDefinition;
   pattern: SkillRuntimePattern;
 }
 
-/** launcher: status card → environment precheck → Preview → Confirmation → Runtime Request Draft → Log/Result */
 function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [preparingSummary, setPreparingSummary] = useState(false);
@@ -601,7 +542,6 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setPreparingSummary(true);
     setError(null);
-    // Mock: simulate launch
     setTimeout(() => {
       setPreviewPayload(createPreviewPayloadFromSkill(skill, pattern));
       setPreparingSummary(false);
@@ -618,17 +558,14 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   const handleDraftProceed = useCallback(() => {
-    // Proceed from draft to candidate (mock evaluation)
     setStep("candidate");
   }, []);
 
   const handleCandidateProceed = useCallback(() => {
-    // Proceed from candidate to gate review
     setStep("gate");
   }, []);
 
   const handleGateReviewComplete = useCallback(() => {
-    // Proceed from gate to handoff (controlled Runtime execution handoff)
     setStep("handoff");
   }, []);
 
@@ -645,10 +582,10 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   return (
-    <div className="space-y-4">
-      <SkillIdentityHeader skill={skill} pattern={pattern} />
-
-      {step === "input" && (
+    <DetailLayout
+      skill={skill}
+      pattern={pattern}
+      leftContent={
         <SkillInputZone
           skill={skill}
           pattern={pattern}
@@ -656,162 +593,108 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
           error={error}
           onSubmit={handleSubmit}
         />
-      )}
+      }
+      rightTitle="Runtime 流程"
+      rightContent={
+        <>
+          {step === "input" && (
+            <EmptyRightPlaceholder
+              text="填写输入后点击「预览操作」"
+              subtext="Runtime 流程将在此处显示"
+            />
+          )}
 
-      {step === "preview" && (
-        <div className="space-y-4">
-          {/* Runtime Preview for launcher */}
-          <RuntimePreviewPanel
-            preview={buildMockPreview({})}
-            payloadOverride={previewPayload ?? undefined}
-            statuses={getDefaultStatuses()}
-            showConfirmation={false}
-          />
-
-          {/* Runtime Environment Validation — interactive precheck */}
-          <RuntimeEnvironmentValidationPanel
-            validation={unknownValidation}
-            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
-          />
-
-          {/* Requirement Review — shows missing capabilities / dependency guidance */}
-          <RequirementReviewPanel
-            review={createEmptyRuntimeRequirementReview()}
-          />
-
-          {/* Dependency Install Confirmation — approval for install candidates */}
-          <DependencyInstallConfirmationPanel
-            payload={reviewRequiredInstallConfirmationMock()}
-          />
-
-          {/* Runtime Confirmation — standardized confirmation protocol */}
-          <RuntimeConfirmationPanel
-            payload={safeConfirmationMock()}
-            confirming={preparingSummary}
-            onConfirm={handleConfirm}
-          />
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => { setStep("input"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回修改
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Request Draft — after confirmation, before candidate */}
-      {step === "draft" && (
-        <div className="space-y-4">
-          <RuntimeRequestDraftPanel draft={draft} />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("preview"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回确认
-            </button>
-            <button
-              type="button"
-              onClick={handleDraftProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime 候选阶段
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Execution Candidate — after draft, before gate */}
-      {step === "candidate" && (
-        <div className="space-y-4">
-          <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setStep("draft"); setError(null); }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选
-            </button>
-            <button
-              type="button"
-              onClick={handleCandidateProceed}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              进入 Runtime Gate 审查
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Runtime Gate — after candidate, before handoff */}
-      {step === "gate" && (
-        <div className="space-y-4">
-          <RuntimeGatePanel
-            review={safeGateReview()}
-            onProceed={handleGateReviewComplete}
-            onBack={handleGateBack}
-          />
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={handleGateBack}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              返回候选阶段
-            </button>
-            <button
-              type="button"
-              onClick={handleGateReviewComplete}
-              disabled={preparingSummary}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-            >
-              可进入后续 Runtime 阶段
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Controlled Runtime Handoff — after gate, before summary */}
-      {step === "handoff" && (
-        <ControlledRuntimeHandoff
-          gateReview={safeGateReview()}
-          onHandoffComplete={handleHandoffComplete}
-          onBack={() => setStep("gate")}
-        />
-      )}
-
-      {step === "summary" && (
-        <div className="space-y-4">
-          <ExecutionSummaryPanel
-            summary={buildMockSummary("launcher-output.log", "/workspace")}
-            metadata={{
-              "操作": "已启动",
-              "退出码": "0",
-              "日志": "无错误",
-            }}
-          />
-          {/* Mock log output */}
-          <WodenSection title="模拟日志预览" bordered>
-            <div className="rounded-lg bg-zinc-900 px-3 py-2 font-mono text-xs text-green-400">
-              <p>$ 启动环境...</p>
-              <p>$ 预检通过</p>
-              <p>$ 操作完成 (退出码 0)</p>
+          {step === "preview" && (
+            <div className="space-y-4">
+              <RuntimePreviewPanel
+                preview={buildMockPreview({})}
+                payloadOverride={previewPayload ?? undefined}
+                statuses={getDefaultStatuses()}
+                showConfirmation={false}
+              />
+              <RuntimeEnvironmentValidationPanel
+                validation={unknownValidation}
+                skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+              />
+              <RequirementReviewPanel
+                review={createEmptyRuntimeRequirementReview()}
+              />
+              <DependencyInstallConfirmationPanel
+                payload={reviewRequiredInstallConfirmationMock()}
+              />
+              <RuntimeConfirmationPanel
+                payload={safeConfirmationMock()}
+                confirming={preparingSummary}
+                onConfirm={handleConfirm}
+              />
+              <BackButton onClick={() => { setStep("input"); setError(null); }} />
             </div>
-          </WodenSection>
-        </div>
-      )}
-    </div>
+          )}
+
+          {step === "draft" && (
+            <div className="space-y-4">
+              <RuntimeRequestDraftPanel draft={draft} />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={() => { setStep("preview"); setError(null); }} />
+                <ProceedButton onClick={handleDraftProceed} disabled={preparingSummary} label="进入 Runtime 候选阶段" />
+              </div>
+            </div>
+          )}
+
+          {step === "candidate" && (
+            <div className="space-y-4">
+              <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={() => { setStep("draft"); setError(null); }} label="返回候选" />
+                <ProceedButton onClick={handleCandidateProceed} disabled={preparingSummary} label="进入 Runtime Gate 审查" />
+              </div>
+            </div>
+          )}
+
+          {step === "gate" && (
+            <div className="space-y-4">
+              <RuntimeGatePanel
+                review={safeGateReview()}
+                onProceed={handleGateReviewComplete}
+                onBack={handleGateBack}
+              />
+              <div className="flex items-center justify-end gap-3">
+                <BackButton onClick={handleGateBack} label="返回候选阶段" />
+                <ProceedButton onClick={handleGateReviewComplete} disabled={preparingSummary} label="可进入后续 Runtime 阶段" />
+              </div>
+            </div>
+          )}
+
+          {step === "handoff" && (
+            <ControlledRuntimeHandoff
+              gateReview={safeGateReview()}
+              onHandoffComplete={handleHandoffComplete}
+              onBack={() => setStep("gate")}
+            />
+          )}
+
+          {step === "summary" && (
+            <div className="space-y-4">
+              <ExecutionSummaryPanel
+                summary={buildMockSummary("launcher-output.log", "/workspace")}
+                metadata={{
+                  "操作": "已启动",
+                  "退出码": "0",
+                  "日志": "无错误",
+                }}
+              />
+              <WodenSection title="模拟日志预览" bordered>
+                <div className="rounded-lg bg-zinc-900 px-3 py-2 font-mono text-xs text-green-400">
+                  <p>$ 启动环境...</p>
+                  <p>$ 预检通过</p>
+                  <p>$ 操作完成 (退出码 0)</p>
+                </div>
+              </WodenSection>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -835,7 +718,6 @@ export function SkillPatternRenderer({ skill, pattern, onSaveResult }: SkillPatt
     case "launcher":
       return <LauncherSkeleton skill={skill} pattern={pattern} />;
     default:
-      // Safety fallback — should never happen
       return <InteractiveSkeleton skill={skill} pattern="interactive" onSaveResult={onSaveResult} />;
   }
 }
