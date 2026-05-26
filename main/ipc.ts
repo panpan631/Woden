@@ -31,6 +31,8 @@ import { registerAiHandlers } from "./ipc/aiHandlers";
 import { registerVaultHandlers } from "./ipc/vaultHandlers";
 import { registerFileParseHandlers } from "./ipc/fileParseHandlers";
 import { registerChatExportHandlers } from "./ipc/chatExportHandlers";
+import { validatePrecheckRequest, performRuntimeEnvironmentPrecheck } from "./ipc/runtimeEnvironmentPrecheckHandler";
+import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnvironmentPrecheck";
 
 export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo: VaultRepository): void {
 
@@ -304,6 +306,34 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
 
       return buildWorkspaceContext(workspace, { ...options, vaultItems });
     }
+  );
+
+  // ── Phase Runtime-Environment-Precheck-v0: Read-only precheck ──────────
+  // Renderer invokes this to request a read-only environment precheck.
+  // Main validates the request, performs safe checks, and returns results.
+  // No filesystem mutation, no dependency install, no script execution.
+  ipcMain.handle(
+    "skill:precheckEnvironment",
+    async (
+      _event: Electron.IpcMainInvokeEvent,
+      request: RuntimeEnvironmentPrecheckRequest,
+    ): Promise<import("../shared/runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckResult> => {
+      // 1. Validate request
+      const validationError = validatePrecheckRequest(request);
+      if (validationError) {
+        return {
+          requestId: request.id || "unknown",
+          status: "unknown",
+          items: [],
+          summary: `请求验证失败: ${validationError}`,
+          checkedAt: new Date().toISOString(),
+          readOnly: true,
+        };
+      }
+
+      // 2. Perform read-only precheck
+      return performRuntimeEnvironmentPrecheck(request);
+    },
   );
 
   // ── Register extracted module handlers ─────────────────────────────────

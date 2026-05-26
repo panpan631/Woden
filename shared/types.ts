@@ -541,6 +541,13 @@ export interface WorkspaceApi {
   /** Phase Vault-Skill: Batch-fetch vault items by IDs */
   vaultGetBatch(ids: string[]): Promise<VaultItem[]>;
 
+  // ── Phase Runtime-Environment-Precheck-v0: Read-only environment precheck ──
+  /** Request a read-only environment precheck. Main performs safe version checks only.
+   *  No install, no filesystem mutation, no script execution. */
+  requestRuntimeEnvironmentPrecheck(
+    request: import("./runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckRequest,
+  ): Promise<import("./runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckResult>;
+
   // ── Phase Skill-Script-Output-v0: File operations for detected output files ──
   /** Open a file path using the OS default application. Safe: only absolute local paths. */
   openPath(path: string): Promise<string>;

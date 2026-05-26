@@ -44,9 +44,9 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
     checkScriptDryRun: (code: string) =>
       ipcRenderer.invoke("skill:checkScriptDryRun", code),
-    /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. */
-    requestControlledRuntimeExecution: (request: import("../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest) =>
-      ipcRenderer.invoke("skill:requestControlledRuntimeExecution", request),
+          /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. */
+          requestControlledRuntimeExecution: (request: import("../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest) =>
+          ipcRenderer.invoke("skill:requestControlledRuntimeExecution", request),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),
@@ -308,6 +308,10 @@ const workspaceApi: WorkspaceApi = {
     setFontSize: (size: "small" | "medium" | "large") => ipcRenderer.invoke("settings:setFontSize", size),
     setLanguage: (language: string) => ipcRenderer.invoke("settings:setLanguage", language),
   },
+
+  // ── Phase Runtime-Environment-Precheck-v0: Read-only environment precheck ──
+  requestRuntimeEnvironmentPrecheck: (request: import("../shared/runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckRequest) =>
+    ipcRenderer.invoke("skill:precheckEnvironment", request),
 
   // ── Phase Skill-Script-Output-v0: File operations ──────────────────────
   openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),

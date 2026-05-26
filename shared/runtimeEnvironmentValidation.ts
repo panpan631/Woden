@@ -52,6 +52,7 @@ export interface RuntimeEnvironmentValidationItem {
  * RuntimeEnvironmentValidationCategory — the group a validation item belongs to.
  */
 export type RuntimeEnvironmentValidationCategory =
+  | "node"
   | "python"
   | "dependencies"
   | "sandbox"
@@ -71,6 +72,8 @@ export interface RuntimeEnvironmentValidation {
   items: RuntimeEnvironmentValidationItem[];
   /** Optional summary text describing overall environment state */
   overallSummary: string;
+  /** ISO timestamp when the check was performed (undefined if not checked) */
+  checkedAt?: string;
 }
 
 // ── Helper functions (pure, no side effects) ────────────────────────────────

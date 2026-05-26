@@ -210,8 +210,11 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             showConfirmation={false}
           />
 
-          {/* Runtime Environment Validation — display-only preview */}
-          <RuntimeEnvironmentValidationPanel validation={unknownValidation} />
+          {/* Runtime Environment Validation — interactive precheck */}
+          <RuntimeEnvironmentValidationPanel
+            validation={unknownValidation}
+            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+          />
 
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
@@ -435,8 +438,11 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             showConfirmation={false}
           />
 
-          {/* Runtime Environment Validation — display-only preview */}
-          <RuntimeEnvironmentValidationPanel validation={unknownValidation} />
+          {/* Runtime Environment Validation — interactive precheck */}
+          <RuntimeEnvironmentValidationPanel
+            validation={unknownValidation}
+            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+          />
 
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
@@ -635,8 +641,11 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             showConfirmation={false}
           />
 
-          {/* Runtime Environment Validation — display-only preview */}
-          <RuntimeEnvironmentValidationPanel validation={unknownValidation} />
+          {/* Runtime Environment Validation — interactive precheck */}
+          <RuntimeEnvironmentValidationPanel
+            validation={unknownValidation}
+            skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+          />
 
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
