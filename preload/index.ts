@@ -47,6 +47,9 @@ const workspaceApi: WorkspaceApi = {
           /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. */
           requestControlledRuntimeExecution: (request: import("../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest) =>
           ipcRenderer.invoke("skill:requestControlledRuntimeExecution", request),
+    /** Markdown to Word v0: Convert a .md file to .docx using Node.js (read_only + new_output). */
+    executeMarkdownToWord: (request: import("../shared/markdownToWordTypes").MarkdownToWordRequest) =>
+      ipcRenderer.invoke("skill:executeMarkdownToWord", request),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

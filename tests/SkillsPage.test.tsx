@@ -1031,14 +1031,14 @@ describe("SkillsPage", () => {
     expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
   });
 
-  it("create workspace shows SkillDraft preview pane heading", async () => {
+  it("create workspace shows Woden 整理结果 as right panel section label", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
-    expect(screen.getByText("Skill 草稿预览")).toBeDefined();
+    expect(screen.getByText("Woden 整理结果")).toBeDefined();
   });
 
   it("typing PDF text infers file_pipeline pattern in the preview", async () => {
@@ -1084,8 +1084,14 @@ describe("SkillsPage", () => {
         target: { value: "Markdown 转 Word" },
       });
     });
+    // Step 1: generate draft — workspace stays open, confirmation banner appears
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    expect(screen.getByText("草稿已生成")).toBeDefined();
+    // Step 2: confirm — adds to skill center and closes workspace
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "加入技能中心" }));
     });
     // Workspace closes — textarea no longer visible
     expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
@@ -1136,6 +1142,130 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
     });
     expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("create workspace example chips render with correct labels", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    expect(screen.getByText("批量处理文件")).toBeDefined();
+    expect(screen.getByText("生成文档")).toBeDefined();
+    expect(screen.getByText("整理知识")).toBeDefined();
+    expect(screen.getByText("自动化工作流")).toBeDefined();
+  });
+
+  it("clicking example chip fills textarea with chip text", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("批量处理文件"));
+    });
+    const textarea = screen.getByLabelText("描述你的 Skill 需求") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("批量处理文件夹中的文件");
+  });
+
+  it("empty input disables 生成 Skill 草稿 button", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    const generateBtn = screen.getByRole("button", { name: "生成 Skill 草稿" }) as HTMLButtonElement;
+    expect(generateBtn.disabled).toBe(true);
+  });
+
+  it("生成 Skill 草稿 shows confirmation banner without closing workspace", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "整理 PDF 文件" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    // Workspace stays open — textarea still visible
+    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
+    // Confirmation banner appears
+    expect(screen.getByText("草稿已生成")).toBeDefined();
+    expect(screen.getByRole("button", { name: "加入技能中心" })).toBeDefined();
+  });
+
+  it("加入技能中心 closes workspace and does not trigger project creation", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "整理 PDF 文件" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "加入技能中心" }));
+    });
+    // Workspace closed — textarea gone
+    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
+    // Hub visible
+    expect(screen.getByText("文件处理")).toBeDefined();
+    // No Runtime / project create invoked
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("editing textarea after 生成 resets confirmation banner", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "整理 PDF 文件" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    // Confirmation banner visible
+    expect(screen.getByText("草稿已生成")).toBeDefined();
+    // Edit textarea → resets generated state
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "整理 PDF 文件夹" },
+      });
+    });
+    expect(screen.queryByText("草稿已生成")).toBeNull();
+  });
+
+  it("create workspace page-level boundary notice is visible", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    expect(
+      screen.getByText("当前仅创建 Skill 草稿，不会执行脚本、安装依赖或修改文件。"),
+    ).toBeDefined();
   });
 
   it("pressing Escape closes open action dock", async () => {

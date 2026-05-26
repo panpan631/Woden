@@ -344,6 +344,8 @@ export interface SkillApi {
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
   /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. Main validates and returns a controlled result. No real file operations in v0. */
   requestControlledRuntimeExecution(request: import("./controlledRuntimeExecution").ControlledRuntimeExecutionRequest): Promise<import("./controlledRuntimeExecution").ControlledRuntimeExecutionResult>;
+  /** Markdown to Word v0: Convert a .md file to .docx using Node.js docx package (read_only + new_output, no shell, no overwrite). */
+  executeMarkdownToWord(request: import("./markdownToWordTypes").MarkdownToWordRequest): Promise<import("./markdownToWordTypes").MarkdownToWordResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */

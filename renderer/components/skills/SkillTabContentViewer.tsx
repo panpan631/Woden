@@ -2,6 +2,7 @@ import React from "react";
 import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
 import { SkillFormRenderer } from "./SkillFormRenderer";
 import { SkillHubDetail } from "./SkillHubDetail";
+import { MarkdownToWordWorkspace } from "./MarkdownToWordWorkspace";
 import type { SkillFormState } from "./skillPromptBuilder";
 
 interface SkillTabContentViewerProps {
@@ -44,6 +45,16 @@ export function SkillTabContentViewer({
         onSave={onSave}
         onSaveAiAnalysis={onSaveAiAnalysis}
         onBackToList={onBackToList}
+      />
+    );
+  }
+
+  // markdown_to_word — real Runtime v0 workspace (read_only + new_output)
+  if (skill.id === "markdown_to_word") {
+    return (
+      <MarkdownToWordWorkspace
+        skill={skill}
+        onBack={onBackToList}
       />
     );
   }

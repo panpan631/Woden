@@ -1,0 +1,559 @@
+/**
+ * MarkdownToWordWorkspace — dedicated workspace for the markdown_to_word Skill.
+ *
+ * Runtime flow:
+ *   input → preview → executing → summary
+ *
+ * Wires into the existing Skill Workspace layout (two-column, identity strip).
+ * Calls window.workspace.skills.executeMarkdownToWord via IPC to main.
+ *
+ * Renderer-only state management.
+ * Execution authority: main only.
+ * Renderer has zero execution authority.
+ * AI has zero execution authority.
+ *
+ * Allowed actions: read_only (read .md), new_output (create .docx)
+ * Forbidden: overwrite, delete, shell, subprocess
+ */
+
+import { useCallback, useMemo, useState } from "react";
+import { ArrowLeft, FileText, CheckCircle, AlertTriangle, Loader, Shield, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
+import type { HubSkillDefinition } from "../../../shared/skills/types";
+
+// ── Types ───────────────────────────────────────────────────────────────────
+
+type WorkspaceStep = "input" | "executing" | "summary";
+
+interface MarkdownToWordWorkspaceProps {
+  skill: HubSkillDefinition;
+  onBack: () => void;
+}
+
+// ── Collapsible safety details ───────────────────────────────────────────────
+
+function SafetyDetails() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-zinc-100 bg-zinc-50">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-zinc-500 hover:text-zinc-700"
+      >
+        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        安全细节
+      </button>
+      {open && (
+        <div className="border-t border-zinc-200 px-3 py-2.5">
+          <ul className="space-y-1 text-[11px] text-zinc-500">
+            <li>✓ 仅读取 Markdown 文件 (read_only)</li>
+            <li>✓ 在输出目录中新建 Word 文件 (new_output)</li>
+            <li>✗ 不会修改或覆盖现有文件</li>
+            <li>✗ 不会执行脚本或访问 Shell</li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Input step ──────────────────────────────────────────────────────────────
+
+interface InputFormProps {
+  inputFile: string;
+  outputName: string;
+  outputFolder: string;
+  executing: boolean;
+  error: string | null;
+  onInputFileChange: (v: string) => void;
+  onOutputNameChange: (v: string) => void;
+  onOutputFolderChange: (v: string) => void;
+  onPickFile: () => void;
+  onPickOutputFolder: () => void;
+  onSubmit: () => void;
+}
+
+function InputForm({
+  inputFile,
+  outputName,
+  outputFolder,
+  executing,
+  error,
+  onInputFileChange,
+  onOutputNameChange,
+  onOutputFolderChange,
+  onPickFile,
+  onPickOutputFolder,
+  onSubmit,
+}: InputFormProps) {
+  const canSubmit = inputFile.trim().length > 0 && !executing;
+
+  // Compute default output path preview
+  const outputPreview = useMemo(() => {
+    if (!inputFile.trim()) return null;
+    const baseName = outputName.trim() || inputFile.trim().replace(/\.md$/i, ".docx");
+    const folder = outputFolder.trim() || inputFile.trim().split("/").slice(0, -1).join("/") || inputFile.trim().split("\\").slice(0, -1).join("\\");
+    return { folder, fileName: baseName };
+  }, [inputFile, outputFolder, outputName]);
+
+  return (
+    <div className="space-y-4">
+      {/* Markdown file picker */}
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[11px] font-semibold text-zinc-600">
+          选择 Markdown 文件 <span className="text-red-400">*</span>
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={inputFile}
+            onChange={(e) => onInputFileChange(e.target.value)}
+            placeholder="粘贴或选择 .md 文件路径"
+            aria-label="Markdown 文件路径"
+            className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+          />
+          <button
+            type="button"
+            onClick={onPickFile}
+            className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+          >
+            选择文件
+          </button>
+        </div>
+        {inputFile && (
+          <p className="text-[10px] text-zinc-400 break-all">{inputFile}</p>
+        )}
+      </div>
+
+      {/* Output file name */}
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[11px] font-semibold text-zinc-600">
+          输出文件名
+          <span className="ml-1 text-[10px] font-normal text-zinc-400">（可选，默认与输入同名）</span>
+        </label>
+        <input
+          type="text"
+          value={outputName}
+          onChange={(e) => onOutputNameChange(e.target.value)}
+          placeholder="output.docx"
+          aria-label="输出文件名"
+          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+        />
+      </div>
+
+      {/* Output folder selection */}
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[11px] font-semibold text-zinc-600">
+          输出文件夹
+        </label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={outputFolder}
+            onChange={(e) => onOutputFolderChange(e.target.value)}
+            placeholder="默认：Markdown 文件所在目录"
+            aria-label="输出文件夹路径"
+            className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+          />
+          <button
+            type="button"
+            onClick={onPickOutputFolder}
+            className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+          >
+            <FolderOpen size={12} />
+            选择文件夹
+          </button>
+        </div>
+      </div>
+
+      {/* Output location preview */}
+      {outputPreview && (
+        <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">输出位置</p>
+          <p className="mt-1 break-all text-xs text-zinc-700">
+            {outputPreview.folder}{/^[\\/]/.test(outputPreview.fileName) ? "" : "\\"}{outputPreview.fileName}
+          </p>
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-red-500" />
+          <p className="text-xs text-red-600">{error}</p>
+        </div>
+      )}
+
+      {/* Safety notice — product text, no raw protocol tags */}
+      <SafetyDetails />
+
+      {/* Submit */}
+      <button
+        type="button"
+        onClick={onSubmit}
+        disabled={!canSubmit}
+        className="flex w-full items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 disabled:shadow-none"
+      >
+        {executing ? "正在转换…" : !inputFile.trim() ? "请选择 Markdown 文件" : "开始转换"}
+      </button>
+    </div>
+  );
+}
+
+// ── Executing state ─────────────────────────────────────────────────────────
+
+function ExecutingView() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+      <Loader size={24} className="animate-spin text-zinc-400" />
+      <p className="text-sm font-medium text-zinc-600">正在转换…</p>
+      <p className="text-xs text-zinc-400">Main 进程正在读取 Markdown 并生成 Word 文件</p>
+    </div>
+  );
+}
+
+// ── Summary view ─────────────────────────────────────────────────────────────
+
+interface SummaryViewProps {
+  success: boolean;
+  inputFile: string;
+  outputFile: string | null;
+  isRealDocx: boolean;
+  isFallback: boolean;
+  fallbackReason?: string;
+  blockedReason?: string;
+  summary: string;
+  warnings: string[];
+  onReset: () => void;
+  onRevealOutput: (path: string) => void;
+}
+
+function SummaryView({
+  success,
+  inputFile,
+  outputFile,
+  isRealDocx,
+  isFallback,
+  fallbackReason,
+  blockedReason,
+  summary: _summary,
+  warnings,
+  onReset,
+  onRevealOutput,
+}: SummaryViewProps) {
+  const outputDir = outputFile
+    ? outputFile.split("/").slice(0, -1).join("/") || outputFile.split("\\").slice(0, -1).join("\\")
+    : null;
+
+  return (
+    <div className="space-y-4">
+      {/* Status banner */}
+      <div
+        className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 ${
+          success
+            ? "border-emerald-200 bg-emerald-50"
+            : "border-red-200 bg-red-50"
+        }`}
+      >
+        {success ? (
+          <CheckCircle size={14} className="shrink-0 text-emerald-600" />
+        ) : (
+          <AlertTriangle size={14} className="shrink-0 text-red-500" />
+        )}
+        <span className={`text-xs font-semibold ${success ? "text-emerald-700" : "text-red-600"}`}>
+          {success ? "转换成功" : "转换失败"}
+        </span>
+      </div>
+
+      {/* Input / Output file info */}
+      <div className="rounded-lg border border-zinc-200 bg-white">
+        <div className="border-b border-zinc-100 px-3 py-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+            执行摘要
+          </span>
+        </div>
+        <div className="space-y-2 px-3 py-3">
+          {/* Input file */}
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] font-medium text-zinc-400">输入文件</span>
+            <span className="break-all text-xs text-zinc-700">{inputFile}</span>
+          </div>
+
+          {/* Output file */}
+          {outputFile && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] font-medium text-zinc-400">输出文件</span>
+              <div className="flex items-center gap-2">
+                <span className="break-all text-xs text-zinc-700">{outputFile}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Output folder */}
+          {outputDir && outputFile && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] font-medium text-zinc-400">输出位置</span>
+              <div className="flex items-center gap-2">
+                <span className="break-all text-xs text-zinc-700">{outputDir}</span>
+                <button
+                  type="button"
+                  onClick={() => onRevealOutput(outputFile!)}
+                  className="inline-flex items-center gap-1 shrink-0 rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100"
+                >
+                  <FolderOpen size={10} />
+                  打开输出位置
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!outputFile && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] font-medium text-zinc-400">输出位置</span>
+              <span className="text-xs text-zinc-400">— 未创建</span>
+            </div>
+          )}
+
+          {/* Format info */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-medium text-zinc-400">输出格式</span>
+            {isRealDocx ? (
+              <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+                .docx (Word 格式)
+              </span>
+            ) : isFallback ? (
+              <span className="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 border border-sky-200">
+                .txt (纯文本备用)
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 border border-red-200">
+                — 未输出
+              </span>
+            )}
+          </div>
+
+          {/* Blocked reason */}
+          {blockedReason && (
+            <div className="flex items-start gap-1.5">
+              <span className="text-[10px] font-medium text-red-400">阻止原因</span>
+              <span className="text-xs text-red-600">{blockedReason}</span>
+            </div>
+          )}
+
+          {/* Fallback reason */}
+          {isFallback && fallbackReason && (
+            <div className="flex items-start gap-1.5">
+              <span className="shrink-0 text-[10px] font-medium text-amber-500">备用原因</span>
+              <span className="text-xs text-amber-700">{fallbackReason}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Runtime authority notice — collapsed */}
+      <SafetyDetails />
+
+      {/* Warnings */}
+      {warnings.length > 0 && (
+        <div className="space-y-1.5">
+          {warnings.map((w, i) => (
+            <div
+              key={i}
+              className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"
+            >
+              <AlertTriangle size={11} className="mt-0.5 shrink-0 text-amber-500" />
+              <p className="text-[11px] text-amber-700">{w}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Reset */}
+      <button
+        type="button"
+        onClick={onReset}
+        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+      >
+        重新转换
+      </button>
+    </div>
+  );
+}
+
+// ── Main Component ──────────────────────────────────────────────────────────
+
+/**
+ * MarkdownToWordWorkspace — renders the full Markdown → Word conversion workspace.
+ *
+ * Routing: SkillTabContentViewer routes skill.id === "markdown_to_word" here.
+ * Uses the existing two-column layout pattern.
+ */
+export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspaceProps) {
+  const [step, setStep] = useState<WorkspaceStep>("input");
+  const [inputFile, setInputFile] = useState("");
+  const [outputName, setOutputName] = useState("");
+  const [outputFolder, setOutputFolder] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Awaited<
+    ReturnType<typeof window.workspace.skills.executeMarkdownToWord>
+  > | null>(null);
+
+  // ── File picker ────────────────────────────────────────────────────────
+  const handlePickFile = useCallback(async () => {
+    try {
+      const files = await window.workspace.pickFiles();
+      if (Array.isArray(files) && files.length > 0) {
+        setInputFile(files[0] as string);
+      }
+    } catch {
+      // User cancelled — no-op
+    }
+  }, []);
+
+  // ── Folder picker (reuse existing pickFolder IPC) ──────────────────────
+  const handlePickOutputFolder = useCallback(async () => {
+    try {
+      const folder = await window.workspace.pickFolder();
+      if (folder) {
+        setOutputFolder(folder);
+      }
+    } catch {
+      // User cancelled — no-op
+    }
+  }, []);
+
+  // ── Submit ─────────────────────────────────────────────────────────────
+  const handleSubmit = useCallback(async () => {
+    setError(null);
+    setStep("executing");
+
+    try {
+      const res = await window.workspace.skills.executeMarkdownToWord({
+        inputFilePath: inputFile.trim(),
+        outputFileName: outputName.trim() || undefined,
+        outputFolder: outputFolder.trim() || undefined,
+      });
+      setResult(res);
+      setStep("summary");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "转换请求失败");
+      setStep("input");
+    }
+  }, [inputFile, outputName, outputFolder]);
+
+  // ── Reset ──────────────────────────────────────────────────────────────
+  const handleReset = useCallback(() => {
+    setStep("input");
+    setResult(null);
+    setError(null);
+  }, []);
+
+  // ── Reveal output in folder ────────────────────────────────────────────
+  const handleRevealOutput = useCallback((filePath: string) => {
+    void window.workspace.showItemInFolder(filePath);
+  }, []);
+
+  // ── Render ─────────────────────────────────────────────────────────────
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      {/* Identity strip — clean, no protocol tags */}
+      <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="返回技能中心"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+          >
+            <ArrowLeft size={14} />
+            返回
+          </button>
+
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50">
+              <FileText size={14} className="text-zinc-500" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-zinc-900">{skill.name}</p>
+              <p className="text-[11px] text-zinc-400">{skill.description}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Two-column workspace */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left: Input configuration */}
+        <div className="w-[400px] shrink-0 space-y-4 overflow-y-auto border-r border-zinc-100 p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            输入配置
+          </span>
+
+          {step === "input" || step === "executing" ? (
+            <InputForm
+              inputFile={inputFile}
+              outputName={outputName}
+              outputFolder={outputFolder}
+              executing={step === "executing"}
+              error={error}
+              onInputFileChange={setInputFile}
+              onOutputNameChange={setOutputName}
+              onOutputFolderChange={setOutputFolder}
+              onPickFile={handlePickFile}
+              onPickOutputFolder={handlePickOutputFolder}
+              onSubmit={() => void handleSubmit()}
+            />
+          ) : (
+            // Summary step — show read-only input recap
+            <div className="space-y-3">
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
+                <p className="text-[11px] font-semibold text-zinc-500">输入文件 (已读取)</p>
+                <p className="mt-0.5 break-all text-xs text-zinc-700">{inputFile}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="text-xs font-medium text-zinc-500 underline underline-offset-2 hover:text-zinc-700"
+              >
+                重新配置
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Runtime flow / result */}
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            {step === "input" ? "准备转换" : step === "executing" ? "执行中" : "执行结果"}
+          </span>
+
+          {step === "input" && (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 py-16 text-center">
+              <FileText size={20} className="text-zinc-300" />
+              <p className="text-sm text-zinc-400">选择 Markdown 文件，然后点击「开始转换」</p>
+              <p className="text-xs text-zinc-300">main 进程将读取文件并生成 Word 文档</p>
+            </div>
+          )}
+
+          {step === "executing" && <ExecutingView />}
+
+          {step === "summary" && result && (
+            <SummaryView
+              success={result.success}
+              inputFile={result.inputFile}
+              outputFile={result.outputFile}
+              isRealDocx={result.isRealDocx}
+              isFallback={result.isFallback}
+              fallbackReason={result.fallbackReason}
+              blockedReason={result.blockedReason}
+              summary={result.summary}
+              warnings={result.warnings}
+              onReset={handleReset}
+              onRevealOutput={handleRevealOutput}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
