@@ -342,6 +342,8 @@ export interface SkillApi {
   installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
   /** Phase Script-Dry-Run-v1: Dry-run validation (path check + write-risk warning) for Python scripts. */
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
+  /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. Main validates and returns a controlled result. No real file operations in v0. */
+  requestControlledRuntimeExecution(request: import("./controlledRuntimeExecution").ControlledRuntimeExecutionRequest): Promise<import("./controlledRuntimeExecution").ControlledRuntimeExecutionResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
   getHubDefinition(skillId: string): Promise<import("./skills/types").HubSkillDefinition | null>;
   /** Phase Skill-Hub-v1: List all Hub Skill definitions. */

@@ -35,10 +35,11 @@ import { RuntimeExecutionCandidatePanel } from "./RuntimeExecutionCandidatePanel
 import { safeCandidate, blockedCandidate } from "./runtimeExecutionCandidateMock";
 import { RuntimeGatePanel } from "./RuntimeGatePanel";
 import { safeGateReview } from "./runtimeGateMock";
+import { ControlledRuntimeHandoff } from "./ControlledRuntimeHandoff";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "candidate" | "gate" | "summary";
+export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "candidate" | "gate" | "handoff" | "summary";
 
 export interface SkillPatternRendererProps {
   skill: HubSkillDefinition;
@@ -57,16 +58,16 @@ interface InteractiveSkeletonProps {
 /** interactive: text input / prompt → AI result preview → save result */
 function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
-  const [executing, setExecuting] = useState(false);
+  const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
-    setExecuting(true);
+    setPreparingSummary(true);
     setError(null);
     // Mock: simulate AI processing delay
     setTimeout(() => {
-      setExecuting(false);
+      setPreparingSummary(false);
       setResult("这是 AI 基于输入生成的结果预览。\n\n实际结果将在集成 AI 后生成。");
       setStep("result");
     }, 800);
@@ -86,7 +87,7 @@ function InteractiveSkeleton({ skill, pattern, onSaveResult }: InteractiveSkelet
         <SkillInputZone
           skill={skill}
           pattern={pattern}
-          executing={executing}
+          executing={preparingSummary}
           error={error}
           onSubmit={handleSubmit}
         />
@@ -123,7 +124,7 @@ interface FilePipelineSkeletonProps {
 /** file_pipeline: file/folder input → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Summary */
 function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
-  const [executing, setExecuting] = useState(false);
+  const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
   const [summary, setSummary] = useState<ReturnType<typeof buildMockSummary> | null>(null);
@@ -131,23 +132,23 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((values: SkillFormValues) => {
-    setExecuting(true);
+    setPreparingSummary(true);
     setError(null);
     // Build mock preview from form values
     setTimeout(() => {
       setPreviewData(buildMockPreview(values));
       setPreviewPayload(createPreviewPayloadFromSkill(skill, pattern));
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("preview");
     }, 400);
   }, [skill, pattern]);
 
   const handleConfirm = useCallback(() => {
     if (!previewData) return;
-    setExecuting(true);
+    setPreparingSummary(true);
     // Transition to Runtime Request Draft after confirmation (not directly to summary)
     setTimeout(() => {
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("draft");
     }, 300);
   }, [previewData]);
@@ -164,13 +165,19 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
     setStep("gate");
   }, [previewData]);
 
-  const handleGateProceed = useCallback(() => {
+  const handleGateReviewComplete = useCallback(() => {
     if (!previewData) return;
-    setExecuting(true);
-    // Proceed from gate to summary (mock execution)
+    // Proceed from gate to handoff (controlled Runtime execution handoff)
+    setStep("handoff");
+  }, [previewData]);
+
+  const handleHandoffComplete = useCallback(() => {
+    if (!previewData) return;
+    setPreparingSummary(true);
+    // Proceed from handoff to summary (mock preparation)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("summary");
     }, 600);
   }, [previewData]);
@@ -187,7 +194,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
         <SkillInputZone
           skill={skill}
           pattern={pattern}
-          executing={executing}
+          executing={preparingSummary}
           error={error}
           onSubmit={handleSubmit}
         />
@@ -209,7 +216,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
             payload={warningConfirmationMock()}
-            confirming={executing}
+            confirming={preparingSummary}
             onConfirm={handleConfirm}
           />
 
@@ -241,7 +248,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
               进入 Runtime 候选阶段
@@ -266,21 +273,21 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             <button
               type="button"
               onClick={handleCandidateProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+              进入 Runtime Gate 审查
             </button>
           </div>
         </div>
       )}
 
-      {/* Runtime Gate — after candidate, before summary */}
+      {/* Runtime Gate — after candidate, before handoff */}
       {step === "gate" && (
         <div className="space-y-4">
           <RuntimeGatePanel
             review={safeGateReview()}
-            onProceed={handleGateProceed}
+            onProceed={handleGateReviewComplete}
             onBack={handleGateBack}
           />
 
@@ -294,14 +301,23 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             </button>
             <button
               type="button"
-              onClick={handleGateProceed}
-              disabled={executing}
+              onClick={handleGateReviewComplete}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
+              可进入后续 Runtime 阶段
             </button>
           </div>
         </div>
+      )}
+
+      {/* Controlled Runtime Handoff — after gate, before summary */}
+      {step === "handoff" && (
+        <ControlledRuntimeHandoff
+          gateReview={safeGateReview()}
+          onHandoffComplete={handleHandoffComplete}
+          onBack={() => setStep("gate")}
+        />
       )}
 
       {step === "summary" && summary && (
@@ -325,7 +341,7 @@ interface HybridSkeletonProps {
 /** hybrid: file/knowledge + instruction → AI interpretation → Runtime Preview → Environment Validation → Confirmation → Runtime Request Draft → Output */
 function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
-  const [executing, setExecuting] = useState(false);
+  const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
@@ -334,24 +350,24 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((values: SkillFormValues) => {
-    setExecuting(true);
+    setPreparingSummary(true);
     setError(null);
     // Mock: AI interpretation followed by Runtime Preview
     setTimeout(() => {
       setAiResult("AI 已分析输入内容，准备执行文件处理。\n\n解释结果将在此处显示。");
       setPreviewData(buildMockPreview(values));
       setPreviewPayload(createPreviewPayloadFromSkill(skill, pattern));
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("preview");
     }, 800);
   }, [skill, pattern]);
 
   const handleConfirm = useCallback(() => {
     if (!previewData) return;
-    setExecuting(true);
+    setPreparingSummary(true);
     // Transition to Runtime Request Draft after confirmation
     setTimeout(() => {
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("draft");
     }, 300);
   }, [previewData]);
@@ -368,13 +384,19 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
     setStep("gate");
   }, [previewData]);
 
-  const handleGateProceed = useCallback(() => {
+  const handleGateReviewComplete = useCallback(() => {
     if (!previewData) return;
-    setExecuting(true);
-    // Proceed from gate to summary (mock execution)
+    // Proceed from gate to handoff (controlled Runtime execution handoff)
+    setStep("handoff");
+  }, [previewData]);
+
+  const handleHandoffComplete = useCallback(() => {
+    if (!previewData) return;
+    setPreparingSummary(true);
+    // Proceed from handoff to summary (mock preparation)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("summary");
     }, 600);
   }, [previewData]);
@@ -391,7 +413,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
         <SkillInputZone
           skill={skill}
           pattern={pattern}
-          executing={executing}
+          executing={preparingSummary}
           error={error}
           onSubmit={handleSubmit}
         />
@@ -419,7 +441,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
             payload={warningConfirmationMock()}
-            confirming={executing}
+            confirming={preparingSummary}
             onConfirm={handleConfirm}
           />
 
@@ -451,7 +473,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
               进入 Runtime 候选阶段
@@ -476,21 +498,21 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             <button
               type="button"
               onClick={handleCandidateProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+              进入 Runtime Gate 审查
             </button>
           </div>
         </div>
       )}
 
-      {/* Runtime Gate — after candidate, before summary */}
+      {/* Runtime Gate — after candidate, before handoff */}
       {step === "gate" && (
         <div className="space-y-4">
           <RuntimeGatePanel
             review={safeGateReview()}
-            onProceed={handleGateProceed}
+            onProceed={handleGateReviewComplete}
             onBack={handleGateBack}
           />
 
@@ -504,14 +526,23 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             </button>
             <button
               type="button"
-              onClick={handleGateProceed}
-              disabled={executing}
+              onClick={handleGateReviewComplete}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
+              可进入后续 Runtime 阶段
             </button>
           </div>
         </div>
+      )}
+
+      {/* Controlled Runtime Handoff — after gate, before summary */}
+      {step === "handoff" && (
+        <ControlledRuntimeHandoff
+          gateReview={safeGateReview()}
+          onHandoffComplete={handleHandoffComplete}
+          onBack={() => setStep("gate")}
+        />
       )}
 
       {step === "summary" && summary && (
@@ -529,26 +560,26 @@ interface LauncherSkeletonProps {
 /** launcher: status card → environment precheck → Preview → Confirmation → Runtime Request Draft → Log/Result */
 function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   const [step, setStep] = useState<SkillFlowStep>("input");
-  const [executing, setExecuting] = useState(false);
+  const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
   const [draft, setDraft] = useState(safeDraft());
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
-    setExecuting(true);
+    setPreparingSummary(true);
     setError(null);
     // Mock: simulate launch
     setTimeout(() => {
       setPreviewPayload(createPreviewPayloadFromSkill(skill, pattern));
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("preview");
     }, 500);
   }, [skill, pattern]);
 
   const handleConfirm = useCallback(() => {
-    setExecuting(true);
+    setPreparingSummary(true);
     setTimeout(() => {
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("draft");
     }, 300);
   }, []);
@@ -563,10 +594,15 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
     setStep("gate");
   }, []);
 
-  const handleGateProceed = useCallback(() => {
-    setExecuting(true);
+  const handleGateReviewComplete = useCallback(() => {
+    // Proceed from gate to handoff (controlled Runtime execution handoff)
+    setStep("handoff");
+  }, []);
+
+  const handleHandoffComplete = useCallback(() => {
+    setPreparingSummary(true);
     setTimeout(() => {
-      setExecuting(false);
+      setPreparingSummary(false);
       setStep("summary");
     }, 800);
   }, []);
@@ -583,7 +619,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
         <SkillInputZone
           skill={skill}
           pattern={pattern}
-          executing={executing}
+          executing={preparingSummary}
           error={error}
           onSubmit={handleSubmit}
         />
@@ -605,7 +641,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
             payload={safeConfirmationMock()}
-            confirming={executing}
+            confirming={preparingSummary}
             onConfirm={handleConfirm}
           />
 
@@ -637,7 +673,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             <button
               type="button"
               onClick={handleDraftProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
               进入 Runtime 候选阶段
@@ -662,21 +698,21 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             <button
               type="button"
               onClick={handleCandidateProceed}
-              disabled={executing}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+              进入 Runtime Gate 审查
             </button>
           </div>
         </div>
       )}
 
-      {/* Runtime Gate — after candidate, before summary */}
+      {/* Runtime Gate — after candidate, before handoff */}
       {step === "gate" && (
         <div className="space-y-4">
           <RuntimeGatePanel
             review={safeGateReview()}
-            onProceed={handleGateProceed}
+            onProceed={handleGateReviewComplete}
             onBack={handleGateBack}
           />
 
@@ -690,14 +726,23 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             </button>
             <button
               type="button"
-              onClick={handleGateProceed}
-              disabled={executing}
+              onClick={handleGateReviewComplete}
+              disabled={preparingSummary}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
+              可进入后续 Runtime 阶段
             </button>
           </div>
         </div>
+      )}
+
+      {/* Controlled Runtime Handoff — after gate, before summary */}
+      {step === "handoff" && (
+        <ControlledRuntimeHandoff
+          gateReview={safeGateReview()}
+          onHandoffComplete={handleHandoffComplete}
+          onBack={() => setStep("gate")}
+        />
       )}
 
       {step === "summary" && (
@@ -711,7 +756,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
             }}
           />
           {/* Mock log output */}
-          <WodenSection title="执行日志" bordered>
+          <WodenSection title="模拟日志预览" bordered>
             <div className="rounded-lg bg-zinc-900 px-3 py-2 font-mono text-xs text-green-400">
               <p>$ 启动环境...</p>
               <p>$ 预检通过</p>

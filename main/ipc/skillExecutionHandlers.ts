@@ -62,6 +62,115 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     },
   );
 
+  // ── Phase Controlled-Runtime-Execution-v0: Controlled Runtime boundary ──
+  // Renderer submits a ControlledRuntimeExecutionRequest.
+  // Main validates that the request is confirmed and gate-approved.
+  // In v0, NO real execution happens — only validation and a mock summary.
+  ipcMain.handle(
+    "skill:requestControlledRuntimeExecution",
+    async (
+      _event: Electron.IpcMainInvokeEvent,
+      request: import("../../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest,
+    ): Promise<import("../../shared/controlledRuntimeExecution").ControlledRuntimeExecutionResult> => {
+      // 1. Validate request exists
+      if (!request || typeof request !== "object") {
+        return {
+          requestId: "unknown",
+          state: "failed",
+          summary: [{ action: "请求验证", status: "failed", message: "请求对象为空或格式错误" }],
+          error: { code: "INVALID_REQUEST", message: "请求对象为空或格式错误" },
+        };
+      }
+
+      // 2. Validate required IDs
+      if (!request.id || !request.skillId || !request.gateReviewId || !request.requestDraftId || !request.candidateId) {
+        return {
+          requestId: request.id || "unknown",
+          state: "failed",
+          summary: [{ action: "请求验证", status: "failed", message: "请求缺少必需的标识符" }],
+          error: { code: "MISSING_REQUIRED_IDS", message: "请求必须包含 id、skillId、gateReviewId、requestDraftId 和 candidateId" },
+        };
+      }
+
+      // 3. Validate confirmation
+      if (!request.confirmedByUser) {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "用户确认", status: "failed", message: "用户未确认执行" }],
+          error: { code: "NOT_CONFIRMED", message: "用户必须确认执行后才能提交 Runtime 请求" },
+        };
+      }
+
+      // 4. Validate Gate decision
+      if (!request.gateDecision) {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "Gate 决策验证", status: "failed", message: "Gate 决策为空" }],
+          error: { code: "GATE_DECISION_MISSING", message: "必须包含 Gate 决策" },
+        };
+      }
+
+      if (request.gateDecision !== "allow_candidate" && request.gateDecision !== "allow_immediate") {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "Gate 决策验证", status: "failed", message: `Gate 决策为 "${request.gateDecision}"，不允许执行` }],
+          error: { code: "GATE_DECISION_BLOCKED", message: `Gate 决策为 "${request.gateDecision}"，不允许执行` },
+        };
+      }
+
+      // 5. Validate risk level restrictions
+      if (request.riskLevel === "blocked") {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "风险等级验证", status: "failed", message: "风险等级为 blocked，不允许执行" }],
+          error: { code: "RISK_LEVEL_BLOCKED", message: "风险等级为 blocked，不允许创建执行请求" },
+        };
+      }
+
+      // 6. Validate readOnly vs mutation
+      if (request.readOnly && request.allowedActions.includes("write")) {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "只读验证", status: "failed", message: "只读请求不允许包含写入操作" }],
+          error: { code: "READONLY_MUTATION", message: "readOnly 为 true 时，allowedActions 不能包含 write" },
+        };
+      }
+
+      // 7. Validate allowedActions vs forbiddenActions overlap
+      const overlap = request.allowedActions.filter((a: string) => request.forbiddenActions.includes(a));
+      if (overlap.length > 0) {
+        return {
+          requestId: request.id,
+          state: "blocked",
+          summary: [{ action: "操作验证", status: "failed", message: `allowedActions 与 forbiddenActions 存在重叠: ${overlap.join(", ")}` }],
+          error: { code: "ACTION_CONFLICT", message: `操作冲突: ${overlap.join(", ")}` },
+        };
+      }
+
+      // ── v0: Return mock succeeded result ──
+      // No real execution, no filesystem, no subprocess, no dependency install.
+      const now = new Date().toISOString();
+      return {
+        requestId: request.id,
+        state: "succeeded",
+        summary: [
+          { action: "执行请求", status: "succeeded", message: `受控 Runtime 执行已确认 (v0 模拟)` },
+          { action: "技能", status: "succeeded", message: `${request.skillName} (${request.skillId})` },
+          { action: "模式", status: "succeeded", message: request.pattern },
+          { action: "风险等级", status: "succeeded", message: request.riskLevel },
+          { action: "只读", status: "succeeded", message: request.readOnly ? "是" : "否" },
+        ],
+        startedAt: now,
+        finishedAt: now,
+      };
+    },
+  );
+
   // ── Execute a skill ─────────────────────────────────────────────────────
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.EXECUTE,

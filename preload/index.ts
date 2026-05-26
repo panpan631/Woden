@@ -44,6 +44,9 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
     checkScriptDryRun: (code: string) =>
       ipcRenderer.invoke("skill:checkScriptDryRun", code),
+    /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. */
+    requestControlledRuntimeExecution: (request: import("../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest) =>
+      ipcRenderer.invoke("skill:requestControlledRuntimeExecution", request),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),
