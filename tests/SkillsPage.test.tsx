@@ -372,6 +372,220 @@ describe("SkillsPage", () => {
     expect(mockProjectCreate).toHaveBeenCalledOnce();
   });
 
+  // ── Level 1 hub refinement tests ─────────────────────────────────────────
+
+  it("category cards render without large icon blocks", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Level 1 hub: no large category icon badge SVGs — only the Plus button SVG remains
+    // (Previous design had 4 lucide category icons; new design relies on title+description)
+    const allSvgs = document.querySelectorAll("svg");
+    expect(allSvgs.length).toBeLessThan(4);
+    // Cards still render their names correctly
+    expect(screen.getByText("AI 交互")).toBeDefined();
+    expect(screen.getByText("文件处理")).toBeDefined();
+    expect(screen.getByText("AI 工作流")).toBeDefined();
+    expect(screen.getByText("Runtime 工具")).toBeDefined();
+  });
+
+  it("skill count is shown in the header info row, not as a bottom-right CTA", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Count appears as "N 个 Skill" — informational, in the title row
+    const countSpans = screen.getAllByText(/^\d+ 个 Skill$/);
+    expect(countSpans.length).toBeGreaterThanOrEqual(2);
+
+    // No trailing "→" arrow (old design had "N 个 Skill →" as a bottom-right CTA)
+    expect(screen.queryAllByText(/Skill →/)).toHaveLength(0);
+  });
+
+  it("+X 更多 chip appears when a category has more than 3 skills", async () => {
+    mockList.mockResolvedValue([
+      ...mockSkills,
+      {
+        id: "file_3",
+        name: "批量重命名工具",
+        description: "批量重命名文件夹中的文件。",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "sparkles",
+        entryFile: "file3.html",
+      },
+      {
+        id: "file_4",
+        name: "PDF 合并工具",
+        description: "合并多个 PDF 文件。",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "sparkles",
+        entryFile: "file4.html",
+      },
+    ]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // file_pipeline: doc_export + rename_pdf + file_3 + file_4 = 4 skills
+    // CHIP_LIMIT = 3 → shows 3 chips + "+1 更多"
+    expect(screen.getByText("+1 更多")).toBeDefined();
+  });
+
+  it("clicking +X 更多 navigates to the category workspace", async () => {
+    mockList.mockResolvedValue([
+      ...mockSkills,
+      {
+        id: "file_3",
+        name: "批量重命名工具",
+        description: "批量重命名文件夹中的文件。",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "sparkles",
+        entryFile: "file3.html",
+      },
+      {
+        id: "file_4",
+        name: "PDF 合并工具",
+        description: "合并多个 PDF 文件。",
+        category: "工具",
+        version: "1.0.0",
+        kind: "built-in" as const,
+        icon: "sparkles",
+        entryFile: "file4.html",
+      },
+    ]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("+1 更多"));
+    });
+
+    // Navigates to Level 2 (文件处理 category workspace) — not a project create
+    expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  // ── Global hub search tests ──────────────────────────────────────────────
+
+  it("global search input renders at Level 1 hub", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByLabelText("全局搜索 Skill")).toBeDefined();
+  });
+
+  it("global search stays on Level 1 hub (does not navigate away)", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("全局搜索 Skill"), {
+        target: { value: "产品" },
+      });
+    });
+
+    // Level 1 hub still visible — category cards present
+    expect(screen.getByText("AI 交互")).toBeDefined();
+    expect(screen.getByText("文件处理")).toBeDefined();
+    // Level 2 search input is NOT shown
+    expect(screen.queryByLabelText("搜索 Skill")).toBeNull();
+  });
+
+  it("global search filters skill chips by name across categories", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // "产品思考" matches pm_thinking only
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("全局搜索 Skill"), {
+        target: { value: "产品思考" },
+      });
+    });
+
+    // pm_thinking chip visible in AI 交互 card
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+    // doc_export and rename_pdf don't match — chips hidden
+    expect(screen.queryByText("文件整理助手")).toBeNull();
+    expect(screen.queryByText("PDF 批量重命名")).toBeNull();
+  });
+
+  it("global search with no matches shows no skill chips", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("全局搜索 Skill"), {
+        target: { value: "xyznosuchwskill" },
+      });
+    });
+
+    // No skill chips rendered for any category
+    expect(screen.queryByText("产品思考框架")).toBeNull();
+    expect(screen.queryByText("文件整理助手")).toBeNull();
+    expect(screen.queryByText("PDF 批量重命名")).toBeNull();
+  });
+
+  it("global search does not trigger Runtime execution or project creation", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("全局搜索 Skill"), {
+        target: { value: "产品" },
+      });
+    });
+
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("skill chip click in hub directly opens the skill (quick-launch)", async () => {
+    mockProjectList.mockResolvedValue([]);
+    mockProjectCreate.mockResolvedValue({
+      id: "proj-new",
+      skillId: "pm_thinking",
+      tabLabel: "产品思考框架",
+      modeId: "build",
+      formData: "{}",
+      aiAnalysis: null,
+      lastUsedAt: now,
+      completedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Click the "产品思考框架" chip in the AI 交互 hub card (Level 1)
+    await act(async () => {
+      fireEvent.click(screen.getByText("产品思考框架"));
+    });
+
+    // Chip click directly opens the skill — creates a project record (workspace open, not Runtime)
+    expect(mockProjectCreate).toHaveBeenCalledWith({
+      skillId: "pm_thinking",
+      tabLabel: "产品思考框架",
+      modeId: "build",
+      formData: "{}",
+    });
+  });
+
   // ── Toolbar tests (Level 2) ───────────────────────────────────────────────
 
   it("toolbar renders search input", async () => {
@@ -1390,9 +1604,12 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // At Level 1: 4 category cards each have an SVG icon badge
+    // Navigate to Level 2 where SkillCard components render automatic icon badges
+    await navigateTo("AI 交互");
+
+    // Skill cards in Level 2 each have an SVG icon badge via SkillCapabilityIcon
     const allSvgs = document.querySelectorAll("svg");
-    expect(allSvgs.length).toBeGreaterThanOrEqual(3);
+    expect(allSvgs.length).toBeGreaterThanOrEqual(1);
   });
 
   it("detail header renders automatic icon badge when a skill is opened", async () => {

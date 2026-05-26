@@ -324,6 +324,7 @@ export function SkillsPage() {
           loading={loading}
           classifyPattern={classifySkillDefinitionPattern}
           onSelectCategory={setActivePatternCategory}
+          onOpenSkill={handleOpenSkill}
           onCreateSkill={handleCreateSkill}
         />
 
