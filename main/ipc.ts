@@ -33,6 +33,7 @@ import { registerFileParseHandlers } from "./ipc/fileParseHandlers";
 import { registerChatExportHandlers } from "./ipc/chatExportHandlers";
 import { validatePrecheckRequest, performRuntimeEnvironmentPrecheck } from "./ipc/runtimeEnvironmentPrecheckHandler";
 import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnvironmentPrecheck";
+import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
 
 export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo: VaultRepository): void {
 
@@ -341,4 +342,5 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   registerFileParseHandlers();
   registerChatExportHandlers();
   registerAiHandlers(vaultRepo);
+  registerControlledRuntimeExecutionHandler();
 }
