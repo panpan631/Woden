@@ -6,7 +6,7 @@
  * Confirmation phase, which requests user approval for dependency installation
  * candidates without installing anything.
  *
- * IMPORTANT: This module is PURE — NO Node APIs, NO filesystem, NO process, NO IPC.
+ * IMPORTANT: This module is PURE — NO Node APIs, NO filesystem, NO Node process, NO IPC.
  * It can be safely imported in renderer, preload, and main.
  *
  * Core rule:

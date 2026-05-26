@@ -2407,12 +2407,13 @@ describe("Dependency Install Confirmation Protocol", () => {
       {
         id: "req-no-install",
         label: "文件权限",
-        reason: "需要读取文件",
-        required: true,
-        riskLevel: "safe" as const,
         category: "environment",
+        status: "satisfied",
+        severity: "info",
+        summary: "文件权限已满足",
+        actionKind: "guidance",
         installCandidate: false,
-        canContinueWithoutInstall: true,
+        canContinue: true,
       },
     ]);
 
@@ -2430,12 +2431,13 @@ describe("Dependency Install Confirmation Protocol", () => {
       {
         id: "req-no-install-1",
         label: "文件权限",
-        reason: "需要读取文件",
-        required: true,
-        riskLevel: "safe" as const,
         category: "environment",
+        status: "satisfied",
+        severity: "info",
+        summary: "文件权限已满足",
+        actionKind: "guidance",
         installCandidate: false,
-        canContinueWithoutInstall: true,
+        canContinue: true,
       },
     ]);
 
@@ -2451,12 +2453,8 @@ describe("Dependency Install Confirmation Protocol", () => {
       buildInstallableItem({
         id: "req-pip",
         label: "Python 包",
-        reason: "需要 numpy",
-        required: true,
-        installTarget: "python",
-        installPackageManager: "pip",
-        installPackageName: "numpy",
-        canContinueWithoutInstall: false,
+        category: "dependency",
+        canContinue: false,
       }),
     ]);
 
@@ -2471,12 +2469,8 @@ describe("Dependency Install Confirmation Protocol", () => {
       buildInstallableItem({
         id: "req-pip-2",
         label: "可选依赖",
-        reason: "推荐安装",
-        required: false,
-        installTarget: "python",
-        installPackageManager: "pip",
-        installPackageName: "rich",
-        canContinueWithoutInstall: true,
+        category: "dependency",
+        canContinue: true,
       }),
     ]);
 
@@ -2492,12 +2486,10 @@ describe("Dependency Install Confirmation Protocol", () => {
       buildInstallableItem({
         id: "req-blocked",
         label: "核心依赖",
-        reason: "Python 3.8+ 未安装",
-        required: true,
-        riskLevel: "blocked",
-        installTarget: "python",
-        installPackageManager: "pip",
-        canContinueWithoutInstall: false,
+        category: "dependency",
+        status: "blocked",
+        severity: "blocking",
+        canContinue: false,
       }),
     ]);
     review.state = "blocked";

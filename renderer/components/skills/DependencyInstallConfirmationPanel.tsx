@@ -10,7 +10,7 @@
  * Install Confirmation requests approval.
  * It does NOT install.
  *
- * Renderer-only — no IPC, no filesystem, no process.
+ * Renderer-only — no IPC, no filesystem, no Node process.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle, ChevronDown, ChevronRight, ShieldAlert, ShieldOff, Wrench } from "lucide-react";

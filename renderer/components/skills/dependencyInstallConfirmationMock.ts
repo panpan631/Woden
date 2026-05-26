@@ -2,7 +2,7 @@
  * dependencyInstallConfirmationMock — mock DependencyInstallConfirmation payloads
  * for renderer-only use in the Skill Runtime flow.
  *
- * Renderer-only — no IPC, no filesystem, no process.
+ * Renderer-only — no IPC, no filesystem, no Node process.
  * These mocks are used for UI development and testing.
  */
 import type {
