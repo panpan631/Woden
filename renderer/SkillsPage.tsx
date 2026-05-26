@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Lightbulb, Plus, Search } from "lucide-react";
+import { ArrowLeft, Lightbulb, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
 import { SkillCard } from "./components/skills/SkillCard";
@@ -8,27 +8,15 @@ import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
 import { filterAndSortSkills } from "./components/skills/skillSearchMatcher";
 import type { SkillFormState } from "./components/skills/skillPromptBuilder";
-import { CategoryManagementPanel } from "./components/skills/CategoryManagementPanel";
 import {
   SkillPatternCategoryHub,
   PATTERN_CATEGORY_DEFS,
   PATTERN_CATEGORY_LABELS,
 } from "./components/skills/SkillPatternCategoryHub";
+import { CreateSkillWorkspace } from "./components/skills/CreateSkillWorkspace";
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
-import { cn } from "./lib/utils";
-
-type SkillTab = "recent" | "favorites" | "official" | "mine";
-
-const TAB_LABELS: Record<SkillTab, string> = {
-  recent: "最近使用",
-  favorites: "收藏",
-  official: "官方",
-  mine: "我的",
-};
-
-const TABS: SkillTab[] = ["recent", "favorites", "official", "mine"];
 
 /**
  * Classify a plain SkillDefinition into a SkillRuntimePattern using keyword
@@ -41,6 +29,14 @@ function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePat
   const desc = (skill.description ?? "").toLowerCase();
   const name = (skill.name ?? "").toLowerCase();
   const icon = (skill.icon ?? "").toLowerCase();
+
+  // ── Category-label fast-path (for AI-generated skills and future drafts) ──
+  // When the category field carries a known Chinese pattern label (set by
+  // CreateSkillWorkspace for ai-generated drafts), short-circuit classification.
+  if (cat === "文件处理") return "file_pipeline";
+  if (cat === "ai 工作流") return "hybrid";
+  if (cat === "runtime 工具") return "launcher";
+  // "ai 交互" → falls through to default "interactive" return below
 
   // Launcher signals
   if (
@@ -93,13 +89,12 @@ export function SkillsPage() {
   const [loading, setLoading] = useState(true);
   const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState("全部");
-  const [showCategoryManager, setShowCategoryManager] = useState(false);
-  const [activeTab, setActiveTab] = useState<SkillTab>("recent");
   // null → Level 1 (category hub)
   // SkillRuntimePattern → Level 2 (category workspace for that pattern)
   const [activePatternCategory, setActivePatternCategory] =
     useState<SkillRuntimePattern | null>(null);
+  // true → Create Skill Workspace (AI capability intake)
+  const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -112,57 +107,24 @@ export function SkillsPage() {
     return map;
   }, [projects]);
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(skills.map((skill) => skill.category).filter(Boolean)));
-    return ["全部", ...unique];
-  }, [skills]);
-
+  /**
+   * Level 2 filtered skill list — pattern filter + search only.
+   * Sorted recent-first (most recently used project at top).
+   * Tab filters and category dropdown are not part of Level 2.
+   */
   const filteredSkills = useMemo(() => {
-    let list = [...skills];
-
-    // Level 2 pattern category filter — applied first
-    if (activePatternCategory !== null) {
-      list = list.filter(
-        (skill) => classifySkillDefinitionPattern(skill) === activePatternCategory,
-      );
-    }
-
-    // Tab-based filtering
-    if (activeTab === "official") {
-      list = list.filter((skill) => skill.kind === "built-in");
-    } else if (activeTab === "mine") {
-      list = list.filter((skill) => skill.kind !== "built-in");
-    } else if (activeTab === "favorites") {
-      list = list.filter((skill) => favoriteIds.has(skill.id));
-    }
-    // 'recent' shows all without additional filtering
-
-    // Category filter
-    if (activeCategory !== "全部") {
-      list = list.filter((skill) => skill.category === activeCategory);
-    }
-
+    if (activePatternCategory === null) return [];
+    let list = skills.filter(
+      (skill) => classifySkillDefinitionPattern(skill) === activePatternCategory,
+    );
     list = filterAndSortSkills(list, searchQuery);
-
-    // Default sorting: recent-first for 'recent' tab, alphabetical for others
     list.sort((a, b) => {
-      if (activeTab === "recent") {
-        const aTime = latestProjectBySkill.get(a.id)?.lastUsedAt ?? "";
-        const bTime = latestProjectBySkill.get(b.id)?.lastUsedAt ?? "";
-        return bTime.localeCompare(aTime) || a.name.localeCompare(b.name, "zh-CN");
-      }
-      return a.name.localeCompare(b.name, "zh-CN");
+      const aTime = latestProjectBySkill.get(a.id)?.lastUsedAt ?? "";
+      const bTime = latestProjectBySkill.get(b.id)?.lastUsedAt ?? "";
+      return bTime.localeCompare(aTime) || a.name.localeCompare(b.name, "zh-CN");
     });
     return list;
-  }, [
-    skills,
-    activeCategory,
-    searchQuery,
-    latestProjectBySkill,
-    activeTab,
-    favoriteIds,
-    activePatternCategory,
-  ]);
+  }, [skills, searchQuery, latestProjectBySkill, activePatternCategory]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
@@ -292,19 +254,20 @@ export function SkillsPage() {
   }
 
   function handleCreateSkill() {
-    alert("Skill 创建功能即将提供");
+    setShowCreateWorkspace(true);
   }
 
-  function handleCategoryChange(value: string) {
-    if (value === "manage") {
-      setShowCategoryManager(true);
-      return;
-    }
-    setActiveCategory(value);
-  }
-
-  function closeCategoryManager() {
-    setShowCategoryManager(false);
+  // ── Create Skill Workspace (AI capability intake) ──────────────────────
+  if (showCreateWorkspace) {
+    return (
+      <CreateSkillWorkspace
+        onClose={() => setShowCreateWorkspace(false)}
+        onDraftCreated={(skill) => {
+          setSkills((prev) => [...prev, skill]);
+          setShowCreateWorkspace(false);
+        }}
+      />
+    );
   }
 
   // ── Level 1: Category Hub (default Skill Center view) ──────────────────
@@ -346,20 +309,14 @@ export function SkillsPage() {
             onClose={() => setPickerSkill(null)}
           />
         )}
-
-        {showCategoryManager && (
-          <CategoryManagementPanel
-            categories={categories}
-            onClose={closeCategoryManager}
-          />
-        )}
       </WodenPageShell>
     );
   }
 
-  // ── Level 2: Category Workspace (filtered skill list) ──────────────────
+  // ── Level 2: Focused Category Workspace ────────────────────────────────
   if (showSkillList && activePatternCategory !== null) {
     const categoryLabel = PATTERN_CATEGORY_LABELS[activePatternCategory];
+    const categoryDef = PATTERN_CATEGORY_DEFS.find((d) => d.pattern === activePatternCategory);
 
     return (
       <WodenPageShell
@@ -373,15 +330,13 @@ export function SkillsPage() {
       >
         <div className="px-6 py-5">
           <div className="mx-auto max-w-5xl">
-            {/* ── Back to hub + category name ── */}
-            <div className="mb-4 flex items-center gap-3">
+            {/* ── Back navigation ── */}
+            <div className="mb-4">
               <button
                 type="button"
                 onClick={() => {
                   setActivePatternCategory(null);
                   setSearchQuery("");
-                  setActiveCategory("全部");
-                  setActiveTab("recent");
                 }}
                 aria-label="返回技能中心"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
@@ -389,73 +344,30 @@ export function SkillsPage() {
                 <ArrowLeft size={13} />
                 技能中心
               </button>
-              <span className="text-sm font-semibold text-zinc-800">{categoryLabel}</span>
             </div>
 
-            {/* ── Compact toolbar ── */}
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              {/* Search */}
-              <div className="relative min-w-[180px] w-full max-w-[420px] sm:max-w-[360px]">
-                <Search
-                  size={14}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-                />
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索 Skill..."
-                  aria-label="搜索 Skill"
-                  className="h-8 w-full rounded-lg border border-zinc-200 bg-white pl-8 pr-3 text-xs text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
+            {/* ── Category identity: title + description + count ── */}
+            <div className="mb-5">
+              <h2 className="text-base font-semibold text-zinc-950">{categoryLabel}</h2>
+              {categoryDef && (
+                <p className="mt-0.5 text-xs text-zinc-500">{categoryDef.description}</p>
+              )}
+              <p className="mt-1 text-xs text-zinc-400">{filteredSkills.length} 个 Skill</p>
+            </div>
 
-              {/* Quick filter tabs */}
-              <div className="flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
-                {TABS.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className={cn(
-                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                      activeTab === tab
-                        ? "bg-white text-zinc-900 shadow-sm"
-                        : "text-zinc-500 hover:text-zinc-800",
-                    )}
-                  >
-                    {TAB_LABELS[tab]}
-                  </button>
-                ))}
-              </div>
-
-              {/* Category dropdown + New Skill */}
-              <div className="flex items-center gap-2">
-                <label className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-600">
-                  <span>分类</span>
-                  <select
-                    value={activeCategory}
-                    onChange={(e) => handleCategoryChange(e.target.value)}
-                    className="bg-transparent text-xs text-zinc-700 outline-none"
-                    aria-label="分类"
-                  >
-                    {categories.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
-                      </option>
-                    ))}
-                    <option value="manage">管理分类</option>
-                  </select>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={handleCreateSkill}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
-                >
-                  <Plus size={13} />
-                  + 新建 Skill
-                </button>
-              </div>
+            {/* ── Category-local search ── */}
+            <div className="relative mb-5 max-w-md">
+              <Search
+                size={13}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400"
+              />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`搜索${categoryLabel} Skill…`}
+                aria-label="搜索 Skill"
+                className="h-8 w-full rounded-xl border border-zinc-200 bg-white pl-7 pr-3 text-xs text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+              />
             </div>
 
             {/* ── Skill list ── */}
@@ -464,7 +376,7 @@ export function SkillsPage() {
             ) : filteredSkills.length === 0 ? (
               <WodenEmptyState
                 title="没有匹配的 Skill"
-                description="换一个关键词试试，或调整分类和筛选条件。"
+                description="换一个关键词试试。"
                 icon={<Lightbulb size={20} />}
               />
             ) : (
@@ -501,13 +413,6 @@ export function SkillsPage() {
               void handleCreateNewProject(skill);
             }}
             onClose={() => setPickerSkill(null)}
-          />
-        )}
-
-        {showCategoryManager && (
-          <CategoryManagementPanel
-            categories={categories}
-            onClose={closeCategoryManager}
           />
         )}
       </WodenPageShell>

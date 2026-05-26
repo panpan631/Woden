@@ -598,39 +598,33 @@ describe("SkillsPage", () => {
     expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
   });
 
-  it("tabs render: 最近使用 / 收藏 / 官方 / 我的", async () => {
+  it("Level 2 does not show duplicated global filters", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
-
     await navigateTo("AI 交互");
-
-    expect(screen.getByText("最近使用")).toBeDefined();
-    expect(screen.getByText("收藏")).toBeDefined();
-    expect(screen.getByText("官方")).toBeDefined();
-    expect(screen.getByText("我的")).toBeDefined();
+    expect(screen.queryByText("最近使用")).toBeNull();
+    expect(screen.queryByText("收藏")).toBeNull();
+    expect(screen.queryByText("官方")).toBeNull();
+    expect(screen.queryByText("我的")).toBeNull();
+    expect(screen.queryByLabelText("分类")).toBeNull();
   });
 
-  it("最近使用 is default active tab", async () => {
+  it("Level 2 shows category description", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
-
-    await navigateTo("AI 交互");
-
-    const recentTab = screen.getByText("最近使用");
-    expect(recentTab.className).toContain("bg-white");
-    expect(recentTab.className).toContain("shadow-sm");
+    await navigateTo("文件处理");
+    expect(screen.getByText("文件输入、批量处理、格式转换、输出文件类 Skill")).toBeDefined();
   });
 
-  it("category dropdown renders", async () => {
+  it("Level 2 shows category skill count", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
-
-    await navigateTo("AI 交互");
-
-    expect(screen.getByLabelText("分类")).toBeDefined();
+    await navigateTo("文件处理");
+    // 2 file_pipeline skills (doc_export + rename_pdf) → "2 个 Skill"
+    expect(screen.getByText("2 个 Skill")).toBeDefined();
   });
 
   it("+ 新建 Skill button renders in toolbar", async () => {
@@ -674,83 +668,6 @@ describe("SkillsPage", () => {
     expect(content).not.toContain("from '../preload/");
   });
 
-  it("category selector includes 管理分类", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    await navigateTo("AI 交互");
-
-    const categorySelect = screen.getByLabelText("分类");
-    expect(categorySelect.textContent).toContain("管理分类");
-  });
-
-  it("selecting 管理分类 opens category management modal", async () => {
-    mockList.mockResolvedValue([
-      {
-        id: "pm_thinking",
-        name: "产品思考框架",
-        description: "产品经理全流程思考工具",
-        category: "全部",
-        version: "1.0.0",
-        kind: "built-in" as const,
-        icon: "sparkles",
-        entryFile: "pm_thinking.html",
-      },
-    ]);
-
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    await navigateTo("AI 交互");
-
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("分类"), {
-        target: { value: "manage" },
-      });
-    });
-
-    expect(screen.getByText("暂无自定义分类")).toBeDefined();
-    const modals = screen.getAllByText("管理分类");
-    expect(modals.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("category management modal shows 重命名 and 删除请求 for user categories", async () => {
-    mockList.mockResolvedValue([
-      {
-        id: "test_skill",
-        name: "测试技能",
-        description: "测试",
-        category: "unique-custom-category",
-        version: "1.0.0",
-        kind: "built-in" as const,
-        icon: "sparkles",
-        entryFile: "test.html",
-      },
-    ]);
-
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    await navigateTo("AI 交互");
-
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("分类"), {
-        target: { value: "manage" },
-      });
-    });
-
-    const categoryTexts = screen.getAllByText("unique-custom-category");
-    expect(categoryTexts.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/暂无持久化操作/)).toBeDefined();
-    const renameButtons = screen.getAllByTitle("重命名");
-    expect(renameButtons.length).toBeGreaterThanOrEqual(1);
-    const deleteButtons = screen.getAllByTitle("删除请求");
-    expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
-  });
-
   it("default ordering is recent-first", async () => {
     await act(async () => {
       render(<SkillsPage />);
@@ -781,24 +698,6 @@ describe("SkillsPage", () => {
 
     expect(screen.queryByText("产品思考框架")).toBeNull();
     expect(screen.getByText("文件整理助手")).toBeDefined();
-  });
-
-  it("filters visible skills by category dropdown", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    // Navigate to AI 交互 (shows pm_thinking which has category "产品")
-    await navigateTo("AI 交互");
-
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("分类"), {
-        target: { value: "产品" },
-      });
-    });
-
-    expect(screen.getByText("产品思考框架")).toBeDefined();
-    expect(screen.queryByText("文件整理助手")).toBeNull();
   });
 
   it("card click does NOT open the skill workspace directly", async () => {
@@ -1105,87 +1004,138 @@ describe("SkillsPage", () => {
     expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
-  it("管理分类 opens modal instead of alert", async () => {
-    const alertSpy = vi.fn();
-    vi.stubGlobal("alert", alertSpy);
-
-    mockList.mockResolvedValue([
-      {
-        id: "pm_thinking",
-        name: "产品思考框架",
-        description: "产品经理全流程思考工具",
-        category: "全部",
-        version: "1.0.0",
-        kind: "built-in" as const,
-        icon: "sparkles",
-        entryFile: "pm_thinking.html",
-      },
-    ]);
-
+  it("clicking + 新建 Skill opens create skill workspace", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    await navigateTo("AI 交互");
-
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("分类"), {
-        target: { value: "manage" },
-      });
-    });
-
-    expect(alertSpy).not.toHaveBeenCalled();
-    expect(screen.getByText("暂无自定义分类")).toBeDefined();
-  });
-
-  it("new skill button is a UI-only placeholder", async () => {
-    const alertSpy = vi.fn();
-    vi.stubGlobal("alert", alertSpy);
-
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    // Button is present at Level 1 (hub)
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
 
-    expect(alertSpy).toHaveBeenCalledOnce();
+    // Workspace opens — natural language textarea is present
+    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
     expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
-  it("category management shows 重命名 and 删除请求", async () => {
-    mockList.mockResolvedValue([
-      ...mockSkills,
-      {
-        id: "cat_skill",
-        name: "分类测试",
-        description: "test",
-        category: "自定义",
-        version: "1.0.0",
-        kind: "built-in" as const,
-        icon: "sparkles",
-        entryFile: "test.html",
-      },
-    ]);
+  // ── Create Skill Workspace tests ─────────────────────────────────────────────
 
+  it("create workspace shows natural language prompt and textarea", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
-
-    await navigateTo("AI 交互");
-
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("分类"), {
-        target: { value: "manage" },
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    expect(screen.getByText("你想让 Woden 帮你做什么？")).toBeDefined();
+    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
+  });
+
+  it("create workspace shows SkillDraft preview pane heading", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    expect(screen.getByText("Skill 草稿预览")).toBeDefined();
+  });
+
+  it("typing PDF text infers file_pipeline pattern in the preview", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "批量整理 PDF 文件" },
       });
     });
+    // Preview shows the raw pattern key (font-mono)
+    expect(screen.getByText("file_pipeline")).toBeDefined();
+  });
 
-    const renameButtons = screen.getAllByTitle("重命名");
-    expect(renameButtons.length).toBeGreaterThanOrEqual(1);
-    const deleteButtons = screen.getAllByTitle("删除请求");
-    expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
+  it("SkillDraft preview shows Runtime boundary message", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "批量整理 PDF 文件" },
+      });
+    });
+    expect(screen.getByText("仅生成 Skill 草稿，尚未进入 Runtime 执行")).toBeDefined();
+  });
+
+  it("生成 Skill 草稿 adds draft to correct category and closes workspace", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "Markdown 转 Word" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    // Workspace closes — textarea no longer visible
+    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
+    // Hub is visible again
+    expect(screen.getByText("文件处理")).toBeDefined();
+    // Navigate to 文件处理 — draft appears there (Markdown → file_pipeline category)
+    await navigateTo("文件处理");
+    // The draft skill name appears (description also contains the same text — use getAllBy)
+    const draftEntries = screen.getAllByText("Markdown 转 Word");
+    expect(draftEntries.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("取消 in create workspace returns to hub without adding skill", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "Markdown 转 Word" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("取消"));
+    });
+    // Workspace closed — textarea gone
+    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
+    // Level 1 hub is back
+    expect(screen.getByText("AI 交互")).toBeDefined();
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("create workspace does not trigger Runtime execution or project creation", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+        target: { value: "自动整理文件" },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
   it("pressing Escape closes open action dock", async () => {
@@ -1734,44 +1684,6 @@ describe("SkillsPage", () => {
     });
 
     expect(mockProjectCreate).not.toHaveBeenCalled();
-  });
-
-  it("收藏 tab shows only favorited skills", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    await navigateTo("文件处理");
-
-    // Favorite the second skill (rename_pdf, sorted recent: doc_export first)
-    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    await act(async () => {
-      fireEvent.click(addButtons[1]);
-    });
-
-    // Switch to 收藏 tab
-    await act(async () => {
-      fireEvent.click(screen.getByText("收藏"));
-    });
-
-    // Only the favorited skill should show
-    const skillCards = screen.getAllByRole("button", { name: "更多操作" });
-    expect(skillCards.length).toBe(1);
-  });
-
-  it("收藏 tab shows empty state when no skills are favorited", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-
-    await navigateTo("文件处理");
-
-    await act(async () => {
-      fireEvent.click(screen.getByText("收藏"));
-    });
-
-    expect(screen.queryAllByRole("button", { name: "更多操作" }).length).toBe(0);
-    expect(screen.getByText("没有匹配的 Skill")).toBeDefined();
   });
 
   // ── Delete / Remove Skill feature ────────────────────────────────────────
