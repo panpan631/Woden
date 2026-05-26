@@ -104,6 +104,7 @@ interface RuntimePipelineStatusProps {
 
 export function RuntimePipelineStatus({ stages }: RuntimePipelineStatusProps) {
   const pipeline = stages ?? getDefaultPipelineStages();
+  const allPending = pipeline.every(s => s.status === "pending");
 
   return (
     <div className="rounded-lg border border-zinc-200 bg-white">
@@ -164,6 +165,15 @@ export function RuntimePipelineStatus({ stages }: RuntimePipelineStatusProps) {
             </div>
           ))}
         </div>
+
+        {/* Pipeline guidance for first-time users */}
+        {allPending && (
+          <div className="mt-2 border-t border-zinc-100 pt-2">
+            <p className="text-[10px] leading-relaxed text-zinc-400">
+              各阶段将在 Runtime 请求生成后逐步激活。当前尚无待处理的请求。
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

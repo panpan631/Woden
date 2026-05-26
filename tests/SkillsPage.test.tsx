@@ -139,6 +139,20 @@ describe("SkillsPage", () => {
     });
   });
 
+  // ── Navigation helpers ────────────────────────────────────────────────────
+  // mock skills classify as:
+  //   pm_thinking    → interactive  → "AI 交互"
+  //   doc_export     → file_pipeline → "文件处理"
+  //   rename_pdf     → file_pipeline → "文件处理"
+
+  async function navigateTo(categoryName: string) {
+    await act(async () => {
+      fireEvent.click(screen.getByText(categoryName));
+    });
+  }
+
+  // ── Pure search/match tests (no rendering) ────────────────────────────────
+
   it("normalizes typo input deterministically", () => {
     expect(normalizeSearchText("  pfd  ")).toBe("pdf");
     expect(normalizeSearchText("wrod")).toBe("word");
@@ -164,12 +178,208 @@ describe("SkillsPage", () => {
     expect(results[0].id).toBe("doc_export");
   });
 
-  // ── Toolbar tests ──
+  // ── Level 1 Hub (default Skill Center view) ───────────────────────────────
+
+  it("Skill Center default view shows four pattern category cards", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByText("AI 交互")).toBeDefined();
+    expect(screen.getByText("文件处理")).toBeDefined();
+    expect(screen.getByText("AI 工作流")).toBeDefined();
+    expect(screen.getByText("Runtime 工具")).toBeDefined();
+  });
+
+  it("flat all-skill list is not the default primary view", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Skill cards (more-操作 buttons) are NOT present at Level 1
+    expect(screen.queryAllByRole("button", { name: "更多操作" })).toHaveLength(0);
+  });
+
+  it("Level 1 hub shows category descriptions", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    expect(screen.getByText("对话、生成、分析、文本处理类 Skill")).toBeDefined();
+    expect(screen.getByText("文件输入、批量处理、格式转换、输出文件类 Skill")).toBeDefined();
+  });
+
+  it("Level 1 hub shows skill count per category", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // 1 interactive (pm_thinking), 2 file_pipeline (doc_export, rename_pdf)
+    // counts appear as "{n} 个" text
+    const countTexts = screen.getAllByText(/\d+ 个/);
+    expect(countTexts.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("Level 1 hub shows example skill names inside category cards", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // pm_thinking example appears in AI 交互 card
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+    // doc_export example appears in 文件处理 card
+    expect(screen.getByText("文件整理助手")).toBeDefined();
+  });
+
+  it("empty category shows 暂无此类 Skill hint", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // AI 工作流 and Runtime 工具 have 0 mock skills → show hint
+    const hints = screen.getAllByText(/暂无此类 Skill/);
+    expect(hints.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("clicking AI 交互 navigates to Level 2 category workspace", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    // Search, tabs, skill cards for interactive pattern
+    expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+  });
+
+  it("clicking 文件处理 shows only file_pipeline skills", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("文件处理");
+
+    expect(screen.getByText("文件整理助手")).toBeDefined();
+    expect(screen.getByText("PDF 批量重命名")).toBeDefined();
+    expect(screen.queryByText("产品思考框架")).toBeNull();
+  });
+
+  it("clicking AI 交互 shows only interactive skills", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    expect(screen.getByText("产品思考框架")).toBeDefined();
+    expect(screen.queryByText("文件整理助手")).toBeNull();
+    expect(screen.queryByText("PDF 批量重命名")).toBeNull();
+  });
+
+  it("clicking AI 工作流 shows only hybrid skills (empty with mock data)", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // No mock skills classify as hybrid → empty state
+    expect(screen.getByText("没有匹配的 Skill")).toBeDefined();
+    expect(screen.queryAllByRole("button", { name: "更多操作" })).toHaveLength(0);
+  });
+
+  it("clicking Runtime 工具 shows only launcher skills (empty with mock data)", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("Runtime 工具");
+
+    expect(screen.getByText("没有匹配的 Skill")).toBeDefined();
+    expect(screen.queryAllByRole("button", { name: "更多操作" })).toHaveLength(0);
+  });
+
+  it("Level 2 shows back button to return to Skill Center", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    expect(screen.getByRole("button", { name: "返回技能中心" })).toBeDefined();
+  });
+
+  it("clicking back button returns to Level 1 hub", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // Back at Level 1 — category cards visible again
+    expect(screen.getByText("AI 交互")).toBeDefined();
+    expect(screen.getByText("文件处理")).toBeDefined();
+    // Skill cards gone
+    expect(screen.queryAllByRole("button", { name: "更多操作" })).toHaveLength(0);
+  });
+
+  it("opening category does not trigger projectCreate (no execution)", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("opening Skill from category workspace does not execute Runtime (creates project only)", async () => {
+    mockProjectList.mockResolvedValue([]);
+    mockProjectCreate.mockResolvedValue({
+      id: "proj-new",
+      skillId: "pm_thinking",
+      tabLabel: "产品思考框架",
+      modeId: "build",
+      formData: "{}",
+      aiAnalysis: null,
+      lastUsedAt: now,
+      completedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Creates a project record — that's the workspace open action, not Runtime execution
+    expect(mockProjectCreate).toHaveBeenCalledOnce();
+  });
+
+  // ── Toolbar tests (Level 2) ───────────────────────────────────────────────
 
   it("toolbar renders search input", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("AI 交互");
 
     expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
   });
@@ -178,6 +388,8 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("AI 交互");
 
     expect(screen.getByText("最近使用")).toBeDefined();
     expect(screen.getByText("收藏")).toBeDefined();
@@ -190,8 +402,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     const recentTab = screen.getByText("最近使用");
-    // Active tab has bg-white + shadow-sm classes
     expect(recentTab.className).toContain("bg-white");
     expect(recentTab.className).toContain("shadow-sm");
   });
@@ -201,6 +414,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     expect(screen.getByLabelText("分类")).toBeDefined();
   });
 
@@ -209,6 +424,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // Button is present at Level 1 (no navigation required)
     expect(screen.getByRole("button", { name: /\+ 新建 Skill/ })).toBeDefined();
   });
 
@@ -225,6 +441,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // Level 1 hub — none of these appear as standalone text elements
     for (const word of ["启动", "执行", "运行", "Run", "Execute"]) {
       expect(screen.queryAllByText(new RegExp(`^${word}$`, "i"))).toHaveLength(0);
     }
@@ -239,7 +456,6 @@ describe("SkillsPage", () => {
     expect(content).not.toContain("ipc");
     expect(content).not.toContain("RuntimeMapper");
     expect(content).not.toContain("RuntimePlan");
-    // Verify no main/preload imports
     expect(content).not.toContain("from '../main/");
     expect(content).not.toContain("from '../preload/");
   });
@@ -248,6 +464,8 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("AI 交互");
 
     const categorySelect = screen.getByLabelText("分类");
     expect(categorySelect.textContent).toContain("管理分类");
@@ -270,6 +488,8 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("AI 交互");
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText("分类"), {
@@ -300,6 +520,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     await act(async () => {
       fireEvent.change(screen.getByLabelText("分类"), {
         target: { value: "manage" },
@@ -320,6 +542,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // Navigate to 文件处理: doc_export (lastUsedAt=now) and rename_pdf (no project)
+    await navigateTo("文件处理");
+
     const skillTitles = screen
       .getAllByText(/产品思考框架|文件整理助手|PDF 批量重命名/)
       .filter((node) => node.tagName.toLowerCase() === "h3")
@@ -331,6 +556,8 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("文件处理");
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText("搜索 Skill"), {
@@ -346,6 +573,9 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    // Navigate to AI 交互 (shows pm_thinking which has category "产品")
+    await navigateTo("AI 交互");
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText("分类"), {
@@ -363,6 +593,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
@@ -375,9 +607,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // 文件处理 has 2 skills (doc_export + rename_pdf)
+    await navigateTo("文件处理");
+
     const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
-    expect(moreButtons.length).toBe(3); // one per card
-    // Each button has opacity-0 class meaning it's hidden by default
+    expect(moreButtons.length).toBe(2);
     moreButtons.forEach((btn) => {
       expect(btn.className).toContain("opacity-0");
     });
@@ -388,9 +622,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     expect(screen.queryByText("管理")).toBeNull();
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -403,7 +639,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -420,15 +658,15 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Verify content is visible before opening dock
+    await navigateTo("AI 交互");
+
     expect(screen.getByText("产品思考框架")).toBeDefined();
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Left-side content should still be visible
     expect(screen.getByText("产品思考框架")).toBeDefined();
     expect(screen.getByText("产品经理全流程思考工具，覆盖构建与分析两种模式。")).toBeDefined();
   });
@@ -438,12 +676,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click 管理 to expand
     await act(async () => {
       fireEvent.click(screen.getByText("管理"));
     });
@@ -461,12 +700,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click 加到工作区 to expand
     await act(async () => {
       fireEvent.click(screen.getByText("加到工作区"));
     });
@@ -484,7 +724,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -497,7 +739,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -510,7 +754,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -537,7 +783,10 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    // AI 交互 has 1 skill (pm_thinking)
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -559,7 +808,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -576,12 +827,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click on 加到工作区 (which is inside the dock)
     await act(async () => {
       fireEvent.click(screen.getByText("加到工作区"));
     });
@@ -594,14 +846,15 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
     expect(screen.getByText("管理")).toBeDefined();
 
-    // Click ×
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "关闭操作栏" }));
     });
@@ -615,6 +868,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // 文件处理 has 2 skills
+    await navigateTo("文件处理");
+
     const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButtons[0]);
@@ -622,7 +878,6 @@ describe("SkillsPage", () => {
 
     expect(screen.getByText("管理")).toBeDefined();
 
-    // Click second card's more button
     await act(async () => {
       fireEvent.click(moreButtons[1]);
     });
@@ -631,10 +886,6 @@ describe("SkillsPage", () => {
       await new Promise((r) => setTimeout(r, 10));
     });
 
-    // The first dock should be gone; the second dock should be open
-    // Since both cards trigger "管理", we need to check count
-    // After clicking moreButtons[1], the dock should show on the second card,
-    // so "管理" should still be visible (but only one instance)
     const manageTexts = screen.getAllByText("管理");
     expect(manageTexts.length).toBeGreaterThanOrEqual(1);
     expect(mockProjectCreate).not.toHaveBeenCalled();
@@ -661,6 +912,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     await act(async () => {
       fireEvent.change(screen.getByLabelText("分类"), {
         target: { value: "manage" },
@@ -679,6 +932,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // Button is present at Level 1 (hub)
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
@@ -706,6 +960,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     await act(async () => {
       fireEvent.change(screen.getByLabelText("分类"), {
         target: { value: "manage" },
@@ -723,7 +979,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -769,13 +1027,14 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Open inline actions
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    // AI 交互 has pm_thinking with 2 projects
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click "打开"
     await act(async () => {
       fireEvent.click(screen.getByText("打开"));
     });
@@ -788,12 +1047,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // No absolute-positioned dropdown menu elements
     const dropdownMenus = document.querySelectorAll('[role="menu"], [role="listbox"]');
     expect(dropdownMenus.length).toBe(0);
   });
@@ -803,30 +1063,32 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // The dock container should have the animation class
     const dockContainer = document.querySelector(".animate-dock-in");
     expect(dockContainer).not.toBeNull();
   });
 
   // ── Skill card body click opens default dock ──
+
   it("clicking card body opens default action dock", async () => {
     mockProjectList.mockResolvedValue([]);
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    // Click the card body (the product thinking framework card)
+    await navigateTo("AI 交互");
+
     const cardBody = screen.getByText("产品思考框架");
     await act(async () => {
       fireEvent.click(cardBody);
     });
 
-    // Default dock should be visible
     expect(screen.getByText("管理")).toBeDefined();
     expect(screen.getByText("加到工作区")).toBeDefined();
     expect(screen.getByText("打开")).toBeDefined();
@@ -840,28 +1102,30 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     const cardBody = screen.getByText("产品思考框架");
     await act(async () => {
       fireEvent.click(cardBody);
     });
 
-    // Only card body click should open dock, not trigger project creation
     expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
-  // ── Manage mode: only management actions ──
+  // ── Manage mode ──
+
   it("manage mode shows only: 返回 重命名 修改分类 ×", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    // Open default dock via "..." button
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click "管理" to enter management mode
     await act(async () => {
       fireEvent.click(screen.getByText("管理"));
     });
@@ -870,13 +1134,11 @@ describe("SkillsPage", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    // Should show management actions
     expect(screen.getByText("返回")).toBeDefined();
     expect(screen.getByText("重命名")).toBeDefined();
     expect(screen.getByText("修改分类")).toBeDefined();
     expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
 
-    // Should NOT show default actions
     expect(screen.queryByText("打开")).toBeNull();
     expect(screen.queryByText("加到工作区")).toBeNull();
     expect(screen.queryByText("删除请求")).toBeNull();
@@ -884,18 +1146,20 @@ describe("SkillsPage", () => {
     expect(screen.queryByText("添加到已有工作区")).toBeNull();
   });
 
-  // ── Workspace-reference mode: only workspace actions ──
+  // ── Workspace-reference mode ──
+
   it("workspace-reference mode shows only: 返回 新建工作区卡片 添加到已有工作区 ×", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Click "加到工作区" to enter workspace-reference mode
     await act(async () => {
       fireEvent.click(screen.getByText("加到工作区"));
     });
@@ -904,13 +1168,11 @@ describe("SkillsPage", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    // Should show workspace-reference actions
     expect(screen.getByText("返回")).toBeDefined();
     expect(screen.getByText("新建工作区卡片")).toBeDefined();
     expect(screen.getByText("添加到已有工作区")).toBeDefined();
     expect(screen.getByRole("button", { name: "关闭操作栏" })).toBeDefined();
 
-    // Should NOT show default/management actions
     expect(screen.queryByText("打开")).toBeNull();
     expect(screen.queryByText("管理")).toBeNull();
     expect(screen.queryByText("删除请求")).toBeNull();
@@ -919,17 +1181,19 @@ describe("SkillsPage", () => {
   });
 
   // ── 返回 goes back to default dock ──
+
   it("clicking 返回 in manage mode returns to default dock", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Enter manage mode
     await act(async () => {
       fireEvent.click(screen.getByText("管理"));
     });
@@ -940,7 +1204,6 @@ describe("SkillsPage", () => {
 
     expect(screen.getByText("重命名")).toBeDefined();
 
-    // Click 返回 to go back to default dock
     await act(async () => {
       fireEvent.click(screen.getByText("返回"));
     });
@@ -949,13 +1212,11 @@ describe("SkillsPage", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    // Default dock actions should be visible again
     expect(screen.getByText("管理")).toBeDefined();
     expect(screen.getByText("加到工作区")).toBeDefined();
     expect(screen.getByText("打开")).toBeDefined();
     expect(screen.getByText("删除请求")).toBeDefined();
 
-    // Management-specific actions should be gone
     expect(screen.queryByText("重命名")).toBeNull();
     expect(screen.queryByText("修改分类")).toBeNull();
   });
@@ -965,12 +1226,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
 
-    // Enter workspace-reference mode
     await act(async () => {
       fireEvent.click(screen.getByText("加到工作区"));
     });
@@ -981,7 +1243,6 @@ describe("SkillsPage", () => {
 
     expect(screen.getByText("新建工作区卡片")).toBeDefined();
 
-    // Click 返回 to go back to default dock
     await act(async () => {
       fireEvent.click(screen.getByText("返回"));
     });
@@ -990,23 +1251,24 @@ describe("SkillsPage", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    // Default dock actions should be visible again
     expect(screen.getByText("管理")).toBeDefined();
     expect(screen.getByText("加到工作区")).toBeDefined();
     expect(screen.getByText("打开")).toBeDefined();
 
-    // Workspace-reference actions should be gone
     expect(screen.queryByText("新建工作区卡片")).toBeNull();
     expect(screen.queryByText("添加到已有工作区")).toBeNull();
   });
 
   // ── Old labels absent ──
+
   it("管理 mode does not contain 引用 查看详情 复制", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -1029,7 +1291,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[0];
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -1047,7 +1311,8 @@ describe("SkillsPage", () => {
     expect(screen.queryByText("复制")).toBeNull();
   });
 
-  // ── No IPC/runtime imports (reinforced) ──
+  // ── No IPC/runtime imports ──
+
   it("does not introduce IPC or runtime imports in SkillCard", async () => {
     const skillCardContent = await import("../renderer/components/skills/SkillCard?raw");
     const content = skillCardContent.default as string;
@@ -1112,7 +1377,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Raw icon strings should NOT appear in the rendered DOM
+    // At Level 1, category cards show example skill NAMES, not icon string values
     expect(screen.queryByText("folder-open")).toBeNull();
     expect(screen.queryByText("file-text")).toBeNull();
     expect(screen.queryByText("terminal")).toBeNull();
@@ -1125,34 +1390,23 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Each skill card should contain an SVG icon (from lucide-react) inside a circular badge
-    // We can check for SVG elements inside card wrappers
-    const svgElements = document.querySelectorAll('.skill-card-icon-badge svg, [data-testid="skill-icon-badge"] svg');
-    // Less specific check: look for SVGs in the rendered output (lucide icons render as SVG)
-    // At minimum, at least one SVG icon should exist
-    const allSvgs = document.querySelectorAll('svg');
-    // Skills page renders 3 skill cards, each with a skill icon → at least 3 SVG icons from icon badges
-    // (some other SVGs may exist like search icon, etc.)
+    // At Level 1: 4 category cards each have an SVG icon badge
+    const allSvgs = document.querySelectorAll("svg");
     expect(allSvgs.length).toBeGreaterThanOrEqual(3);
   });
 
   it("detail header renders automatic icon badge when a skill is opened", async () => {
-    // This test validates that SkillIdentityHeader uses SkillCapabilityIcon
-    // (integration test via the skill detail view)
     const headerContent = await import("../renderer/components/skills/SkillIdentityHeader?raw");
     const content = headerContent.default as string;
 
-    // Should use SkillCapabilityIcon instead of Lightbulb from lucide
     expect(content).toContain("SkillCapabilityIcon");
-    expect(content).not.toContain('Lightbulb');
+    expect(content).not.toContain("Lightbulb");
   });
 
   it("no user icon upload control exists", async () => {
-    // Check that no file input for icon upload exists in any skill-related component
     const skillsPageContent = await import("../renderer/SkillsPage?raw");
     const content = skillsPageContent.default as string;
 
-    // No file input for icon upload
     expect(content).not.toContain('type="file"');
     expect(content).not.toContain("iconUpload");
     expect(content).not.toContain("uploadIcon");
@@ -1174,18 +1428,19 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // The search container should have width constraints (not full-width)
-    const searchContainer = screen.getByLabelText("搜索 Skill").closest('div');
+    await navigateTo("AI 交互");
+
+    const searchContainer = screen.getByLabelText("搜索 Skill").closest("div");
     expect(searchContainer).not.toBeNull();
 
     if (searchContainer) {
       const classNames = searchContainer.className;
-      // Should have max-width class or w-auto/w-fit instead of w-full
-      const hasMaxWidth = classNames.includes('max-w-');
-      // Should NOT have w-full (full width)
-      const hasNotFullWidth = !classNames.includes('w-full');
-      // Should have constrained width
-      expect(hasMaxWidth || classNames.includes('w-auto') || classNames.includes('w-fit')).toBeTruthy();
+      const hasMaxWidth = classNames.includes("max-w-");
+      expect(
+        hasMaxWidth ||
+          classNames.includes("w-auto") ||
+          classNames.includes("w-fit"),
+      ).toBeTruthy();
     }
   });
 
@@ -1194,10 +1449,13 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     expect(screen.getByLabelText("搜索 Skill")).toBeDefined();
   });
 
   // ── No IPC/runtime import in skillIconSystem ──
+
   it("skillIconSystem does not import from main/preload or use IPC/runtime", async () => {
     const iconSystemContent = await import("../renderer/components/skills/skillIconSystem?raw");
     const content = iconSystemContent.default as string;
@@ -1217,8 +1475,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    // 文件处理 has 2 skills
+    await navigateTo("文件处理");
+
     const favoriteButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(favoriteButtons.length).toBe(3); // one per card
+    expect(favoriteButtons.length).toBe(2);
   });
 
   it("clicking favorite button marks skill as favorite — aria-label changes to 移除收藏", async () => {
@@ -1226,22 +1487,20 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Initially all buttons say "添加收藏"
-    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(addButtons.length).toBe(3);
+    await navigateTo("文件处理");
 
-    // Click the first one
+    const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
+    expect(addButtons.length).toBe(2);
+
     await act(async () => {
       fireEvent.click(addButtons[0]);
     });
 
-    // One button should now say "移除收藏"
     const removeButton = screen.getByRole("button", { name: "移除收藏" });
     expect(removeButton).toBeDefined();
 
-    // Remaining two should still say "添加收藏"
     const remainingAdd = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(remainingAdd.length).toBe(2);
+    expect(remainingAdd.length).toBe(1);
   });
 
   it("clicking favorite button does not open skill or trigger project creation", async () => {
@@ -1249,6 +1508,8 @@ describe("SkillsPage", () => {
     await act(async () => {
       render(<SkillsPage />);
     });
+
+    await navigateTo("文件处理");
 
     const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
     await act(async () => {
@@ -1263,12 +1524,12 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Favorite "文件整理助手"
+    await navigateTo("文件处理");
+
+    // Favorite the second skill (rename_pdf, sorted recent: doc_export first)
     const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    // Find the button for "文件整理助手" by proximity — click the first card's star
-    // We'll identify by favoriting the second skill card
     await act(async () => {
-      fireEvent.click(addButtons[1]); // 文件整理助手 is second in list
+      fireEvent.click(addButtons[1]);
     });
 
     // Switch to 收藏 tab
@@ -1276,7 +1537,7 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("收藏"));
     });
 
-    // Only one skill should show
+    // Only the favorited skill should show
     const skillCards = screen.getAllByRole("button", { name: "更多操作" });
     expect(skillCards.length).toBe(1);
   });
@@ -1286,12 +1547,12 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Switch to 收藏 tab without favoriting anything
+    await navigateTo("文件处理");
+
     await act(async () => {
       fireEvent.click(screen.getByText("收藏"));
     });
 
-    // Should show empty state, no skill cards
     expect(screen.queryAllByRole("button", { name: "更多操作" }).length).toBe(0);
     expect(screen.getByText("没有匹配的 Skill")).toBeDefined();
   });
@@ -1303,20 +1564,18 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // Open dock on the first card by clicking the skill name
+    await navigateTo("AI 交互");
+
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
 
-    // Click 删除请求
     await act(async () => {
       fireEvent.click(screen.getByText("删除请求"));
     });
 
-    // Confirmation step should appear
     expect(screen.getByText("确认移除")).toBeDefined();
     expect(screen.getByText("取消")).toBeDefined();
-    // Base dock actions should be gone
     expect(screen.queryByText("管理")).toBeNull();
   });
 
@@ -1325,9 +1584,10 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     expect(screen.getByText("产品思考框架")).toBeDefined();
 
-    // Click the skill name to open its dock (card body click → setDockLevel("base"))
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
@@ -1340,10 +1600,8 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("确认移除"));
     });
 
-    // Skill should be gone from list
     expect(screen.queryByText("产品思考框架")).toBeNull();
-    // Two skills remain
-    expect(screen.getAllByRole("button", { name: "更多操作" }).length).toBe(2);
+    expect(screen.queryAllByRole("button", { name: "更多操作" }).length).toBe(0);
   });
 
   it("cancelling delete confirmation keeps skill in list", async () => {
@@ -1351,9 +1609,10 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
+    await navigateTo("AI 交互");
+
     expect(screen.getByText("产品思考框架")).toBeDefined();
 
-    // Open this skill's dock specifically
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
@@ -1362,12 +1621,10 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("删除请求"));
     });
 
-    // Cancel — click 取消
     await act(async () => {
       fireEvent.click(screen.getByText("取消"));
     });
 
-    // Skill should still be present, dock back at base
     expect(screen.getByText("产品思考框架")).toBeDefined();
     expect(screen.getByText("删除请求")).toBeDefined();
   });
@@ -1378,9 +1635,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
+    await navigateTo("AI 交互");
+
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
     await act(async () => {
-      fireEvent.click(moreButtons[0]);
+      fireEvent.click(moreButton);
     });
 
     await act(async () => {

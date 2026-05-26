@@ -89,6 +89,7 @@ interface RuntimeStatusCardProps {
 
 export function RuntimeStatusCard({ items }: RuntimeStatusCardProps) {
   const statuses = items ?? getDefaultRuntimeStatuses();
+  const allChecking = statuses.every(s => s.status === "checking" || s.status === "pending");
 
   return (
     <div className="rounded-lg border border-zinc-200 bg-white">
@@ -120,6 +121,15 @@ export function RuntimeStatusCard({ items }: RuntimeStatusCardProps) {
           </div>
         ))}
       </div>
+
+      {/* Status guide for first-time users */}
+      {allChecking && (
+        <div className="border-t border-zinc-100 px-3 py-2">
+          <p className="text-[10px] leading-relaxed text-zinc-400">
+            生成 Runtime 请求后将自动检测以上状态项。「待检测」表示尚未开始检测。
+          </p>
+        </div>
+      )}
     </div>
   );
 }

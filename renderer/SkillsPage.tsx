@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, Lightbulb, Plus, Search } from "lucide-react";
+import { ArrowLeft, Lightbulb, Plus, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
+import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
@@ -8,6 +9,11 @@ import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer
 import { filterAndSortSkills } from "./components/skills/skillSearchMatcher";
 import type { SkillFormState } from "./components/skills/skillPromptBuilder";
 import { CategoryManagementPanel } from "./components/skills/CategoryManagementPanel";
+import {
+  SkillPatternCategoryHub,
+  PATTERN_CATEGORY_DEFS,
+  PATTERN_CATEGORY_LABELS,
+} from "./components/skills/SkillPatternCategoryHub";
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
@@ -24,11 +30,65 @@ const TAB_LABELS: Record<SkillTab, string> = {
 
 const TABS: SkillTab[] = ["recent", "favorites", "official", "mine"];
 
+/**
+ * Classify a plain SkillDefinition into a SkillRuntimePattern using keyword
+ * heuristics on name, description, category, and icon fields.
+ *
+ * Renderer-only — pure function, no I/O, no IPC.
+ */
+function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePattern {
+  const cat = (skill.category ?? "").toLowerCase();
+  const desc = (skill.description ?? "").toLowerCase();
+  const name = (skill.name ?? "").toLowerCase();
+  const icon = (skill.icon ?? "").toLowerCase();
+
+  // Launcher signals
+  if (
+    cat.includes("启动") ||
+    cat.includes("launch") ||
+    desc.includes("启动") ||
+    desc.includes("launch") ||
+    icon.includes("terminal") ||
+    icon.includes("console")
+  ) {
+    return "launcher";
+  }
+
+  // File-operation signals
+  const hasFileOps =
+    desc.includes("文件") ||
+    desc.includes("批量") ||
+    desc.includes("重命名") ||
+    desc.includes("转换") ||
+    desc.includes("export") ||
+    desc.includes("rename") ||
+    desc.includes("pdf") ||
+    desc.includes("convert") ||
+    name.includes("pdf") ||
+    name.includes("重命名") ||
+    name.includes("批量");
+
+  // AI / knowledge signals
+  const hasAI =
+    desc.includes("ai") ||
+    desc.includes("思考") ||
+    desc.includes("生成") ||
+    desc.includes("分析") ||
+    cat.includes("ai") ||
+    cat.includes("产品");
+
+  if (hasFileOps && hasAI) return "hybrid";
+  if (hasFileOps) return "file_pipeline";
+  return "interactive";
+}
+
 export function SkillsPage() {
   const [skills, setSkills] = useState<SkillDefinition[]>([]);
   const [projects, setProjects] = useState<SkillProjectRecord[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  // showSkillList=true → Skill Center (Level 1 or Level 2)
+  // showSkillList=false → Project workspace (Level 3)
   const [showSkillList, setShowSkillList] = useState(true);
   const [loading, setLoading] = useState(true);
   const [pickerSkill, setPickerSkill] = useState<SkillDefinition | null>(null);
@@ -36,6 +96,10 @@ export function SkillsPage() {
   const [activeCategory, setActiveCategory] = useState("全部");
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [activeTab, setActiveTab] = useState<SkillTab>("recent");
+  // null → Level 1 (category hub)
+  // SkillRuntimePattern → Level 2 (category workspace for that pattern)
+  const [activePatternCategory, setActivePatternCategory] =
+    useState<SkillRuntimePattern | null>(null);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -55,6 +119,13 @@ export function SkillsPage() {
 
   const filteredSkills = useMemo(() => {
     let list = [...skills];
+
+    // Level 2 pattern category filter — applied first
+    if (activePatternCategory !== null) {
+      list = list.filter(
+        (skill) => classifySkillDefinitionPattern(skill) === activePatternCategory,
+      );
+    }
 
     // Tab-based filtering
     if (activeTab === "official") {
@@ -83,7 +154,15 @@ export function SkillsPage() {
       return a.name.localeCompare(b.name, "zh-CN");
     });
     return list;
-  }, [skills, activeCategory, searchQuery, latestProjectBySkill, activeTab, favoriteIds]);
+  }, [
+    skills,
+    activeCategory,
+    searchQuery,
+    latestProjectBySkill,
+    activeTab,
+    favoriteIds,
+    activePatternCategory,
+  ]);
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
@@ -228,7 +307,8 @@ export function SkillsPage() {
     setShowCategoryManager(false);
   }
 
-  if (showSkillList) {
+  // ── Level 1: Category Hub (default Skill Center view) ──────────────────
+  if (showSkillList && activePatternCategory === null) {
     return (
       <WodenPageShell
         header={
@@ -239,11 +319,81 @@ export function SkillsPage() {
           />
         }
       >
+        <SkillPatternCategoryHub
+          skills={skills}
+          loading={loading}
+          classifyPattern={classifySkillDefinitionPattern}
+          onSelectCategory={setActivePatternCategory}
+          onCreateSkill={handleCreateSkill}
+        />
+
+        {pickerSkill && (
+          <SkillProjectPicker
+            skillId={pickerSkill.id}
+            skillName={pickerSkill.name}
+            projects={projects}
+            onSelectProject={(project) => {
+              setActiveProjectId(project.id);
+              setShowSkillList(false);
+              setPickerSkill(null);
+            }}
+            onNewProject={() => {
+              const skill = pickerSkill;
+              setPickerSkill(null);
+              void handleCreateNewProject(skill);
+            }}
+            onClose={() => setPickerSkill(null)}
+          />
+        )}
+
+        {showCategoryManager && (
+          <CategoryManagementPanel
+            categories={categories}
+            onClose={closeCategoryManager}
+          />
+        )}
+      </WodenPageShell>
+    );
+  }
+
+  // ── Level 2: Category Workspace (filtered skill list) ──────────────────
+  if (showSkillList && activePatternCategory !== null) {
+    const categoryLabel = PATTERN_CATEGORY_LABELS[activePatternCategory];
+
+    return (
+      <WodenPageShell
+        header={
+          <WodenPageHeader
+            icon={<Lightbulb size={15} />}
+            title="技能中心"
+            subtitle={categoryLabel}
+          />
+        }
+      >
         <div className="px-6 py-5">
           <div className="mx-auto max-w-5xl">
+            {/* ── Back to hub + category name ── */}
+            <div className="mb-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePatternCategory(null);
+                  setSearchQuery("");
+                  setActiveCategory("全部");
+                  setActiveTab("recent");
+                }}
+                aria-label="返回技能中心"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+              >
+                <ArrowLeft size={13} />
+                技能中心
+              </button>
+              <span className="text-sm font-semibold text-zinc-800">{categoryLabel}</span>
+            </div>
+
             {/* ── Compact toolbar ── */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              {/* Left: Search */}
+              {/* Search */}
               <div className="relative min-w-[180px] w-full max-w-[420px] sm:max-w-[360px]">
                 <Search
                   size={14}
@@ -258,7 +408,7 @@ export function SkillsPage() {
                 />
               </div>
 
-              {/* Middle: Quick filter tabs */}
+              {/* Quick filter tabs */}
               <div className="flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
                 {TABS.map((tab) => (
                   <button
@@ -277,7 +427,7 @@ export function SkillsPage() {
                 ))}
               </div>
 
-              {/* Right: Category dropdown + New Skill button */}
+              {/* Category dropdown + New Skill */}
               <div className="flex items-center gap-2">
                 <label className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-600">
                   <span>分类</span>
@@ -307,6 +457,7 @@ export function SkillsPage() {
               </div>
             </div>
 
+            {/* ── Skill list ── */}
             {loading ? (
               <WodenEmptyState title="正在加载 Skill..." small />
             ) : filteredSkills.length === 0 ? (
@@ -362,6 +513,7 @@ export function SkillsPage() {
     );
   }
 
+  // ── Level 3: Project workspace ─────────────────────────────────────────
   return (
     <div className="flex h-full flex-col">
       <SkillTabBar
@@ -390,7 +542,9 @@ export function SkillsPage() {
             onFormChange={(data) => void updateFormData(activeProject.id, data)}
             onProjectRename={(label) => void handleRenameProject(activeProject.id, label)}
             onSave={() => void handleSaveProject(activeProject.id)}
-            onSaveAiAnalysis={(analysis) => void handleSaveAiAnalysis(activeProject.id, analysis)}
+            onSaveAiAnalysis={(analysis) =>
+              void handleSaveAiAnalysis(activeProject.id, analysis)
+            }
             onBackToList={() => {
               setShowSkillList(true);
               setActiveProjectId(null);

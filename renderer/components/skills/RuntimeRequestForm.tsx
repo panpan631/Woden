@@ -202,6 +202,11 @@ export function RuntimeRequestForm({
               "生成 Runtime 请求"
             )}
           </button>
+          {!canSubmit && !executing && (
+            <p className="text-[10px] leading-relaxed text-amber-600 text-center">
+              请先选择输入文件以启用按钮
+            </p>
+          )}
           <p className="text-[10px] leading-relaxed text-zinc-400 text-center">
             仅生成受控 Runtime 请求，不绕过 Runtime Gate
           </p>

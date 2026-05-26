@@ -11,7 +11,7 @@
  * Renderer-only — no IPC, no real Runtime execution.
  */
 
-import { CheckCircle, FileText, FolderOpen, Clock } from "lucide-react";
+import { CheckCircle, FileText, FolderOpen, Clock, ArrowLeft } from "lucide-react";
 import { WodenCard } from "../ui/woden-card";
 import { WodenSection } from "../ui/woden-section";
 
@@ -33,6 +33,8 @@ export interface ExecutionSummaryPanelProps {
   summary: ExecutionSummaryData;
   /** Optional additional metadata lines as key-value pairs. */
   metadata?: Record<string, string>;
+  /** Optional callback to navigate back to skill center. */
+  onReturnToSkillCenter?: () => void;
 }
 
 /**
@@ -52,6 +54,7 @@ export function buildMockSummary(previewOutputFile: string, previewFolder: strin
 export function ExecutionSummaryPanel({
   summary,
   metadata,
+  onReturnToSkillCenter,
 }: ExecutionSummaryPanelProps) {
   return (
     <WodenSection title="执行结果" subtitle="操作已完成" bordered>
@@ -130,6 +133,20 @@ export function ExecutionSummaryPanel({
               ))}
             </div>
           </WodenCard>
+        )}
+
+        {/* Return to Skill Center action */}
+        {onReturnToSkillCenter && (
+          <div className="flex items-center justify-start pt-1">
+            <button
+              type="button"
+              onClick={onReturnToSkillCenter}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              <ArrowLeft size={13} />
+              返回技能中心
+            </button>
+          </div>
         )}
       </div>
     </WodenSection>
