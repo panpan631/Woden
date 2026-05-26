@@ -103,6 +103,19 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
     return canceled ? [] : filePaths;
   });
 
+  /** Markdown-first file picker: defaults to .md, falls back to All Files. */
+  ipcMain.handle("workspace:pickMarkdownFile", async () => {
+    const { filePaths, canceled } = await dialog.showOpenDialog({
+      title: "选择 Markdown 文件",
+      filters: [
+        { name: "Markdown Files (*.md)", extensions: ["md"] },
+        { name: "All Files (*.*)", extensions: ["*"] }
+      ],
+      properties: ["openFile"]
+    });
+    return canceled || filePaths.length === 0 ? null : filePaths[0];
+  });
+
   // ── Tool target pickers ───────────────────────────────────────────────────
   ipcMain.handle("tool:pickProgram", async () => {
     const { filePaths, canceled } = await dialog.showOpenDialog({

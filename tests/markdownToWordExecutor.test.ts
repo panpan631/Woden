@@ -59,11 +59,45 @@ vi.mock("docx", () => {
       this._paragraph = opts;
     }
   }
+  class MockTextRun {
+    _run: Record<string, unknown>;
+    constructor(opts: Record<string, unknown>) {
+      this._run = opts;
+    }
+  }
+  class MockTableCell {
+    _children: Record<string, unknown>[];
+    constructor(opts: { children: Record<string, unknown>[] }) {
+      this._children = opts.children;
+    }
+  }
+  class MockTableRow {
+    _children: Record<string, unknown>[];
+    constructor(opts: { children: Record<string, unknown>[] }) {
+      this._children = opts.children;
+    }
+  }
+  class MockTable {
+    _rows: Record<string, unknown>[];
+    constructor(opts: { rows: Record<string, unknown>[] }) {
+      this._rows = opts.rows;
+    }
+  }
   return {
     Document: mockDocument,
     Packer: { toBuffer: mockPackerToBuffer },
     Paragraph: MockParagraph,
-    HeadingLevel: { HEADING_1: "HEADING_1", HEADING_2: "HEADING_2", HEADING_3: "HEADING_3" },
+    TextRun: MockTextRun,
+    TableCell: MockTableCell,
+    TableRow: MockTableRow,
+    // Note: executor imports `Table as DocxTable` from "docx"
+    Table: MockTable,
+    HeadingLevel: {
+      HEADING_1: "HEADING_1",
+      HEADING_2: "HEADING_2",
+      HEADING_3: "HEADING_3",
+      HEADING_4: "HEADING_4",
+    },
   };
 });
 
@@ -104,7 +138,7 @@ vi.mock("node:path", () => ({
 import {
   validateInputPath,
   validateOutputPath,
-  parseMarkdownToParagraphs,
+  parseMarkdownToChildren,
   executeMarkdownToWord,
 } from "../main/services/markdownToWordExecutor";
 
@@ -161,7 +195,7 @@ describe("markdown_to_word Runtime scope (read_only + new_output only)", () => {
 
     const result = await validateOutputPath("/workspace/output.docx", "/workspace");
     expect(result.valid).toBe(false);
-    expect(result.reason).toContain("不允许覆盖");
+    expect(result.reason).toContain("已经存在同名文件");
   });
 
   it("path traversal is rejected in input path", async () => {
@@ -216,13 +250,13 @@ describe("validateInputPath", () => {
     // access succeeds but extension check fails
     const result = await validateInputPath("/workspace/file.txt");
     expect(result.valid).toBe(false);
-    expect(result.reason).toContain("仅允许 .md 文件");
+    expect(result.reason).toContain("请选择 .md 文件");
   });
 
   it("rejects non-.md extension (.docx)", async () => {
     const result = await validateInputPath("/workspace/file.docx");
     expect(result.valid).toBe(false);
-    expect(result.reason).toContain("仅允许 .md 文件");
+    expect(result.reason).toContain("请选择 .md 文件");
   });
 
   it("rejects file that does not exist", async () => {
@@ -285,7 +319,7 @@ describe("validateOutputPath", () => {
     mockAccess.mockResolvedValueOnce(undefined); // output file exists
     const result = await validateOutputPath("/workspace/out.docx", "/workspace");
     expect(result.valid).toBe(false);
-    expect(result.reason).toContain("不允许覆盖");
+    expect(result.reason).toContain("已经存在同名文件");
   });
 
   it("accepts valid new .docx in same directory", async () => {
@@ -298,9 +332,9 @@ describe("validateOutputPath", () => {
 
 // ── Markdown parsing ────────────────────────────────────────────────────────
 
-describe("parseMarkdownToParagraphs", () => {
+describe("parseMarkdownToChildren", () => {
   it("converts # heading to HEADING_1", () => {
-    const paragraphs = parseMarkdownToParagraphs("# My Title");
+    const paragraphs = parseMarkdownToChildren("# My Title");
     expect(paragraphs).toHaveLength(1);
     // The mock Paragraph records the options
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
@@ -310,7 +344,7 @@ describe("parseMarkdownToParagraphs", () => {
   });
 
   it("converts ## heading to HEADING_2", () => {
-    const paragraphs = parseMarkdownToParagraphs("## Subtitle");
+    const paragraphs = parseMarkdownToChildren("## Subtitle");
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
       heading: "HEADING_2",
       text: "Subtitle",
@@ -318,7 +352,7 @@ describe("parseMarkdownToParagraphs", () => {
   });
 
   it("converts ### heading to HEADING_3", () => {
-    const paragraphs = parseMarkdownToParagraphs("### Sub-subtitle");
+    const paragraphs = parseMarkdownToChildren("### Sub-subtitle");
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
       heading: "HEADING_3",
       text: "Sub-subtitle",
@@ -326,7 +360,7 @@ describe("parseMarkdownToParagraphs", () => {
   });
 
   it("converts - item to bullet paragraph", () => {
-    const paragraphs = parseMarkdownToParagraphs("- List item");
+    const paragraphs = parseMarkdownToChildren("- List item");
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
       text: "List item",
       bullet: { level: 0 },
@@ -334,14 +368,14 @@ describe("parseMarkdownToParagraphs", () => {
   });
 
   it("converts blank line to empty paragraph", () => {
-    const paragraphs = parseMarkdownToParagraphs("");
+    const paragraphs = parseMarkdownToChildren("");
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
       text: "",
     });
   });
 
   it("converts plain text to normal paragraph", () => {
-    const paragraphs = parseMarkdownToParagraphs("This is a plain paragraph.");
+    const paragraphs = parseMarkdownToChildren("This is a plain paragraph.");
     expect((paragraphs[0] as unknown as { _paragraph: unknown })._paragraph).toMatchObject({
       text: "This is a plain paragraph.",
     });
@@ -349,7 +383,7 @@ describe("parseMarkdownToParagraphs", () => {
 
   it("parses multi-line markdown with mixed content", () => {
     const md = "# Title\n## Subtitle\n- Item\nBody text\n";
-    const paragraphs = parseMarkdownToParagraphs(md);
+    const paragraphs = parseMarkdownToChildren(md);
     expect(paragraphs).toHaveLength(5); // Title, Subtitle, Item, Body, trailing empty
   });
 });
@@ -379,7 +413,7 @@ describe("executeMarkdownToWord", () => {
       inputFilePath: "/workspace/file.pdf",
     });
     expect(result.success).toBe(false);
-    expect(result.blockedReason).toContain("仅允许 .md 文件");
+    expect(result.blockedReason).toContain("请选择 .md 文件");
   });
 
   it("returns blocked result for missing input file", async () => {
@@ -404,7 +438,7 @@ describe("executeMarkdownToWord", () => {
       outputFileName: "output.docx",
     });
     expect(result.success).toBe(false);
-    expect(result.blockedReason).toContain("不允许覆盖");
+    expect(result.blockedReason).toContain("已经存在同名文件");
     expect(result.outputFile).toBeNull();
   });
 
@@ -417,7 +451,7 @@ describe("executeMarkdownToWord", () => {
       outputFileName: "../evil/output.docx",
     });
     expect(result.success).toBe(false);
-    expect(result.blockedReason).toContain("不允许的字符");
+    expect(result.blockedReason).toContain("不能包含这些字符");
   });
 
   it("produces real .docx output when docx package works", async () => {
@@ -556,7 +590,7 @@ describe("outputFolder support in executor", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.blockedReason).toContain("不允许的字符");
+    expect(result.blockedReason).toContain("包含不允许的字符");
   });
 
   it("included outputFolder in request payload does not cause renderer filesystem access", async () => {
@@ -605,5 +639,155 @@ describe("renderer zero execution authority", () => {
     expect(content).not.toContain("executeScript");
     expect(content).not.toContain("checkRuntime");
     expect(content).not.toContain("installPythonDependencies");
+  });
+
+  it("renderer does not perform filesystem or shell work (zero execution authority)", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // No Node.js filesystem APIs
+    expect(content).not.toContain("require('fs')");
+    expect(content).not.toContain("import fs from");
+    expect(content).not.toContain("readFileSync");
+    expect(content).not.toContain("writeFileSync");
+    // No shell/spawn APIs
+    expect(content).not.toContain("exec(");
+    expect(content).not.toContain("spawn(");
+    expect(content).not.toContain("shell:");
+    // No IPC invoke that executes shell/subprocess
+    expect(content).not.toContain("executeScript");
+    // Only allowed IPC endpoints
+    expect(content).toContain("window.workspace.pickMarkdownFile");
+    expect(content).toContain("window.workspace.pickFolder");
+    expect(content).toContain("window.workspace.showItemInFolder");
+    expect(content).toContain("window.workspace.skills.executeMarkdownToWord");
+  });
+});
+
+// ── UX stabilization tests — protocol tags, output location, button states ─
+
+describe("MarkdownToWordWorkspace UX stabilization", () => {
+  it("protocol tags are not primary UI content — SafetyDetails uses product text", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // Find the actual SafetyDetails component (after the second "安全细节" occurrence)
+    // First occurrence is in the JSDoc comment header, second is in the component
+    const firstIdx = content.indexOf("安全细节");
+    const secondIdx = content.indexOf("安全细节", firstIdx + 1);
+    // The SafetyDetails component is around the second occurrence
+    const safetySectionStart = secondIdx >= 0 ? secondIdx : firstIdx;
+    const safetySection = content.substring(safetySectionStart, safetySectionStart + 800);
+    // Should contain readable product text (the <li> content)
+    expect(safetySection).toContain("只会读取 Markdown 文件");
+    expect(safetySection).toContain("不会覆盖原文件");
+    expect(safetySection).toContain("不会执行脚本");
+    // Should NOT contain raw protocol tag names as visible label text
+    // (The comment "no raw protocol tags" is fine — checking for standalone occurrences)
+    // Note: "read_only" appears in JSDoc comments, not in the <li> product text
+    expect(safetySection).not.toContain("read_only");
+    expect(safetySection).not.toContain("new_output");
+    // The identity strip JSX (after the "Identity strip" comment) must NOT contain raw protocol tags
+    const identityStripComment = "{/* Identity strip — clean, no protocol tags */}";
+    const identityStart = content.indexOf(identityStripComment);
+    if (identityStart >= 0) {
+      const identityStripArea = content.substring(identityStart, identityStart + 400);
+      expect(identityStripArea).not.toContain("read_only");
+      expect(identityStripArea).not.toContain("new_output");
+      expect(identityStripArea).not.toContain("overwrite");
+      expect(identityStripArea).not.toContain("shell");
+    }
+    // Also check the main visible rendered div that has skill.name and skill.description
+    // (the identity strip should only show name and description, not protocol tags)
+    expect(content).toContain('{skill.name}');
+    expect(content).toContain('{skill.description}');
+  });
+
+  it("output location is visible before conversion — outputPreview with testid", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // Should have data-testid="output-location-preview" in the rendered output
+    expect(content).toContain('data-testid="output-location-preview"');
+    // Should have "输出位置" label visible
+    expect(content).toContain("输出位置");
+    // Output folder selection UI should be present
+    expect(content).toContain("选择文件夹");
+    expect(content).toContain("输出文件夹");
+  });
+
+  it("disabled button explains why — shows '请选择 Markdown 文件' when no file selected", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // The button text condition: !inputFile.trim() ? "请选择 Markdown 文件"
+    expect(content).toContain("请选择 Markdown 文件");
+    // Button has data-testid for testing
+    expect(content).toContain('data-testid="convert-button"');
+    // Button states for each condition
+    expect(content).toContain("正在转换…");
+    expect(content).toContain("开始转换");
+    // Button text should be centered (flex + items-center + justify-center)
+    expect(content).toContain("items-center justify-center");
+  });
+
+  it("selected output folder is included in request payload", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // The handleSubmit function should include outputFolder in the request
+    expect(content).toContain("outputFolder: outputFolder.trim() || undefined");
+    // The request sent to IPC should contain the outputFolder field
+    expect(content).toContain("executeMarkdownToWord");
+    expect(content).toContain("outputFolder");
+    expect(content).toContain("outputFileName");
+  });
+
+  it("summary view shows input file, output file, output folder, and format badge", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // Summary view data-testids for input, output, folder
+    expect(content).toContain('data-testid="summary-input-file"');
+    expect(content).toContain('data-testid="summary-output-file"');
+    expect(content).toContain('data-testid="summary-output-folder"');
+    expect(content).toContain('data-testid="reveal-output-button"');
+    // Format badges
+    expect(content).toContain('data-testid="format-badge-docx"');
+    expect(content).toContain('data-testid="format-badge-txt"');
+    expect(content).toContain('data-testid="format-badge-none"');
+    // Output location label
+    expect(content).toContain("输出位置");
+  });
+
+  it("uses existing pickFolder IPC — no new folder picker API added", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // handlePickOutputFolder reuses window.workspace.pickFolder
+    expect(content).toContain("window.workspace.pickFolder");
+    expect(content).toContain("handlePickOutputFolder");
+    // Does NOT implement a custom dialog in renderer
+    expect(content).not.toContain("dialog.showOpenDialog");
+    expect(content).not.toContain("dialog.showSaveDialog");
+  });
+
+  it("uses window.workspace.showItemInFolder for reveal — no shell/open from renderer", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/MarkdownToWordWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // handleRevealOutput uses window.workspace.showItemInFolder
+    expect(content).toContain("window.workspace.showItemInFolder");
+    // Does NOT call shell.openPath or child_process from renderer
+    expect(content).not.toContain("shell.openPath");
+    expect(content).not.toContain("require('child_process')");
   });
 });

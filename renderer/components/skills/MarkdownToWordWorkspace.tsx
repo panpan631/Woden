@@ -14,6 +14,12 @@
  *
  * Allowed actions: read_only (read .md), new_output (create .docx)
  * Forbidden: overwrite, delete, shell, subprocess
+ *
+ * UX constraints (v0 productized):
+ * - Protocol tags are hidden under a collapsed "安全细节" section — not primary UI
+ * - Output location is visible before conversion via outputPreview
+ * - Button states are clear: disabled → ready → loading → (summary resets)
+ * - Summary view shows input, output, location, format, and "打开输出位置"
  */
 
 import { useCallback, useMemo, useState } from "react";
@@ -29,7 +35,7 @@ interface MarkdownToWordWorkspaceProps {
   onBack: () => void;
 }
 
-// ── Collapsible safety details ───────────────────────────────────────────────
+// ── Collapsible safety details — product text, no raw protocol tags ─────────
 
 function SafetyDetails() {
   const [open, setOpen] = useState(false);
@@ -46,10 +52,9 @@ function SafetyDetails() {
       {open && (
         <div className="border-t border-zinc-200 px-3 py-2.5">
           <ul className="space-y-1 text-[11px] text-zinc-500">
-            <li>✓ 仅读取 Markdown 文件 (read_only)</li>
-            <li>✓ 在输出目录中新建 Word 文件 (new_output)</li>
-            <li>✗ 不会修改或覆盖现有文件</li>
-            <li>✗ 不会执行脚本或访问 Shell</li>
+            <li>✓ 只会读取 Markdown 文件，并在输出目录中新建 Word 文件；不会覆盖原文件。</li>
+            <li>✓ 不会执行脚本、命令或访问 Shell。</li>
+            <li>✓ 所有文件操作均在主进程（Main）中执行，渲染进程无文件系统权限。</li>
           </ul>
         </div>
       )}
@@ -88,11 +93,19 @@ function InputForm({
 }: InputFormProps) {
   const canSubmit = inputFile.trim().length > 0 && !executing;
 
-  // Compute default output path preview
+  // Compute default output path preview — product text, no raw tags
   const outputPreview = useMemo(() => {
     if (!inputFile.trim()) return null;
     const baseName = outputName.trim() || inputFile.trim().replace(/\.md$/i, ".docx");
-    const folder = outputFolder.trim() || inputFile.trim().split("/").slice(0, -1).join("/") || inputFile.trim().split("\\").slice(0, -1).join("\\");
+    let folder = outputFolder.trim();
+    if (!folder) {
+      // Extract directory from input path (works for both / and \)
+      const lastSlash = Math.max(
+        inputFile.lastIndexOf("/"),
+        inputFile.lastIndexOf("\\"),
+      );
+      folder = lastSlash >= 0 ? inputFile.slice(0, lastSlash) : "";
+    }
     return { folder, fileName: baseName };
   }, [inputFile, outputFolder, outputName]);
 
@@ -166,12 +179,12 @@ function InputForm({
         </div>
       </div>
 
-      {/* Output location preview */}
+      {/* Output location preview — visible before conversion */}
       {outputPreview && (
         <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">输出位置</p>
-          <p className="mt-1 break-all text-xs text-zinc-700">
-            {outputPreview.folder}{/^[\\/]/.test(outputPreview.fileName) ? "" : "\\"}{outputPreview.fileName}
+          <p className="mt-1 break-all text-xs text-zinc-700" data-testid="output-location-preview">
+            {outputPreview.folder}{outputPreview.folder.endsWith("/") || outputPreview.folder.endsWith("\\") ? "" : "/"}{outputPreview.fileName}
           </p>
         </div>
       )}
@@ -184,14 +197,15 @@ function InputForm({
         </div>
       )}
 
-      {/* Safety notice — product text, no raw protocol tags */}
+      {/* Safety notice — collapsed, product text, no raw protocol tags */}
       <SafetyDetails />
 
-      {/* Submit */}
+      {/* Submit button — clear states, centered text */}
       <button
         type="button"
         onClick={onSubmit}
         disabled={!canSubmit}
+        data-testid="convert-button"
         className="flex w-full items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 disabled:shadow-none"
       >
         {executing ? "正在转换…" : !inputFile.trim() ? "请选择 Markdown 文件" : "开始转换"}
@@ -276,7 +290,7 @@ function SummaryView({
           {/* Input file */}
           <div className="flex flex-col gap-0.5">
             <span className="text-[10px] font-medium text-zinc-400">输入文件</span>
-            <span className="break-all text-xs text-zinc-700">{inputFile}</span>
+            <span className="break-all text-xs text-zinc-700" data-testid="summary-input-file">{inputFile}</span>
           </div>
 
           {/* Output file */}
@@ -284,7 +298,7 @@ function SummaryView({
             <div className="flex flex-col gap-0.5">
               <span className="text-[10px] font-medium text-zinc-400">输出文件</span>
               <div className="flex items-center gap-2">
-                <span className="break-all text-xs text-zinc-700">{outputFile}</span>
+                <span className="break-all text-xs text-zinc-700" data-testid="summary-output-file">{outputFile}</span>
               </div>
             </div>
           )}
@@ -294,11 +308,12 @@ function SummaryView({
             <div className="flex flex-col gap-0.5">
               <span className="text-[10px] font-medium text-zinc-400">输出位置</span>
               <div className="flex items-center gap-2">
-                <span className="break-all text-xs text-zinc-700">{outputDir}</span>
+                <span className="break-all text-xs text-zinc-700" data-testid="summary-output-folder">{outputDir}</span>
                 <button
                   type="button"
                   onClick={() => onRevealOutput(outputFile!)}
                   className="inline-flex items-center gap-1 shrink-0 rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100"
+                  data-testid="reveal-output-button"
                 >
                   <FolderOpen size={10} />
                   打开输出位置
@@ -318,15 +333,15 @@ function SummaryView({
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-medium text-zinc-400">输出格式</span>
             {isRealDocx ? (
-              <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200" data-testid="format-badge-docx">
                 .docx (Word 格式)
               </span>
             ) : isFallback ? (
-              <span className="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 border border-sky-200">
+              <span className="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 border border-sky-200" data-testid="format-badge-txt">
                 .txt (纯文本备用)
               </span>
             ) : (
-              <span className="inline-flex items-center rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 border border-red-200">
+              <span className="inline-flex items-center rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 border border-red-200" data-testid="format-badge-none">
                 — 未输出
               </span>
             )}
@@ -350,7 +365,7 @@ function SummaryView({
         </div>
       </div>
 
-      {/* Runtime authority notice — collapsed */}
+      {/* Runtime authority notice — collapsed, product text, no raw tags */}
       <SafetyDetails />
 
       {/* Warnings */}
@@ -387,6 +402,11 @@ function SummaryView({
  *
  * Routing: SkillTabContentViewer routes skill.id === "markdown_to_word" here.
  * Uses the existing two-column layout pattern.
+ *
+ * Architecture enforcement:
+ * - main = sole execution authority (executor runs in main)
+ * - renderer = zero execution authority (only IPC calls via preload)
+ * - AI = zero execution authority
  */
 export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspaceProps) {
   const [step, setStep] = useState<WorkspaceStep>("input");
@@ -398,19 +418,19 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
     ReturnType<typeof window.workspace.skills.executeMarkdownToWord>
   > | null>(null);
 
-  // ── File picker ────────────────────────────────────────────────────────
+  // ── File picker — Markdown-first dialog (main-owned) ─────────
   const handlePickFile = useCallback(async () => {
     try {
-      const files = await window.workspace.pickFiles();
-      if (Array.isArray(files) && files.length > 0) {
-        setInputFile(files[0] as string);
+      const file = await window.workspace.pickMarkdownFile();
+      if (file) {
+        setInputFile(file);
       }
     } catch {
       // User cancelled — no-op
     }
   }, []);
 
-  // ── Folder picker (reuse existing pickFolder IPC) ──────────────────────
+  // ── Folder picker — reuses existing pickFolder IPC (main-owned dialog) ──
   const handlePickOutputFolder = useCallback(async () => {
     try {
       const folder = await window.workspace.pickFolder();
@@ -422,7 +442,7 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
     }
   }, []);
 
-  // ── Submit ─────────────────────────────────────────────────────────────
+  // ── Submit — sends IPC request to main; no filesystem access from renderer ─
   const handleSubmit = useCallback(async () => {
     setError(null);
     setStep("executing");
@@ -448,7 +468,7 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
     setError(null);
   }, []);
 
-  // ── Reveal output in folder ────────────────────────────────────────────
+  // ── Reveal output in folder — uses main-owned showItemInFolder IPC ──────
   const handleRevealOutput = useCallback((filePath: string) => {
     void window.workspace.showItemInFolder(filePath);
   }, []);

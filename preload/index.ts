@@ -103,6 +103,7 @@ const workspaceApi: WorkspaceApi = {
   // File / folder pickers
   pickFolder: () => ipcRenderer.invoke("workspace:pickFolder"),
   pickFiles: () => ipcRenderer.invoke("workspace:pickFiles"),
+  pickMarkdownFile: () => ipcRenderer.invoke("workspace:pickMarkdownFile"),
   pickProgram: () => ipcRenderer.invoke("tool:pickProgram"),
   pickScript:  () => ipcRenderer.invoke("tool:pickScript"),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

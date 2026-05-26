@@ -22,7 +22,16 @@
 
 import { readFile, access, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname, extname, basename, join } from "node:path";
-import { Document, Packer, Paragraph, HeadingLevel } from "docx";
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  Table as DocxTable,
+  TableRow,
+  TableCell,
+  HeadingLevel,
+} from "docx";
 import type { MarkdownToWordRequest, MarkdownToWordResult } from "../../shared/markdownToWordTypes";
 
 // Re-export types so consumers can import from this module without knowing shared/
@@ -58,7 +67,7 @@ export async function validateInputPath(
   // Must be .md extension
   const ext = extname(normalizedPath).toLowerCase();
   if (ext !== ".md") {
-    return { valid: false, reason: `输入文件类型不支持: "${ext}" — 仅允许 .md 文件` };
+    return { valid: false, reason: `请选择 .md 文件。当前文件类型为 "${ext}"` };
   }
 
   // File must exist
@@ -121,7 +130,7 @@ export async function validateOutputPath(
   // Must not already exist (no overwrite)
   try {
     await access(normalizedPath);
-    return { valid: false, reason: `文件已存在，不允许覆盖: "${normalizedPath}"` };
+    return { valid: false, reason: `目标位置已经存在同名文件。请修改文件名，或选择其他输出目录。` };
   } catch {
     // File doesn't exist — safe to create
   }
@@ -132,45 +141,253 @@ export async function validateOutputPath(
 // ── Markdown parsing ─────────────────────────────────────────────────────────
 
 /**
- * parseMarkdownToParagraphs — converts markdown text to docx Paragraph elements.
+ * parseMarkdownToChildren — converts markdown text to docx Paragraph / Table elements.
  *
- * Supported syntax (v0 simplified):
- * - # Title      → Heading 1
- * - ## Title     → Heading 2
- * - ### Title    → Heading 3
- * - - item       → Bullet point
- * - (blank line) → Empty paragraph
- * - other lines  → Normal paragraph
+ * Supported syntax (v0):
+ * - # / ## / ### / #### headings → Word heading styles 1-4
+ * - "- item" → bullet list
+ * - "1. item" → numbered list
+ * - fenced code blocks (```) → monospace paragraphs, backticks removed
+ * - Markdown tables (| col | col |) → Word Table or clean plain rows
+ * - Image syntax ![alt](url) → placeholder text
+ * - blank line → empty paragraph
+ * - other lines → normal paragraph
  */
-export function parseMarkdownToParagraphs(markdown: string): Paragraph[] {
+export function parseMarkdownToChildren(markdown: string): (Paragraph | DocxTable)[] {
   const lines = markdown.split("\n");
-  const paragraphs: Paragraph[] = [];
+  const children: (Paragraph | DocxTable)[] = [];
 
-  for (const line of lines) {
-    if (line.startsWith("# ")) {
-      paragraphs.push(
-        new Paragraph({ text: line.slice(2).trimEnd(), heading: HeadingLevel.HEADING_1 }),
+  let inCodeFence = false;
+  let codeFenceLang = "";
+  const codeLines: string[] = [];
+  let inTable = false;
+  const tableRows: string[][] = [];
+  let tableColCount = 0;
+
+  function flushCodeFence() {
+    if (codeLines.length > 0) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 120, after: 120 },
+          indent: { left: 360 },
+          children: codeLines.map((cl, ci) =>
+            new TextRun({
+              text: cl + (ci < codeLines.length - 1 ? "\n" : ""),
+              font: "Courier New",
+              size: 20,
+            }),
+          ),
+        }),
       );
-    } else if (line.startsWith("## ")) {
-      paragraphs.push(
-        new Paragraph({ text: line.slice(3).trimEnd(), heading: HeadingLevel.HEADING_2 }),
-      );
-    } else if (line.startsWith("### ")) {
-      paragraphs.push(
-        new Paragraph({ text: line.slice(4).trimEnd(), heading: HeadingLevel.HEADING_3 }),
-      );
-    } else if (line.startsWith("- ")) {
-      paragraphs.push(
-        new Paragraph({ text: line.slice(2).trimEnd(), bullet: { level: 0 } }),
-      );
-    } else if (line.trim() === "") {
-      paragraphs.push(new Paragraph({ text: "" }));
-    } else {
-      paragraphs.push(new Paragraph({ text: line.trimEnd() }));
+      codeLines.length = 0;
     }
+    inCodeFence = false;
+    codeFenceLang = "";
   }
 
-  return paragraphs;
+  function flushTable() {
+    if (tableRows.length === 0) return;
+    if (tableRows.length === 1) {
+      // Only a header row → just render as plain text paragraphs
+      for (const row of tableRows) {
+        const rowText = row
+          .map((c) => c.trim())
+          .filter(Boolean)
+          .join("  |  ");
+        children.push(new Paragraph({ text: rowText, spacing: { before: 60, after: 60 } }));
+      }
+    } else {
+      try {
+        const wordRows: TableRow[] = tableRows.map((row, ri) => {
+          const cells = row.map((cellText) => {
+            const trimmed = cellText.trim();
+            return new TableCell({
+              children: [
+                new Paragraph({
+                  text: trimmed,
+                  spacing: { before: 40, after: 40 },
+                }),
+              ],
+            });
+          });
+          return new TableRow({ children: cells });
+        });
+        children.push(new DocxTable({ rows: wordRows }));
+      } catch {
+        // If table creation fails, fall back to plain text rows
+        for (const row of tableRows) {
+          const rowText = row
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .join("  |  ");
+          children.push(new Paragraph({ text: rowText, spacing: { before: 40, after: 40 } }));
+        }
+      }
+    }
+    tableRows.length = 0;
+    inTable = false;
+    tableColCount = 0;
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const trimmedLine = rawLine.trim();
+    const line = rawLine.trimEnd();
+
+    // ── Handle code fence state ──────────────────────────────────────
+    if (trimmedLine.startsWith("```")) {
+      if (inCodeFence) {
+        // Closing fence
+        flushCodeFence();
+      } else {
+        // Opening fence
+        flushTable();
+        inCodeFence = true;
+        codeFenceLang = trimmedLine.slice(3).trim();
+      }
+      continue;
+    }
+
+    if (inCodeFence) {
+      codeLines.push(rawLine === "" ? "" : rawLine);
+      continue;
+    }
+
+    // ── Flush table when exiting table context ───────────────────────
+    if (inTable) {
+      // Check if line still looks like a table row
+      if (!trimmedLine.startsWith("|") || trimmedLine === "|---" || /^\|[\s\-:]+\|$/.test(trimmedLine)) {
+        flushTable();
+        // If it's a separator line, skip it
+        if (/^\|[\s\-:]+\|$/.test(trimmedLine) && !trimmedLine.startsWith("|---")) {
+          continue;
+        }
+      }
+    }
+
+    // ── Table detection ──────────────────────────────────────────────
+    if (trimmedLine.startsWith("|") && trimmedLine.endsWith("|") && !trimmedLine.startsWith("|---")) {
+      const cells = trimmedLine
+        .slice(1, -1)
+        .split("|")
+        .map((c) => c.trim());
+      if (!inTable) {
+        // Check if this looks like a table (contains multiple cells)
+        if (cells.length >= 2) {
+          inTable = true;
+          tableRows.push(cells);
+          tableColCount = cells.length;
+          continue;
+        }
+        // Otherwise fall through to normal paragraph handling
+      } else {
+        tableRows.push(cells);
+        tableColCount = Math.max(tableColCount, cells.length);
+        continue;
+      }
+    }
+
+    // ── Image syntax ─────────────────────────────────────────────────
+    const imgMatch = trimmedLine.match(/^!\[([^\]]*)\]\(([^)]+)\)/);
+    if (imgMatch) {
+      const altText = imgMatch[1];
+      const filename = imgMatch[2].split("/").pop() || imgMatch[2].split("\\").pop() || imgMatch[2];
+      children.push(
+        new Paragraph({
+          text: `[当前版本暂不支持导入图片: ${filename}]`,
+          spacing: { before: 60, after: 60 },
+          indent: { left: 360 },
+        }),
+      );
+      // If there's text after the image on the same line, handle it
+      const rest = trimmedLine.slice(imgMatch[0].length).trim();
+      if (rest) {
+        children.push(new Paragraph({ text: rest }));
+      }
+      continue;
+    }
+
+    // ── Headings ─────────────────────────────────────────────────────
+    if (line.startsWith("# ")) {
+      children.push(
+        new Paragraph({ text: line.slice(2).trimEnd(), heading: HeadingLevel.HEADING_1 }),
+      );
+      continue;
+    }
+    if (line.startsWith("## ")) {
+      children.push(
+        new Paragraph({ text: line.slice(3).trimEnd(), heading: HeadingLevel.HEADING_2 }),
+      );
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      children.push(
+        new Paragraph({ text: line.slice(4).trimEnd(), heading: HeadingLevel.HEADING_3 }),
+      );
+      continue;
+    }
+    if (line.startsWith("#### ")) {
+      children.push(
+        new Paragraph({ text: line.slice(5).trimEnd(), heading: HeadingLevel.HEADING_4 }),
+      );
+      continue;
+    }
+
+    // ── Unordered list ───────────────────────────────────────────────
+    if (line.startsWith("- ")) {
+      children.push(
+        new Paragraph({ text: line.slice(2).trimEnd(), bullet: { level: 0 } }),
+      );
+      continue;
+    }
+
+    // ── Ordered list ─────────────────────────────────────────────────
+    const olMatch = line.match(/^(\d+)\.\s+(.*)/);
+    if (olMatch) {
+      children.push(
+        new Paragraph({
+          text: olMatch[2].trimEnd(),
+          numbering: { reference: "ordered-list", level: 0 },
+        }),
+      );
+      continue;
+    }
+
+    // ── Blank line → empty paragraph ─────────────────────────────────
+    if (line.trim() === "") {
+      children.push(new Paragraph({ text: "" }));
+      continue;
+    }
+
+    // ── Remaining inline images in non-image-starting lines ──────────
+    // Check for inline image syntax
+    if (trimmedLine.includes("](") && trimmedLine.includes("![")) {
+      let processed = trimmedLine;
+      // Replace all image references with placeholder text
+      processed = processed.replace(
+        /!\[([^\]]*)\]\(([^)]+)\)/g,
+        (_, _alt: string, url: string) => {
+          const fname = url.split("/").pop() || url.split("\\").pop() || url;
+          return `[当前版本暂不支持导入图片: ${fname}]`;
+        },
+      );
+      children.push(new Paragraph({ text: processed }));
+      continue;
+    }
+
+    // ── Default: normal paragraph ────────────────────────────────────
+    children.push(new Paragraph({ text: line.trimEnd() }));
+  }
+
+  // Flush any remaining code fence or table
+  if (inCodeFence) {
+    flushCodeFence();
+  }
+  if (inTable) {
+    flushTable();
+  }
+
+  return children;
 }
 
 // ── Core Conversion ──────────────────────────────────────────────────────────
@@ -244,7 +461,7 @@ export async function executeMarkdownToWord(
   // Reject path traversal in user-supplied filename
   if (outputFileName.includes("..") || outputFileName.includes("~") ||
       outputFileName.includes("/") || outputFileName.includes("\\")) {
-    const reason = `输出文件名包含不允许的字符: "${outputFileName}"`;
+    const reason = `文件名不能包含这些字符：.. ~ / \\。当前文件名: "${outputFileName}"`;
     return {
       success: false,
       inputFile: normalizedInputPath,
@@ -306,9 +523,9 @@ export async function executeMarkdownToWord(
   let isFallback = false;
 
   try {
-    const paragraphs = parseMarkdownToParagraphs(markdownContent);
+    const children = parseMarkdownToChildren(markdownContent);
     const doc = new Document({
-      sections: [{ children: paragraphs }],
+      sections: [{ children }],
     });
     docxBuffer = await Packer.toBuffer(doc);
   } catch (err) {

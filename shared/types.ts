@@ -489,6 +489,8 @@ export interface WorkspaceApi {
   // File / folder pickers
   pickFolder(): Promise<string | null>;
   pickFiles(): Promise<string[]>;
+  /** Open dialog filtered for Markdown files (.md), with All Files fallback. */
+  pickMarkdownFile(): Promise<string | null>;
   /** Open dialog filtered for programs (.exe, .lnk, .bat, .cmd). */
   pickProgram(): Promise<string | null>;
   /** Open dialog filtered for script files (.bat, .cmd, .ps1, .py, .js, etc.). */
