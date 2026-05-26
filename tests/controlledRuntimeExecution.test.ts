@@ -4,20 +4,25 @@
  * Tests for the shared ControlledRuntimeExecution protocol:
  * - Type definitions and request creation
  * - Validation helpers (canCreateControlledRuntimeExecutionRequest)
+ * * Phase 2 chain enforcement: requirementReviewId, installConfirmationId
  * - Blocked result creation
  * - State labels
  * - Request summarization
  * - Result summary extraction
+ * - Chain verification (createControlledRuntimeChainVerification)
  * - Boundary rules: no Node, no filesystem, no process, no IPC
  */
 import { describe, it, expect } from "vitest";
 import type {
   ControlledRuntimeExecutionRequest,
   ControlledRuntimeExecutionResult,
+  ControlledRuntimeChainVerification,
+  ControlledRuntimeChainStep,
 } from "../shared/controlledRuntimeExecution";
 import {
   canCreateControlledRuntimeExecutionRequest,
   createBlockedControlledRuntimeExecutionResult,
+  createControlledRuntimeChainVerification,
   getControlledRuntimeExecutionStateLabel,
   summarizeControlledRuntimeExecution,
   summarizeControlledRuntimeExecutionResult,
@@ -33,6 +38,9 @@ function buildValidRequest(
     skillId: "skill-cpp-file-pipeline",
     skillName: "C++ 文件处理",
     pattern: "file_pipeline",
+    // Phase 2 chain enforcement IDs
+    requirementReviewId: "req-review-001",
+    installConfirmationId: "install-conf-001",
     gateReviewId: "gate-review-001",
     requestDraftId: "draft-001",
     candidateId: "candidate-001",
@@ -100,6 +108,54 @@ describe("canCreateControlledRuntimeExecutionRequest", () => {
     expect(result.valid).toBe(false);
     expect(result.reason).toBe("技能 ID 不能为空");
   });
+
+  // ── Phase 2 chain enforcement: Requirement Review ─────────────────────────
+
+  it("returns invalid if requirementReviewId is empty (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ requirementReviewId: "" });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("需求审查 ID 不能为空 — 必须先完成需求审查");
+  });
+
+  it("returns invalid if requirementReviewId is missing entirely (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ requirementReviewId: undefined as unknown as string });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("需求审查 ID 不能为空 — 必须先完成需求审查");
+  });
+
+  it("returns invalid if requirementReviewId is whitespace only (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ requirementReviewId: "   " });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("需求审查 ID 不能为空 — 必须先完成需求审查");
+  });
+
+  // ── Phase 2 chain enforcement: Install Confirmation ───────────────────────
+
+  it("returns invalid if installConfirmationId is empty (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ installConfirmationId: "" });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("安装确认 ID 不能为空 — 必须先完成安装确认");
+  });
+
+  it("returns invalid if installConfirmationId is undefined (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ installConfirmationId: undefined as unknown as string });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("安装确认 ID 不能为空 — 必须先完成安装确认");
+  });
+
+  it("returns invalid if installConfirmationId is whitespace only (Phase 2 chain enforcement)", () => {
+    const request = buildValidRequest({ installConfirmationId: "   " });
+    const result = canCreateControlledRuntimeExecutionRequest(request);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe("安装确认 ID 不能为空 — 必须先完成安装确认");
+  });
+
+  // ── Phase 2 chain enforcement: Other required IDs ────────────────────────
 
   it("returns invalid if gateReviewId is empty", () => {
     const request = buildValidRequest({ gateReviewId: "" });
@@ -181,6 +237,167 @@ describe("createBlockedControlledRuntimeExecutionResult", () => {
     const result = createBlockedControlledRuntimeExecutionResult("exec-003", "Blocked");
     expect(result.startedAt).toBeUndefined();
     expect(result.finishedAt).toBeUndefined();
+  });
+
+  it("does not include chainVerification by default (caller attaches if needed)", () => {
+    const result = createBlockedControlledRuntimeExecutionResult("exec-004", "Blocked");
+    expect(result.chainVerification).toBeUndefined();
+  });
+});
+
+// ── Tests: createControlledRuntimeChainVerification ─────────────────────────
+
+describe("createControlledRuntimeChainVerification (Phase 2 chain enforcement)", () => {
+  it("creates a chain verification with all 7 required steps for executed request", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    expect(verification.chainComplete).toBe(true);
+    expect(verification.steps).toHaveLength(7);
+  });
+
+  it("creates a chain verification with all 7 required steps for non-executed request", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, false);
+
+    expect(verification.steps).toHaveLength(7);
+  });
+
+  it("includes requirement_review step with referenceId", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "requirement_review");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("verified");
+    expect(step!.label).toBe("需求审查");
+    expect(step!.referenceId).toBe("req-review-001");
+  });
+
+  it("includes install_confirmation step with referenceId", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "install_confirmation");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("verified");
+    expect(step!.label).toBe("安装确认");
+    expect(step!.referenceId).toBe("install-conf-001");
+  });
+
+  it("includes runtime_gate step with referenceId", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "runtime_gate");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("verified");
+    expect(step!.label).toBe("Runtime 门控");
+    expect(step!.referenceId).toBe("gate-review-001");
+  });
+
+  it("includes main_runtime_boundary step", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "main_runtime_boundary");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("verified");
+    expect(step!.label).toBe("Main Runtime 边界");
+  });
+
+  it("includes install_runtime step marked as skipped (Phase 2)", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "install_runtime");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("skipped");
+    expect(step!.label).toBe("安装 Runtime");
+  });
+
+  it("includes verification step — verified if executed, skipped if not", () => {
+    const request = buildValidRequest();
+
+    const verificationExecuted = createControlledRuntimeChainVerification(request, true);
+    const executedStep = verificationExecuted.steps.find((s) => s.step === "verification");
+    expect(executedStep!.status).toBe("verified");
+
+    const verificationNotExecuted = createControlledRuntimeChainVerification(request, false);
+    const notExecutedStep = verificationNotExecuted.steps.find((s) => s.step === "verification");
+    expect(notExecutedStep!.status).toBe("skipped");
+  });
+
+  it("includes summary step", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const step = verification.steps.find((s) => s.step === "summary");
+    expect(step).toBeDefined();
+    expect(step!.status).toBe("verified");
+    expect(step!.label).toBe("执行摘要");
+  });
+
+  it("marks requirement_review as missing when requirementReviewId is empty", () => {
+    const request = buildValidRequest({ requirementReviewId: "" });
+    const verification = createControlledRuntimeChainVerification(request, false);
+
+    const step = verification.steps.find((s) => s.step === "requirement_review");
+    expect(step!.status).toBe("missing");
+  });
+
+  it("marks install_confirmation as missing when installConfirmationId is empty", () => {
+    const request = buildValidRequest({ installConfirmationId: "" });
+    const verification = createControlledRuntimeChainVerification(request, false);
+
+    const step = verification.steps.find((s) => s.step === "install_confirmation");
+    expect(step!.status).toBe("missing");
+  });
+
+  it("marks runtime_gate as blocked when gateDecision is not allow_candidate", () => {
+    const request = buildValidRequest({ gateDecision: "blocked" });
+    const verification = createControlledRuntimeChainVerification(request, false);
+
+    const step = verification.steps.find((s) => s.step === "runtime_gate");
+    expect(step!.status).toBe("blocked");
+  });
+
+  it("chainComplete is false when any required step is missing or blocked", () => {
+    const requestNoReq = buildValidRequest({ requirementReviewId: "" });
+    expect(createControlledRuntimeChainVerification(requestNoReq, false).chainComplete).toBe(false);
+
+    const requestNoInstall = buildValidRequest({ installConfirmationId: "" });
+    expect(createControlledRuntimeChainVerification(requestNoInstall, false).chainComplete).toBe(false);
+
+    const requestBlockedGate = buildValidRequest({ gateDecision: "blocked" });
+    expect(createControlledRuntimeChainVerification(requestBlockedGate, false).chainComplete).toBe(false);
+  });
+
+  it("chainComplete is true when all steps are verified or skipped", () => {
+    const request = buildValidRequest({
+      requirementReviewId: "req-1",
+      installConfirmationId: "inst-1",
+      gateReviewId: "gate-1",
+      gateDecision: "allow_candidate",
+    });
+    const verification = createControlledRuntimeChainVerification(request, true);
+    expect(verification.chainComplete).toBe(true);
+  });
+
+  it("chain step order matches the required chain sequence", () => {
+    const request = buildValidRequest();
+    const verification = createControlledRuntimeChainVerification(request, true);
+
+    const stepNames = verification.steps.map((s) => s.step);
+    expect(stepNames).toEqual([
+      "requirement_review",
+      "install_confirmation",
+      "runtime_gate",
+      "main_runtime_boundary",
+      "install_runtime",
+      "verification",
+      "summary",
+    ]);
   });
 });
 
@@ -292,6 +509,28 @@ describe("summarizeControlledRuntimeExecutionResult (result summary extraction)"
     const items = summarizeControlledRuntimeExecutionResult(result);
     expect(items).toEqual([]);
   });
+
+  it("returns summary with chainVerification attached when present", () => {
+    const result: ControlledRuntimeExecutionResult = {
+      requestId: "exec-004",
+      state: "succeeded",
+      summary: [{ action: "测试", status: "succeeded", message: "通过" }],
+      chainVerification: {
+        chainComplete: true,
+        steps: [
+          { step: "requirement_review", label: "需求审查", status: "verified", message: "完成" },
+        ],
+      },
+      startedAt: "2024-01-01T00:00:00.000Z",
+      finishedAt: "2024-01-01T00:00:01.000Z",
+    };
+    expect(result.chainVerification).toBeDefined();
+    expect(result.chainVerification!.chainComplete).toBe(true);
+    expect(result.chainVerification!.steps).toHaveLength(1);
+
+    const items = summarizeControlledRuntimeExecutionResult(result);
+    expect(items).toHaveLength(1);
+  });
 });
 
 // ── State machine: renderer cannot request Runtime before Gate ──────────────
@@ -357,6 +596,55 @@ describe("Renderer Gate sequence enforcement", () => {
   });
 });
 
+// ── Phase 2 chain enforcement: full request requirement ─────────────────────
+
+describe("Phase 2 chain enforcement — full request requirements", () => {
+  it("must have requirementReviewId to be valid", () => {
+    const cases = [
+      { requirementReviewId: "" },
+      { requirementReviewId: undefined as unknown as string },
+      { requirementReviewId: "   " },
+    ];
+    for (const override of cases) {
+      const request = buildValidRequest(override);
+      const { valid, reason } = canCreateControlledRuntimeExecutionRequest(request);
+      expect(valid).toBe(false);
+      expect(reason).toContain("需求审查");
+    }
+  });
+
+  it("must have installConfirmationId to be valid", () => {
+    const cases = [
+      { installConfirmationId: "" },
+      { installConfirmationId: undefined as unknown as string },
+      { installConfirmationId: "   " },
+    ];
+    for (const override of cases) {
+      const request = buildValidRequest(override);
+      const { valid, reason } = canCreateControlledRuntimeExecutionRequest(request);
+      expect(valid).toBe(false);
+      expect(reason).toContain("安装确认");
+    }
+  });
+
+  it("all IDs must be present for a valid request", () => {
+    // All IDs must be present
+    const request = buildValidRequest();
+    expect(canCreateControlledRuntimeExecutionRequest(request).valid).toBe(true);
+
+    // Missing any one should fail
+    const fields: (keyof ControlledRuntimeExecutionRequest)[] = [
+      "id", "skillId",
+      "requirementReviewId", "installConfirmationId",
+      "gateReviewId", "requestDraftId", "candidateId",
+    ];
+    for (const field of fields) {
+      const bad = buildValidRequest({ [field]: "" });
+      expect(canCreateControlledRuntimeExecutionRequest(bad).valid).toBe(false);
+    }
+  });
+});
+
 // ── v0 safety guarantees ───────────────────────────────────────────────────
 
 describe("v0 safety guarantees", () => {
@@ -394,12 +682,13 @@ describe("ControlledRuntimeExecution shared module is pure", () => {
     const functions = [
       canCreateControlledRuntimeExecutionRequest,
       createBlockedControlledRuntimeExecutionResult,
+      createControlledRuntimeChainVerification,
       getControlledRuntimeExecutionStateLabel,
       summarizeControlledRuntimeExecution,
       summarizeControlledRuntimeExecutionResult,
     ];
     expect(functions.every((f) => typeof f === "function")).toBe(true);
-    expect(functions.length).toBe(5);
+    expect(functions.length).toBe(6);
   });
 });
 
@@ -412,6 +701,7 @@ describe("Skill Center opening does not execute Runtime", () => {
     // occurred beyond function definitions.
     expect(typeof canCreateControlledRuntimeExecutionRequest).toBe("function");
     expect(typeof createBlockedControlledRuntimeExecutionResult).toBe("function");
+    expect(typeof createControlledRuntimeChainVerification).toBe("function");
     expect(typeof getControlledRuntimeExecutionStateLabel).toBe("function");
   });
 });

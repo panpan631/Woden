@@ -25,6 +25,7 @@ import type {
 import {
   canCreateControlledRuntimeExecutionRequest,
   createBlockedControlledRuntimeExecutionResult,
+  createControlledRuntimeChainVerification,
 } from "../../shared/controlledRuntimeExecution";
 
 /**
@@ -42,10 +43,13 @@ import {
 export async function executeControlledRuntime(
   request: ControlledRuntimeExecutionRequest,
 ): Promise<ControlledRuntimeExecutionResult> {
-  // 1. Protocol validation
+  // 1. Protocol validation — includes Phase 2 chain ID enforcement
   const { valid, reason } = canCreateControlledRuntimeExecutionRequest(request);
   if (!valid) {
-    return createBlockedControlledRuntimeExecutionResult(request.id, reason || "请求验证失败");
+    const result = createBlockedControlledRuntimeExecutionResult(request.id, reason || "请求验证失败");
+    // Include chain verification for blocked results too
+    result.chainVerification = createControlledRuntimeChainVerification(request, false);
+    return result;
   }
 
   // 2. Phase 2 action scope check — only read_only and new_output allowed
@@ -64,7 +68,7 @@ export async function executeControlledRuntime(
   );
 
   if (forbiddenMutationActions.length > 0) {
-    return {
+    const blockedResult: ControlledRuntimeExecutionResult = {
       requestId: request.id,
       state: "blocked",
       summary: [
@@ -80,6 +84,8 @@ export async function executeControlledRuntime(
         details: "当前 Runtime 执行范围仅允许: read_only, new_output",
       },
     };
+    blockedResult.chainVerification = createControlledRuntimeChainVerification(request, false);
+    return blockedResult;
   }
 
   // 3. Determine state based on actions
@@ -88,12 +94,12 @@ export async function executeControlledRuntime(
 
   const state = hasReadOnly || hasNewOutput ? "succeeded" : "queued";
 
-  // 4. Build summary
+  // 4. Build summary with chain steps
   const summaryParts: string[] = [];
   if (hasReadOnly) summaryParts.push("只读操作已批准");
   if (hasNewOutput) summaryParts.push("新建输出已批准");
 
-  return {
+  const result: ControlledRuntimeExecutionResult = {
     requestId: request.id,
     state,
     summary: [
@@ -116,6 +122,11 @@ export async function executeControlledRuntime(
     startedAt: new Date().toISOString(),
     finishedAt: new Date().toISOString(),
   };
+
+  // 5. Attach chain verification — documents full controlled runtime authority chain
+  result.chainVerification = createControlledRuntimeChainVerification(request, true);
+
+  return result;
 }
 
 /**
