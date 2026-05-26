@@ -318,12 +318,16 @@ export interface RequirementReviewPanelProps {
  */
 export function RequirementReviewPanel({ review }: RequirementReviewPanelProps) {
   if (!review || review.items.length === 0) {
-    return <EmptyState />;
+    return (
+      <WodenSection title="需求审查" bordered>
+        <EmptyState />
+      </WodenSection>
+    );
   }
 
   return (
     <WodenSection
-      title="需求说明"
+      title="需求审查"
       bordered
     >
       <div className="space-y-3">

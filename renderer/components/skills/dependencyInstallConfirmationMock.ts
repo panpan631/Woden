@@ -2,7 +2,7 @@
  * dependencyInstallConfirmationMock — mock DependencyInstallConfirmation payloads
  * for renderer-only use in the Skill Runtime flow.
  *
- * Renderer-only — no IPC, no filesystem, no Node process.
+ * Renderer-only — no IPC, no filesystem, no Node APIs.
  * These mocks are used for UI development and testing.
  */
 import type {
@@ -102,8 +102,8 @@ export function reviewRequiredInstallConfirmationMock(
     sourceRequirementReviewId: "req-review-001",
     state: "review_required",
     riskLevel: "review",
-    summary: "4 个依赖候选项需要确认（含 2 个 Python/Node 环境依赖）",
-    items: makeItems(4),
+    summary: "2 个依赖候选项需要确认（含 2 个 Python/Node 环境依赖）",
+    items: makeItems(2),
     requiresExplicitConfirmation: true,
     confirmedByUser: false,
     readOnly: true,

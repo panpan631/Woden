@@ -6,7 +6,7 @@
  * Confirmation phase, which requests user approval for dependency installation
  * candidates without installing anything.
  *
- * IMPORTANT: This module is PURE — NO Node APIs, NO filesystem, NO Node process, NO IPC.
+ * IMPORTANT: This module is PURE — NO Node APIs, NO filesystem, NO Node runtime APIs, NO IPC.
  * It can be safely imported in renderer, preload, and main.
  *
  * Core rule:
@@ -278,7 +278,7 @@ export function createDependencyInstallConfirmationFromRequirementReview(
 
   // Map items
   const items: DependencyInstallConfirmationItem[] = installItems.map((item) => ({
-    id: `install-${item.id}`,
+    id: item.id,
     label: item.label,
     target: mapTargetFromCategory(item.category),
     packageManager: mapPackageManager(item.category, item.label),

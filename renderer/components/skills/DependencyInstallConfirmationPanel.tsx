@@ -10,7 +10,7 @@
  * Install Confirmation requests approval.
  * It does NOT install.
  *
- * Renderer-only — no IPC, no filesystem, no Node process.
+ * Renderer-only — no IPC, no filesystem, no Node APIs.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle, ChevronDown, ChevronRight, ShieldAlert, ShieldOff, Wrench } from "lucide-react";
@@ -103,7 +103,7 @@ interface InstallItemRowProps {
 }
 
 function InstallItemRow({ item, onToggleConfirm }: InstallItemRowProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(item.riskLevel === "blocked");
   const targetBadge = getTargetBadge(item.target);
   const riskBadge = getRiskBadge(item.riskLevel);
 
@@ -165,6 +165,9 @@ function InstallItemRow({ item, onToggleConfirm }: InstallItemRowProps) {
                 </>
               )}
             </div>
+            <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+              {item.reason}
+            </p>
           </div>
         </div>
 
@@ -192,10 +195,6 @@ function InstallItemRow({ item, onToggleConfirm }: InstallItemRowProps) {
       {/* Expanded details */}
       {expanded && (
         <div className="mt-2 ml-6 space-y-1.5 border-t border-zinc-100 pt-2">
-          <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            <span className="font-medium text-zinc-600">原因：</span>
-            {item.reason}
-          </p>
           <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
             <span className="font-medium text-zinc-600">安装目标：</span>
             {targetBadge.label} · {getPackageManagerLabel(item.packageManager)}
@@ -377,10 +376,6 @@ export function DependencyInstallConfirmationPanel({
 
         <BlockedBanner />
 
-        {payload.summary && (
-          <p className="mt-3 text-xs font-medium text-red-700">{payload.summary}</p>
-        )}
-
         <div className="mt-3 space-y-2">
           {localItems.map((item) => (
             <InstallItemRow key={item.id} item={item} />
@@ -432,7 +427,7 @@ export function DependencyInstallConfirmationPanel({
         </p>
         <div className="mt-1 space-y-0">
           <SummaryRow label="依赖项总数" value={`${totalItems}`} />
-          <SummaryRow label="已确认" value={`${confirmedCount} / ${totalItems}`} />
+          <SummaryRow label="已授权" value={`${confirmedCount} / ${totalItems}`} />
           {payload.requiresExplicitConfirmation && (
             <SummaryRow label="需显式确认" value="是" />
           )}
