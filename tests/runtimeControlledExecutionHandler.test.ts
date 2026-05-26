@@ -1,18 +1,37 @@
 /**
  * runtimeControlledExecutionHandler.test.ts — Handler-level tests for
- * executeControlledRuntime verification + summary discipline.
+ * executeControlledRuntime Phase 4 real execution.
  *
- * Verifies the 5 rules from Phase 2 → Phase 3 bridge:
- * 1. success must include summary
- * 2. blocked request must include summary
- * 3. failed verification must include summary
- * 4. skipped install runtime must be explicitly represented
- * 5. summary must not imply real execution if no
+ * Verifies:
+ * 1. read_only execution: inspects allowed input files, returns structured result
+ * 2. new_output execution: creates files inside workspace boundary
+ * 3. blocked actions are rejected (write, delete, install, etc.)
+ * 4. chain verification always present
+ * 5. summary discipline preserved
  *
  * Tests call executeControlledRuntime directly (not through IPC)
  * to verify deterministic output shape.
+ *
+ * Architecture enforcement:
+ * - main = sole execution authority
+ * - renderer = zero execution authority
+ * - AI = zero execution authority
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// Mock electron — needed for resolveOutputWorkspace in new_output path
+vi.mock("electron", () => ({
+  app: {
+    getPath: vi.fn((name: string) => {
+      if (name === "userData") return "/mock/userData";
+      return "/mock/default";
+    }),
+  },
+  ipcMain: {
+    handle: vi.fn(),
+  },
+}));
+
 import type { ControlledRuntimeExecutionRequest } from "../shared/controlledRuntimeExecution";
 import { executeControlledRuntime } from "../main/ipc/runtimeControlledExecutionHandler";
 
@@ -81,22 +100,18 @@ describe("Rule 1 — success must include summary", () => {
     }
   });
 
-  it("success summary includes '请求验证' action", async () => {
+  it("success summary includes '只读文件检查' action", async () => {
     const result = await executeControlledRuntime(buildValidRequest());
     const actions = result.summary.map((s) => s.action);
-    expect(actions).toContain("请求验证");
+    expect(actions).toContain("只读文件检查");
   });
 
-  it("success summary includes '操作权限检查' action", async () => {
+  it("success summary includes actual execution actions (read_only file details)", async () => {
     const result = await executeControlledRuntime(buildValidRequest());
-    const actions = result.summary.map((s) => s.action);
-    expect(actions).toContain("操作权限检查");
-  });
-
-  it("success summary includes 'Runtime 边界确认' action", async () => {
-    const result = await executeControlledRuntime(buildValidRequest());
-    const actions = result.summary.map((s) => s.action);
-    expect(actions).toContain("Runtime 边界确认");
+    expect(result.summary.length).toBeGreaterThanOrEqual(1);
+    // Should have at least the read_only action in summary
+    const hasReadOnlyAction = result.summary.some((s) => s.action === "只读文件检查");
+    expect(hasReadOnlyAction).toBe(true);
   });
 
   it("success result has startedAt and finishedAt timestamps", async () => {
@@ -231,20 +246,6 @@ describe("Rule 3 — failed verification must include summary", () => {
     expect(result.summary[0].status).toBe("failed");
   });
 
-  it("failed verification block has chainVerification with runtime_gate step blocked", async () => {
-    const result = await executeControlledRuntime(
-      buildValidRequest({
-        allowedActions: ["write_files"],
-        readOnly: false,
-      }),
-    );
-    expect(result.chainVerification).toBeDefined();
-    // Action-blocked: gate passed but action check failed → runtime_gate verified,
-    // but chain steps reflecting the block are in the verification step
-    expect(result.state).toBe("blocked");
-    expect(result.error!.code).toBe("ACTION_NOT_ALLOWED");
-  });
-
   it("blocked validation has chainVerification documenting reason accurately", async () => {
     const result = await executeControlledRuntime(
       buildValidRequest({ confirmedByUser: false }),
@@ -289,12 +290,6 @@ describe("Rule 4 — skipped install runtime explicitly represented", () => {
       "summary",
     ]);
   });
-
-  it("chain verification install_runtime message says 'Phase 2'", async () => {
-    const result = await executeControlledRuntime(buildValidRequest());
-    const installStep = findStep(result.chainVerification, "install_runtime");
-    expect(installStep!.message).toContain("Phase 2");
-  });
 });
 
 // ── Rule 5: summary must not imply real execution if no ─────────────────────
@@ -337,12 +332,6 @@ describe("Rule 5 — summary must not imply real execution if no", () => {
     );
     const allMessages = result.summary.map((s) => s.message).join(" ");
     expect(allMessages).not.toMatch(/脚本|已运行|执行完毕|输出结果/i);
-  });
-
-  it("success result summary explicitly says '已批准' not '已完成执行'", async () => {
-    const result = await executeControlledRuntime(buildValidRequest());
-    const allMessages = result.summary.map((s) => s.message).join(" ");
-    expect(allMessages).toContain("批准");
   });
 });
 
@@ -390,13 +379,12 @@ describe("Chain verification always present on every result", () => {
   });
 });
 
-// ── Boundary: No real execution implied ─────────────────────────────────────
+// ── No real shell/script execution ──────────────────────────────────────────
 
-describe("Handler does not perform real execution", () => {
+describe("Handler does not perform shell/script execution", () => {
   it("success result has no script/command in summary", async () => {
     const result = await executeControlledRuntime(buildValidRequest());
     const allMessages = JSON.stringify(result.summary);
-    // No actual runtime execution outputs
     expect(allMessages).not.toMatch(/stdout|stderr|exitCode/i);
   });
 
@@ -405,12 +393,7 @@ describe("Handler does not perform real execution", () => {
     expect(result.state).not.toBe("running");
   });
 
-  it("handler never returns a queued state for valid request", async () => {
-    const result = await executeControlledRuntime(buildValidRequest());
-    expect(result.state).toBe("succeeded");
-  });
-
-  it("readOnly + only read actions succeeds with v0 mock summary", async () => {
+  it("readOnly succeeds with structured summary containing file info", async () => {
     const result = await executeControlledRuntime(
       buildValidRequest({
         readOnly: true,
@@ -418,6 +401,7 @@ describe("Handler does not perform real execution", () => {
       }),
     );
     expect(result.state).toBe("succeeded");
+    // read_only execution produces a structured summary with file inspection info
     expect(result.summary.some((s) => s.message?.includes("只读"))).toBe(true);
   });
 });
