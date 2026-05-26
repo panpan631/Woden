@@ -33,10 +33,12 @@ import { RuntimeRequestDraftPanel } from "./RuntimeRequestDraftPanel";
 import { safeDraft, warningDraft, blockedDraft, readOnlyDraft } from "./runtimeRequestDraftMock";
 import { RuntimeExecutionCandidatePanel } from "./RuntimeExecutionCandidatePanel";
 import { safeCandidate, blockedCandidate } from "./runtimeExecutionCandidateMock";
+import { RuntimeGatePanel } from "./RuntimeGatePanel";
+import { safeGateReview } from "./runtimeGateMock";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "candidate" | "summary";
+export type SkillFlowStep = "input" | "preview" | "result" | "draft" | "candidate" | "gate" | "summary";
 
 export interface SkillPatternRendererProps {
   skill: HubSkillDefinition;
@@ -158,14 +160,24 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
 
   const handleCandidateProceed = useCallback(() => {
     if (!previewData) return;
+    // Proceed from candidate to gate review
+    setStep("gate");
+  }, [previewData]);
+
+  const handleGateProceed = useCallback(() => {
+    if (!previewData) return;
     setExecuting(true);
-    // Proceed from candidate to summary (mock execution)
+    // Proceed from gate to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
       setStep("summary");
     }, 600);
   }, [previewData]);
+
+  const handleGateBack = useCallback(() => {
+    setStep("candidate");
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -238,7 +250,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Execution Candidate — after draft, before summary */}
+      {/* Runtime Execution Candidate — after draft, before gate */}
       {step === "candidate" && (
         <div className="space-y-4">
           <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
@@ -257,7 +269,36 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
+              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Gate — after candidate, before summary */}
+      {step === "gate" && (
+        <div className="space-y-4">
+          <RuntimeGatePanel
+            review={safeGateReview()}
+            onProceed={handleGateProceed}
+            onBack={handleGateBack}
+          />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={handleGateBack}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选阶段
+            </button>
+            <button
+              type="button"
+              onClick={handleGateProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
             </button>
           </div>
         </div>
@@ -323,14 +364,24 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
 
   const handleCandidateProceed = useCallback(() => {
     if (!previewData) return;
+    // Proceed from candidate to gate review
+    setStep("gate");
+  }, [previewData]);
+
+  const handleGateProceed = useCallback(() => {
+    if (!previewData) return;
     setExecuting(true);
-    // Proceed from candidate to summary (mock execution)
+    // Proceed from gate to summary (mock execution)
     setTimeout(() => {
       setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setExecuting(false);
       setStep("summary");
     }, 600);
   }, [previewData]);
+
+  const handleGateBack = useCallback(() => {
+    setStep("candidate");
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -409,7 +460,7 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Execution Candidate — after draft, before summary */}
+      {/* Runtime Execution Candidate — after draft, before gate */}
       {step === "candidate" && (
         <div className="space-y-4">
           <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
@@ -428,7 +479,36 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
+              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Gate — after candidate, before summary */}
+      {step === "gate" && (
+        <div className="space-y-4">
+          <RuntimeGatePanel
+            review={safeGateReview()}
+            onProceed={handleGateProceed}
+            onBack={handleGateBack}
+          />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={handleGateBack}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选阶段
+            </button>
+            <button
+              type="button"
+              onClick={handleGateProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
             </button>
           </div>
         </div>
@@ -479,11 +559,20 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   const handleCandidateProceed = useCallback(() => {
+    // Proceed from candidate to gate review
+    setStep("gate");
+  }, []);
+
+  const handleGateProceed = useCallback(() => {
     setExecuting(true);
     setTimeout(() => {
       setExecuting(false);
       setStep("summary");
     }, 800);
+  }, []);
+
+  const handleGateBack = useCallback(() => {
+    setStep("candidate");
   }, []);
 
   return (
@@ -557,7 +646,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
         </div>
       )}
 
-      {/* Runtime Execution Candidate — after draft, before summary */}
+      {/* Runtime Execution Candidate — after draft, before gate */}
       {step === "candidate" && (
         <div className="space-y-4">
           <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
@@ -576,7 +665,36 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
               disabled={executing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
-              {executing ? "处理中…" : "进入后续 Runtime 阶段"}
+              {executing ? "处理中…" : "进入 Runtime Gate 审查"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Runtime Gate — after candidate, before summary */}
+      {step === "gate" && (
+        <div className="space-y-4">
+          <RuntimeGatePanel
+            review={safeGateReview()}
+            onProceed={handleGateProceed}
+            onBack={handleGateBack}
+          />
+
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={handleGateBack}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              返回候选阶段
+            </button>
+            <button
+              type="button"
+              onClick={handleGateProceed}
+              disabled={executing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {executing ? "处理中…" : "可进入后续 Runtime 阶段"}
             </button>
           </div>
         </div>
