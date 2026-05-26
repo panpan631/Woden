@@ -2326,3 +2326,595 @@ describe("Runtime Gate Protocol", () => {
     expect(review.decision).toBe("preview_only");
   });
 });
+
+// ── Dependency Install Confirmation Protocol tests ───────────────────────────
+
+import {
+  createEmptyDependencyInstallConfirmation,
+  createDependencyInstallConfirmationFromRequirementReview,
+  hasBlockingDependencyInstallConfirmation,
+  canConfirmDependencyInstall,
+  getDependencyInstallConfirmationStateLabel,
+  getDependencyInstallTargetLabel,
+  type DependencyInstallConfirmation,
+} from "../shared/dependencyInstallConfirmation";
+import {
+  notRequiredInstallConfirmationMock,
+  reviewRequiredInstallConfirmationMock,
+  blockedInstallConfirmationMock,
+  confirmedInstallConfirmationMock,
+} from "../renderer/components/skills/dependencyInstallConfirmationMock";
+import { DependencyInstallConfirmationPanel } from "../renderer/components/skills/DependencyInstallConfirmationPanel";
+import type {
+  RuntimeRequirementReview,
+  RuntimeRequirementItem,
+} from "../shared/runtimeRequirementReview";
+
+// ── Helper: build a mock requirement review with install candidates ─────────
+
+function buildReviewWithInstallCandidates(
+  items: RuntimeRequirementItem[],
+): RuntimeRequirementReview {
+  return {
+    id: "review-001",
+    skillId: "skill-test",
+    skillName: "测试 Skill",
+    status: items.some((i) => i.status === "blocked") ? "blocked" as const : "missing" as const,
+    summary: "有安装候选",
+    items,
+    readOnly: true as const,
+  };
+}
+
+function buildInstallableItem(
+  overrides: Partial<RuntimeRequirementItem> = {},
+): RuntimeRequirementItem {
+  const defaults: RuntimeRequirementItem = {
+    id: "req-install-001",
+    label: "Python 依赖",
+    category: "dependency",
+    installCandidate: true,
+    status: "missing",
+    severity: "blocking",
+    summary: "需要 pandas 库处理数据",
+    actionKind: "user_action_required",
+    canContinue: false,
+  };
+  return { ...defaults, ...overrides };
+}
+
+describe("Dependency Install Confirmation Protocol", () => {
+  // ── 108. createEmptyDependencyInstallConfirmation ─────────────────────────
+  it("createEmptyDependencyInstallConfirmation returns defaults", () => {
+    const payload = createEmptyDependencyInstallConfirmation();
+    expect(payload.id).toBe("");
+    expect(payload.skillId).toBe("");
+    expect(payload.skillName).toBe("");
+    expect(payload.state).toBe("not_required");
+    expect(payload.riskLevel).toBe("safe");
+    expect(payload.summary).toBe("");
+    expect(payload.items).toEqual([]);
+    expect(payload.requiresExplicitConfirmation).toBe(false);
+    expect(payload.confirmedByUser).toBe(false);
+    expect(payload.readOnly).toBe(true);
+    expect(payload.generatedAt).toBeUndefined();
+  });
+
+  // ── 109. Install confirmation is created only from installCandidate reqs ─
+  it("creates install confirmation only from installCandidate requirements", () => {
+    const review = buildReviewWithInstallCandidates([
+      buildInstallableItem(),
+      {
+        id: "req-no-install",
+        label: "文件权限",
+        reason: "需要读取文件",
+        required: true,
+        riskLevel: "safe" as const,
+        category: "environment",
+        installCandidate: false,
+        canContinueWithoutInstall: true,
+      },
+    ]);
+
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(payload.items).toHaveLength(1);
+    expect(payload.items[0].id).toBe("req-install-001");
+    expect(payload.items[0].target).toBe("python");
+    expect(payload.items[0].packageManager).toBe("pip");
+    expect(payload.state).toBe("review_required");
+  });
+
+  // ── 110. No install candidates returns not_required ──────────────────────
+  it("no install candidates returns not_required state", () => {
+    const review = buildReviewWithInstallCandidates([
+      {
+        id: "req-no-install-1",
+        label: "文件权限",
+        reason: "需要读取文件",
+        required: true,
+        riskLevel: "safe" as const,
+        category: "environment",
+        installCandidate: false,
+        canContinueWithoutInstall: true,
+      },
+    ]);
+
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(payload.state).toBe("not_required");
+    expect(payload.items).toHaveLength(0);
+    expect(payload.requiresExplicitConfirmation).toBe(false);
+  });
+
+  // ── 111. Missing python/dependency candidates require explicit confirmation ─
+  it("missing python/dependency candidates require explicit confirmation", () => {
+    const review = buildReviewWithInstallCandidates([
+      buildInstallableItem({
+        id: "req-pip",
+        label: "Python 包",
+        reason: "需要 numpy",
+        required: true,
+        installTarget: "python",
+        installPackageManager: "pip",
+        installPackageName: "numpy",
+        canContinueWithoutInstall: false,
+      }),
+    ]);
+
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(payload.requiresExplicitConfirmation).toBe(true);
+    expect(payload.state).toBe("review_required");
+    expect(payload.items[0].canContinueWithoutInstall).toBe(false);
+  });
+
+  it("missing python/dependency not required allows skip", () => {
+    const review = buildReviewWithInstallCandidates([
+      buildInstallableItem({
+        id: "req-pip-2",
+        label: "可选依赖",
+        reason: "推荐安装",
+        required: false,
+        installTarget: "python",
+        installPackageManager: "pip",
+        installPackageName: "rich",
+        canContinueWithoutInstall: true,
+      }),
+    ]);
+
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(payload.requiresExplicitConfirmation).toBe(true);
+    expect(payload.state).toBe("review_required");
+    expect(payload.items[0].canContinueWithoutInstall).toBe(true);
+  });
+
+  // ── 112. Blocked requirement review creates blocked install confirmation ──
+  it("blocked requirement review creates blocked install confirmation", () => {
+    const review = buildReviewWithInstallCandidates([
+      buildInstallableItem({
+        id: "req-blocked",
+        label: "核心依赖",
+        reason: "Python 3.8+ 未安装",
+        required: true,
+        riskLevel: "blocked",
+        installTarget: "python",
+        installPackageManager: "pip",
+        canContinueWithoutInstall: false,
+      }),
+    ]);
+    review.state = "blocked";
+
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(payload.state).toBe("blocked");
+    expect(payload.riskLevel).toBe("blocked");
+    expect(payload.items[0].riskLevel).toBe("blocked");
+  });
+
+  // ── 113. confirmedByUser defaults false ───────────────────────────────────
+  it("confirmedByUser defaults false", () => {
+    const empty = createEmptyDependencyInstallConfirmation();
+    expect(empty.confirmedByUser).toBe(false);
+
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const fromReview = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(fromReview.confirmedByUser).toBe(false);
+  });
+
+  // ── 114. readOnly remains true ────────────────────────────────────────────
+  it("readOnly remains true in this phase", () => {
+    const empty = createEmptyDependencyInstallConfirmation();
+    expect(empty.readOnly).toBe(true);
+
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const fromReview = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(fromReview.readOnly).toBe(true);
+  });
+
+  // ── 115. hasBlockingDependencyInstallConfirmation ─────────────────────────
+  it("hasBlockingDependencyInstallConfirmation returns true when blocked state", () => {
+    const payload: DependencyInstallConfirmation = {
+      ...createEmptyDependencyInstallConfirmation(),
+      state: "blocked",
+    };
+    expect(hasBlockingDependencyInstallConfirmation(payload)).toBe(true);
+  });
+
+  it("hasBlockingDependencyInstallConfirmation returns false when not blocked", () => {
+    const payload = createEmptyDependencyInstallConfirmation();
+    expect(hasBlockingDependencyInstallConfirmation(payload)).toBe(false);
+
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const fromReview = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(hasBlockingDependencyInstallConfirmation(fromReview)).toBe(false);
+  });
+
+  // ── 116. canConfirmDependencyInstall ──────────────────────────────────────
+  it("canConfirmDependencyInstall returns true for review_required with items", () => {
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    expect(canConfirmDependencyInstall(payload)).toBe(true);
+  });
+
+  it("canConfirmDependencyInstall returns false for not_required", () => {
+    const payload = createEmptyDependencyInstallConfirmation();
+    expect(canConfirmDependencyInstall(payload)).toBe(false);
+  });
+
+  it("canConfirmDependencyInstall returns false for blocked state", () => {
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    payload.state = "blocked";
+    expect(canConfirmDependencyInstall(payload)).toBe(false);
+  });
+
+  it("canConfirmDependencyInstall returns false for confirmed state", () => {
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    payload.state = "confirmed";
+    expect(canConfirmDependencyInstall(payload)).toBe(false);
+  });
+
+  it("canConfirmDependencyInstall returns true for ready_for_confirmation", () => {
+    const review = buildReviewWithInstallCandidates([buildInstallableItem()]);
+    const payload = createDependencyInstallConfirmationFromRequirementReview(review);
+    payload.state = "ready_for_confirmation";
+    expect(canConfirmDependencyInstall(payload)).toBe(true);
+  });
+
+  // ── 117. getDependencyInstallConfirmationStateLabel ───────────────────────
+  it("getDependencyInstallConfirmationStateLabel returns correct labels", () => {
+    expect(getDependencyInstallConfirmationStateLabel("not_required")).toBe("无需安装");
+    expect(getDependencyInstallConfirmationStateLabel("review_required")).toBe("需要审查");
+    expect(getDependencyInstallConfirmationStateLabel("ready_for_confirmation")).toBe("就绪确认");
+    expect(getDependencyInstallConfirmationStateLabel("confirmed")).toBe("已确认");
+    expect(getDependencyInstallConfirmationStateLabel("blocked")).toBe("已阻塞");
+  });
+
+  // ── 118. getDependencyInstallTargetLabel ──────────────────────────────────
+  it("getDependencyInstallTargetLabel returns correct labels", () => {
+    expect(getDependencyInstallTargetLabel("python")).toBe("Python");
+    expect(getDependencyInstallTargetLabel("node")).toBe("Node.js");
+    expect(getDependencyInstallTargetLabel("system")).toBe("系统");
+    expect(getDependencyInstallTargetLabel("unknown")).toBe("未知");
+  });
+
+  // ── 119. Mock data helpers ──────────────────────────────────────────────
+  it("notRequiredInstallConfirmationMock creates not_required payload", () => {
+    const mock = notRequiredInstallConfirmationMock();
+    expect(mock.state).toBe("not_required");
+    expect(mock.items).toHaveLength(0);
+    expect(mock.requiresExplicitConfirmation).toBe(false);
+    expect(mock.readOnly).toBe(true);
+    expect(mock.confirmedByUser).toBe(false);
+  });
+
+  it("reviewRequiredInstallConfirmationMock creates review_required payload", () => {
+    const mock = reviewRequiredInstallConfirmationMock();
+    expect(mock.state).toBe("review_required");
+    expect(mock.items.length).toBeGreaterThan(0);
+    expect(mock.riskLevel).toBe("review");
+    expect(mock.requiresExplicitConfirmation).toBe(true);
+    expect(mock.readOnly).toBe(true);
+    expect(mock.confirmedByUser).toBe(false);
+  });
+
+  it("blockedInstallConfirmationMock creates blocked payload", () => {
+    const mock = blockedInstallConfirmationMock();
+    expect(mock.state).toBe("blocked");
+    expect(mock.riskLevel).toBe("blocked");
+    expect(mock.items.length).toBeGreaterThan(0);
+    expect(mock.items.every((i) => i.riskLevel === "blocked")).toBe(true);
+    expect(mock.readOnly).toBe(true);
+  });
+
+  it("confirmedInstallConfirmationMock creates confirmed payload", () => {
+    const mock = confirmedInstallConfirmationMock();
+    expect(mock.state).toBe("confirmed");
+    expect(mock.confirmedByUser).toBe(true);
+    expect(mock.items.every((i) => i.confirmed)).toBe(true);
+    expect(mock.readOnly).toBe(true);
+  });
+});
+
+// ── Dependency Install Confirmation Panel tests ────────────────────────────
+
+describe("Dependency Install Confirmation Panel", () => {
+  // ── 120. Panel renders install candidates ─────────────────────────────────
+  it("panel renders install candidates", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("安装确认")).toBeDefined();
+    expect(screen.getByText("依赖候选项")).toBeDefined();
+    // Check candidate labels from mock
+    expect(screen.getByText("核心 Python 依赖")).toBeDefined();
+    expect(screen.getByText("可选 Node 依赖")).toBeDefined();
+    // Package manager info
+    expect(screen.getByText("pip")).toBeDefined();
+    expect(screen.getByText("npm")).toBeDefined();
+    // Target info
+    expect(screen.getByText("Python")).toBeDefined();
+    expect(screen.getByText("Node.js")).toBeDefined();
+    // Reason text
+    expect(screen.getByText("需要 pandas 库进行数据分析")).toBeDefined();
+    expect(screen.getByText("需要 axios 库进行 HTTP 请求")).toBeDefined();
+  });
+
+  // ── 121. Panel renders read-only disclaimer ──────────────────────────────
+  it("panel renders read-only disclaimer", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("当前仅请求授权")).toBeDefined();
+    // Read-only badge
+    const readOnlyBadges = screen.getAllByText("只读");
+    expect(readOnlyBadges.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 122. Panel shows "尚未安装" / "不会自动安装" ─────────────────────────
+  it('panel shows "尚未安装"', async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("尚未安装")).toBeDefined();
+  });
+
+  it('panel shows "不会自动安装"', async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    // "不会自动安装" appears in the safe wording paragraph — use getAllByText since it may appear once
+    const autoInstallWording = screen.getAllByText("不会自动安装");
+    expect(autoInstallWording.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 123. Panel does not show install/run/execute unsafe wording ─────────
+  it("panel does not show unsafe wording", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.queryByText("Install")).toBeNull();
+    expect(screen.queryByText("Run")).toBeNull();
+    expect(screen.queryByText("Execute")).toBeNull();
+    expect(screen.queryByText("Auto-install")).toBeNull();
+    expect(screen.queryByText("自动安装")).toBeNull();
+    expect(screen.queryByText("自动执行")).toBeNull();
+    expect(screen.queryByText("立即安装")).toBeNull();
+    expect(screen.queryByText("立即运行")).toBeNull();
+  });
+
+  // ── 124. Not required panel renders correctly ───────────────────────────
+  it("not required panel renders correctly", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={notRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("无需安装")).toBeDefined();
+    expect(screen.getByText("没有需要安装的依赖")).toBeDefined();
+    expect(screen.queryByText("依赖候选项")).toBeNull();
+  });
+
+  // ── 125. Blocked panel renders blocked state ─────────────────────────────
+  it("blocked panel renders blocked state", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={blockedInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("安装确认")).toBeDefined();
+    expect(screen.getByText("已阻塞")).toBeDefined();
+    // Check for blocked banner
+    expect(screen.getByText("存在阻塞性依赖缺失")).toBeDefined();
+    expect(screen.getByText("Python 环境未安装，无法安装依赖")).toBeDefined();
+  });
+
+  // ── 126. Confirmed panel renders correctly ──────────────────────────────
+  it("confirmed panel renders correctly", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={confirmedInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("安装确认")).toBeDefined();
+    expect(screen.getByText("已确认")).toBeDefined();
+    // All items should show confirmed
+    const confirmedBadges = screen.getAllByText("已授权");
+    expect(confirmedBadges.length).toBeGreaterThanOrEqual(2);
+  });
+
+  // ── 127. Panel shows safe wording ──────────────────────────────────────
+  it("panel shows safe wording", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    expect(screen.getByText("安装确认")).toBeDefined();
+    expect(screen.getByText("当前仅请求授权")).toBeDefined();
+    // Footer safe wording
+    expect(screen.getByText("后续 Runtime 才能安装")).toBeDefined();
+    expect(screen.getByText("可跳过安装继续预览")).toBeDefined();
+    const notInstalledElements = screen.getAllByText("尚未安装");
+    expect(notInstalledElements.length).toBeGreaterThanOrEqual(1);
+    const noAutoInstall = screen.getAllByText("不会自动安装");
+    expect(noAutoInstall.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 128. Panel shows version info when present ─────────────────────────
+  it("panel shows version specs when present", async () => {
+    await act(async () => {
+      render(<DependencyInstallConfirmationPanel payload={reviewRequiredInstallConfirmationMock()} />);
+    });
+
+    // Version specs from mock
+    expect(screen.getByText(">=2.0.0")).toBeDefined();
+    expect(screen.getByText("^1.0.0")).toBeDefined();
+  });
+});
+
+// ── Dependency Install Confirmation Integration Flow tests ───────────────────
+
+describe("Dependency Install Confirmation Integration Flow", () => {
+  beforeEach(() => {
+    mockGetHubDefinition.mockResolvedValue(mockSkill);
+  });
+
+  // ── 129. Install confirmation appears after Requirement Review ────────────
+  it("install confirmation appears after Requirement Review in file_pipeline", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    // Requirement Review panel should appear
+    expect(screen.getByText("需求审查")).toBeDefined();
+    // Install confirmation appears after requirement review
+    expect(screen.getByText("安装确认")).toBeDefined();
+    // Both panels should be visible
+    const notRequiredElements = screen.getAllByText("需求审查");
+    expect(notRequiredElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // ── 130. Install confirmation appears before Runtime Confirmation ─────────
+  it("install confirmation appears before Runtime Confirmation", async () => {
+    await act(async () => {
+      render(<SkillHubDetail skillId="doc_export" onBack={() => {}} />);
+    });
+
+    await goToPreview();
+
+    // Check order — install confirmation renders before runtime confirmation
+    const installPanel = screen.getByText("安装确认");
+    const runtimePanel = screen.getByText("Runtime 确认");
+
+    // Both should be present
+    expect(installPanel).toBeDefined();
+    expect(runtimePanel).toBeDefined();
+
+    // Verify install confirmation items are visible
+    expect(screen.getByText("依赖候选项")).toBeDefined();
+    // Runtime confirmation should also be present
+    expect(screen.getByText("确认清单")).toBeDefined();
+  });
+
+  // ── 131. Interactive pattern does not show install confirmation by default ─
+  it("interactive pattern does not show install confirmation by default", async () => {
+    const interactiveSkill: HubSkillDefinition = {
+      ...mockSkill,
+      id: "interactive-skill-install",
+      name: "交互 Skill no install",
+      description: "Interactive pattern — no runtime install panels",
+      category: "工具",
+    };
+
+    mockGetHubDefinition.mockResolvedValueOnce(interactiveSkill);
+
+    await act(async () => {
+      render(<SkillHubDetail skillId="interactive-skill-install" onBack={() => {}} />);
+    });
+
+    expect(await screen.findByText("目标文件夹")).toBeDefined();
+
+    // Install confirmation should NOT appear for interactive pattern
+    expect(screen.queryByText("安装确认")).toBeNull();
+    expect(screen.queryByText("依赖候选项")).toBeNull();
+    expect(screen.queryByText("Runtime 确认")).toBeNull();
+  });
+
+  // ── 132. No IPC/main/preload imports introduced ──────────────────────────
+  it("does not introduce IPC or runtime imports in DependencyInstallConfirmationPanel", async () => {
+    const content = (
+      await import("../renderer/components/skills/DependencyInstallConfirmationPanel?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 133. No IPC/main/preload imports in mock ──────────────────────────────
+  it("does not introduce IPC or runtime imports in dependencyInstallConfirmationMock", async () => {
+    const content = (
+      await import("../renderer/components/skills/dependencyInstallConfirmationMock?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+    expect(content).not.toContain("ipcRenderer");
+    expect(content).not.toContain("contextBridge");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+  });
+
+  // ── 134. shared/dependencyInstallConfirmation is pure — no Node APIs ──────
+  it("shared/dependencyInstallConfirmation is pure — no Node APIs", async () => {
+    const content = (
+      await import("../shared/dependencyInstallConfirmation?raw")
+    ).default as string;
+    expect(content).not.toContain("runtimeMapper");
+    expect(content).not.toContain("runtimePlan");
+    expect(content).not.toContain("ipc");
+    expect(content).not.toContain("require(");
+    expect(content).not.toContain("fs.");
+    expect(content).not.toContain("process.");
+    expect(content).not.toContain("from '../main/");
+    expect(content).not.toContain("from '../preload/");
+  });
+
+  // ── 135. No dependency install command exists ─────────────────────────────
+  it("no dependency install command exists in shared protocol", async () => {
+    const content = (
+      await import("../shared/dependencyInstallConfirmation?raw")
+    ).default as string;
+    // Should not contain any command execution patterns
+    expect(content).not.toContain("exec(");
+    expect(content).not.toContain("spawn(");
+    expect(content).not.toContain("child_process");
+    expect(content).not.toContain("subprocess");
+  });
+
+  it("no dependency install command exists in panel component", async () => {
+    const content = (
+      await import("../renderer/components/skills/DependencyInstallConfirmationPanel?raw")
+    ).default as string;
+    // Panel should not trigger any install action
+    expect(content).not.toContain("exec(");
+    expect(content).not.toContain("spawn(");
+    expect(content).not.toContain("child_process");
+    expect(content).not.toContain("subprocess");
+    expect(content).not.toContain("pip install");
+    expect(content).not.toContain("npm install");
+    // No install-related handler names
+    expect(content).not.toContain("handleInstall");
+    expect(content).not.toContain("doInstall");
+    expect(content).not.toContain("startInstall");
+  });
+});

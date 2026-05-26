@@ -26,6 +26,9 @@ import type {
   RuntimeEnvironmentPrecheckCategory,
   RuntimeEnvironmentPrecheckResult,
 } from "../../../shared/runtimeEnvironmentPrecheck";
+import { createRequirementReviewFromPrecheck } from "../../../shared/runtimeRequirementReview";
+import type { RuntimeRequirementReview } from "../../../shared/runtimeRequirementReview";
+import { RequirementReviewPanel } from "./RequirementReviewPanel";
 import { WodenSection } from "../ui/woden-section";
 import { cn } from "../../lib/utils";
 
@@ -254,6 +257,17 @@ export function RuntimeEnvironmentValidationPanel({
     return initialValidation;
   }, [precheckResult, initialValidation]);
 
+  // Compute requirement review from precheck result (only when precheck has been run)
+  const requirementReview: RuntimeRequirementReview | undefined = useMemo(() => {
+    if (!precheckResult) return undefined;
+    const review = createRequirementReviewFromPrecheck(precheckResult);
+    // Only show requirement review when there are items to review
+    const hasNonSatisfied = review.items.some(
+      (item) => item.status !== "satisfied",
+    );
+    return hasNonSatisfied ? review : undefined;
+  }, [precheckResult]);
+
   const handlePrecheck = useCallback(async () => {
     if (!skillContext) return;
 
@@ -340,6 +354,12 @@ export function RuntimeEnvironmentValidationPanel({
               <ValidationItemRow key={item.id} item={item} />
             ))}
           </div>
+        )}
+
+        {/* Requirement Review / Dependency Guidance — shown when precheck has
+            missing/warning/unknown items */}
+        {!precheckLoading && requirementReview && (
+          <RequirementReviewPanel review={requirementReview} />
         )}
 
         {/* Safe wording footer */}

@@ -22,6 +22,7 @@ Non-negotiable principles:
 - Current task status comes only from `CURRENT_TASK.md`.
 - Long-term runtime direction comes from `Woden_Runtime_Roadmap_v2.md`.
 - Product positioning comes from `WODEN_PRODUCT_VISION.md`.
+- Woden is local-runtime-first and must provide guided dependency recovery for non-technical users. Do not assume users know `PATH`, `pip`, `npm`, Python, Node, or environment variables.
 
 The AI must NOT:
 - infer current status from archived or historical docs

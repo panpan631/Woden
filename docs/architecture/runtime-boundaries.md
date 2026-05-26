@@ -261,6 +261,35 @@ Both Interactive and Runtime Skills:
 
 ---
 
+## 3.4 Runtime UX Principle: Guided Dependency Recovery
+
+Users should not need to understand `PATH`, environment variables, `pip`/`npm`, or Python/Node internals in order to recover from runtime or dependency problems.
+
+Woden should:
+- detect
+- explain
+- guide
+- verify
+- recover
+
+Expected guided flow:
+- Precheck detects reality.
+- Requirement UI explains missing capabilities.
+- Install Confirmation requests approval.
+- Install Runtime performs installation.
+
+Additional rules:
+- Users may install tools manually in any folder.
+- Woden should re-check after manual installation.
+- Woden should support automatic detection, common install paths, and future manual path selection.
+- Domestic network environments require mirror/source configuration support.
+- Local Runtime should remain usable even when AI/cloud provider access is unavailable.
+
+This is a Runtime UX principle only.
+It does not change the Runtime execution authority model: Runtime remains the sole execution authority.
+
+---
+
 ## 4. Protocol-Only Guarantees (Shared Layer)
 
 ### 4.1 Rules

@@ -25,6 +25,13 @@ import { WodenSection } from "../ui/woden-section";
 import { getPreviewButtonLabel, getConfirmButtonLabel } from "./classifySkillPattern";
 import { RuntimeConfirmationPanel } from "./RuntimeConfirmationPanel";
 import { safeConfirmationMock, warningConfirmationMock } from "./runtimeConfirmationMock";
+import { DependencyInstallConfirmationPanel } from "./DependencyInstallConfirmationPanel";
+import { reviewRequiredInstallConfirmationMock, notRequiredInstallConfirmationMock, blockedInstallConfirmationMock } from "./dependencyInstallConfirmationMock";
+import { RequirementReviewPanel } from "./RequirementReviewPanel";
+import { createEmptyRuntimeRequirementReview } from "../../../shared/runtimeRequirementReview";
+import type { RuntimeRequirementReview } from "../../../shared/runtimeRequirementReview";
+import type { DependencyInstallConfirmation } from "../../../shared/dependencyInstallConfirmation";
+import { createDependencyInstallConfirmationFromRequirementReview } from "../../../shared/dependencyInstallConfirmation";
 import { RuntimeEnvironmentValidationPanel } from "./RuntimeEnvironmentValidationPanel";
 import { createUnknownRuntimeEnvironmentValidation } from "../../../shared/runtimeEnvironmentValidation";
 import { readyValidation, warningValidation } from "./runtimeEnvironmentValidationMock";
@@ -214,6 +221,16 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
           <RuntimeEnvironmentValidationPanel
             validation={unknownValidation}
             skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+          />
+
+          {/* Requirement Review — shows missing capabilities / dependency guidance */}
+          <RequirementReviewPanel
+            review={createEmptyRuntimeRequirementReview()}
+          />
+
+          {/* Dependency Install Confirmation — approval for install candidates */}
+          <DependencyInstallConfirmationPanel
+            payload={reviewRequiredInstallConfirmationMock()}
           />
 
           {/* Runtime Confirmation — standardized confirmation protocol */}
@@ -444,6 +461,16 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
           />
 
+          {/* Requirement Review — shows missing capabilities / dependency guidance */}
+          <RequirementReviewPanel
+            review={createEmptyRuntimeRequirementReview()}
+          />
+
+          {/* Dependency Install Confirmation — approval for install candidates */}
+          <DependencyInstallConfirmationPanel
+            payload={reviewRequiredInstallConfirmationMock()}
+          />
+
           {/* Runtime Confirmation — standardized confirmation protocol */}
           <RuntimeConfirmationPanel
             payload={warningConfirmationMock()}
@@ -645,6 +672,16 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
           <RuntimeEnvironmentValidationPanel
             validation={unknownValidation}
             skillContext={{ skillId: skill.id, skillName: skill.name, pattern }}
+          />
+
+          {/* Requirement Review — shows missing capabilities / dependency guidance */}
+          <RequirementReviewPanel
+            review={createEmptyRuntimeRequirementReview()}
+          />
+
+          {/* Dependency Install Confirmation — approval for install candidates */}
+          <DependencyInstallConfirmationPanel
+            payload={reviewRequiredInstallConfirmationMock()}
           />
 
           {/* Runtime Confirmation — standardized confirmation protocol */}
