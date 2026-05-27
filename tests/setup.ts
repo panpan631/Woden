@@ -10,7 +10,27 @@
  * is not available in jsdom. We replace it with a plain <div>.
  */
 
+// vitest‑specific entry for @testing-library/jest-dom v6+
+import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
+
+// ── Clipboard API polyfill for jsdom ──────────────────────────────────────
+// jsdom does not implement navigator.clipboard, so components that call
+// navigator.clipboard.writeText() (e.g. PromptWorkflowBuilderWorkspace's
+// copy-to-clipboard feature) will throw "navigator.clipboard.writeText is
+// undefined" without this polyfill.
+//
+// Using Object.assign(navigator, ...) ensures the mock survives across test
+// files and jsdom environment resets. vi.fn() allows per-test assertions and
+// spy resets via vi.clearAllMocks().
+if (typeof navigator !== "undefined" && !navigator.clipboard) {
+  Object.assign(navigator, {
+    clipboard: {
+      writeText: vi.fn().mockResolvedValue(undefined),
+      readText: vi.fn().mockResolvedValue(""),
+    },
+  });
+}
 
 // jsdom does not implement scrollIntoView
 HTMLElement.prototype.scrollIntoView ??= vi.fn() as unknown as () => void;
