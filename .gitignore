@@ -6,3 +6,4 @@ release-native-icon/
 build/
 *.exe
 *.asar
+env-test-log.txt
