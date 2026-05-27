@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { ArrowLeft, Copy, Check, Workflow, ClipboardList } from "lucide-react";
+import { ArrowLeft, Copy, Check, Workflow, ClipboardList, Sparkles } from "lucide-react";
 import { Card, CardContent } from "../ui/card";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 
@@ -52,37 +52,37 @@ function buildPromptPackage(form: FormData): PromptPackage {
   const style = form.outputStyle.trim() || "一般";
 
   return {
-    structured: `## Structured Prompt Package
+    structured: `## 结构化提示词包
 
-### System Prompt
+### 系统提示词
 ${sp}
 
-### User Prompt / Task
+### 用户提示词 / 任务
 ${up}
 
-### Output Style
+### 输出风格
 ${style}
 
-### Combined Prompt
-[System]
+### 组合提示词
+[系统]
 ${sp}
 
-[User]
+[用户]
 ${up}
 
-[Output Style]
+[输出风格]
 ${style}`,
 
-    combined: `[System]
+    combined: `[系统]
 ${sp}
 
-[User]
+[用户]
 ${up}
 
-[Style]
+[风格]
 ${style}`,
 
-    reusable: `## Reusable Workflow Block
+    reusable: `## 开发者工作流模板
 
 \`\`\`yaml
 version: "1.0"
@@ -236,38 +236,38 @@ export function PromptWorkflowBuilderWorkspace({
 
           <Card>
             <CardContent className="space-y-4 p-5">
-              {/* System Prompt — long field, full row */}
+              {/* System Prompt → 角色与规则 — long field, full row */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[11px] font-semibold text-zinc-600">
-                  System Prompt <span className="text-red-400">*</span>
+                  角色与规则 <span className="text-red-400">*</span>
                 </label>
                 <textarea
                   value={systemPrompt}
                   onChange={(e) => { setSystemPrompt(e.target.value); setGenerated(false); }}
-                  placeholder="输入系统级提示词（定义 AI 角色、行为规则、输出约束等）"
+                  placeholder="例如：你是一个严格的产品经理助手。输出要结构化、简洁、可执行。"
                   rows={5}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs leading-relaxed text-zinc-700 placeholder-zinc-300 resize-none focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 transition-colors"
                 />
               </div>
 
-              {/* User Prompt — long field, full row */}
+              {/* User Prompt → 你要 AI 做的事 — long field, full row */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[11px] font-semibold text-zinc-600">
-                  User Prompt / Task <span className="text-red-400">*</span>
+                  你要 AI 做的事 <span className="text-red-400">*</span>
                 </label>
                 <textarea
                   value={userPrompt}
                   onChange={(e) => { setUserPrompt(e.target.value); setGenerated(false); }}
-                  placeholder="输入用户提示词或具体任务描述"
+                  placeholder="例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档。"
                   rows={5}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs leading-relaxed text-zinc-700 placeholder-zinc-300 resize-none focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 transition-colors"
                 />
               </div>
 
-              {/* Output Style — select field */}
+              {/* Output Style → 输出方式 — select field */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[11px] font-semibold text-zinc-600">
-                  输出风格
+                  输出方式
                 </label>
                 <select
                   value={outputStyle}
@@ -321,15 +321,89 @@ export function PromptWorkflowBuilderWorkspace({
           </span>
 
           {!generated && (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <Workflow size={12} className="text-zinc-500" />
-                <p className="text-xs font-semibold text-zinc-600">填写输入后生成提示词包</p>
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles size={11} className="text-zinc-400" />
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">填写示例</span>
               </div>
-              <p className="text-[10px] text-zinc-400 leading-relaxed">
-                输入 System Prompt 和 User Prompt，选择输出风格，然后点击「生成提示词包」。
-                系统将自动生成结构化提示词包、最终组合提示词和可复用的工作流模板。
-              </p>
+
+              {/* Example 1: 产品文档 */}
+              <div className="rounded-lg border border-zinc-200 bg-white p-3">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold text-zinc-500">示例 1：产品文档</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSystemPrompt("你是一个专业产品经理。输出必须结构化、避免空话。");
+                      setUserPrompt("帮我生成一个 AI 文件整理工具 PRD。");
+                      setGenerated(false);
+                    }}
+                    className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[9px] font-medium text-zinc-500 hover:bg-zinc-50 transition-colors"
+                  >
+                    套用示例
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">角色与规则：</span>你是一个专业产品经理。输出必须结构化、避免空话。
+                  </p>
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">任务：</span>帮我生成一个 AI 文件整理工具 PRD。
+                  </p>
+                </div>
+              </div>
+
+              {/* Example 2: 短视频脚本 */}
+              <div className="rounded-lg border border-zinc-200 bg-white p-3">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold text-zinc-500">示例 2：短视频脚本</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSystemPrompt("你是短视频脚本助手。内容要口语化、有节奏感。");
+                      setUserPrompt("帮我写一个 AI 工具推荐视频脚本。");
+                      setGenerated(false);
+                    }}
+                    className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[9px] font-medium text-zinc-500 hover:bg-zinc-50 transition-colors"
+                  >
+                    套用示例
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">角色与规则：</span>你是短视频脚本助手。内容要口语化、有节奏感。
+                  </p>
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">任务：</span>帮我写一个 AI 工具推荐视频脚本。
+                  </p>
+                </div>
+              </div>
+
+              {/* Example 3: 代码助手 */}
+              <div className="rounded-lg border border-zinc-200 bg-white p-3">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold text-zinc-500">示例 3：代码助手</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSystemPrompt("你是一个严格的软件工程师。优先考虑稳定性和边界安全。");
+                      setUserPrompt("帮我优化 Electron IPC 架构。");
+                      setGenerated(false);
+                    }}
+                    className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[9px] font-medium text-zinc-500 hover:bg-zinc-50 transition-colors"
+                  >
+                    套用示例
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">角色与规则：</span>你是一个严格的软件工程师。优先考虑稳定性和边界安全。
+                  </p>
+                  <p className="text-[10px] text-zinc-400">
+                    <span className="font-medium text-zinc-500">任务：</span>帮我优化 Electron IPC 架构。
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
@@ -356,7 +430,7 @@ export function PromptWorkflowBuilderWorkspace({
 
               {/* Reusable workflow block */}
               <ResultSection
-                title="可复用的工作流模板"
+                title="开发者工作流模板"
                 content={promptPackage.reusable}
                 defaultCollapsed
               />

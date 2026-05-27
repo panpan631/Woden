@@ -20,7 +20,7 @@ export const builtInSkills: HubSkillDefinition[] = [
     id: "script_test",
     name: "Python 脚本测试",
     description: "输入需求，AI 生成 Python 脚本并执行",
-    category: "工具",
+    category: "runtime_tools",
     version: "1.0.0",
     kind: "built-in",
     icon: "terminal",

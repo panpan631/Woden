@@ -8,26 +8,32 @@
  *   - checks run in main process only (constrained execFile)
  *   - renderer only invokes safe IPC (skill:environmentCheck)
  *   - no install / repair / pip / npm / shell / freeform command
+ *   - download via main process only (safe HTTP GET to Downloads/Woden)
+ *   - no auto-install, no shell, no subprocess
  *
  * UX constraints (Runtime Workspace UI Rules v0):
  *   - left = primary operation area (58% width)
  *   - right = status/result (42% width)
- *   - long fields = full row
  *   - primary button = visually dominant (emerald, full width, tall)
  *   - safety details = collapsed (when applicable)
  *   - neutral workspace style (white/zinc palette)
  *
- * Guidance cards (v0 → v1 improvement):
- *   - When all tools installed → compact success view, no install guidance
- *   - When tools missing → "缺失工具安装指引" section with per-tool cards
- *   - Each card: tool name, purpose, install method, official download,
- *     China-friendly mirror/tutorial, post-install steps
- *   - Global note: "Woden 不会自动安装工具。请按需手动安装后重新检查。"
- *   - URLs are rendered as plain copyable text (no openExternal API in renderer)
+ * v3 changes (download flow):
+ *   - When tool.downloadUrl is a direct download link (has file extension):
+ *     → show "下载安装文件" button
+ *     → click shows confirmation: "是否下载 [Tool Name] 安装文件？"
+ *     → user confirms → download via IPC to Downloads/Woden
+ *     → progress shown during download
+ *     → on complete → "下载完成" with file info + "打开下载目录"
+ *   - When tool.downloadUrl is a download page (no file extension):
+ *     → show "打开官方下载页" button
+ *     → click opens page in default browser via shell.openExternal
+ *   - "打开国内方案" always copies china-friendly text to clipboard
+ *   - No auto-install, no shell commands, no PATH modification
  */
 
-import { useCallback, useState } from "react";
-import { ArrowLeft, Check, X, Monitor, Loader2, RefreshCw, AlertTriangle, Info, ExternalLink } from "lucide-react";
+import { useCallback, useState, useRef, useEffect } from "react";
+import { ArrowLeft, Check, X, Monitor, Loader2, RefreshCw, AlertTriangle, Info, ExternalLink, ClipboardCopy, Download, FolderOpen } from "lucide-react";
 import { Card, CardContent } from "../ui/card";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 import { environmentToolInstallGuidance } from "../../../shared/environmentToolInstallGuidance";
@@ -52,6 +58,36 @@ interface EnvironmentCheckResult {
 interface EnvironmentCheckWorkspaceProps {
   skill: HubSkillDefinition;
   onBack: () => void;
+}
+
+type DownloadState =
+  | { kind: "idle" }
+  | { kind: "confirming" }
+  | { kind: "downloading"; percent: number; bytes: number; total: number }
+  | { kind: "complete"; filePath: string; fileName: string }
+  | { kind: "error"; message: string };
+
+// ── Clipboard helper — safe text copy (renderer-safe) ──────────────────────
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ── Detect if URL is a direct download link (has file extension) ───────────
+
+function isDirectDownloadUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const pathname = parsed.pathname;
+    return /\.(exe|msi|7z|zip|tar\.gz|tgz|dmg|pkg|deb|rpm)$/i.test(pathname);
+  } catch {
+    return false;
+  }
 }
 
 // ── Single tool status row ──────────────────────────────────────────────────
@@ -142,53 +178,390 @@ function StatusSummary({ items }: { items: EnvironmentCheckItem[] }) {
   );
 }
 
+// ── Confirmation Dialog Component ──────────────────────────────────────────
+
+function ConfirmDialog({
+  toolName,
+  onConfirm,
+  onCancel,
+}: {
+  toolName: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 space-y-3">
+      <p className="text-xs font-semibold text-zinc-800">
+        是否下载 {toolName} 安装文件？
+      </p>
+      <p className="text-[10px] text-zinc-500">
+        下载完成后请手动安装。Woden 不会自动安装或修改系统设置。
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-medium text-white hover:bg-amber-700 active:bg-amber-800 transition-colors"
+        >
+          <Download size={12} />
+          确认下载
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 active:bg-zinc-100 transition-colors"
+        >
+          取消
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Download Progress Component ────────────────────────────────────────────
+
+function DownloadProgressBar({ percent, bytes, total }: { percent: number; bytes: number; total: number }) {
+  const displayPercent = Math.min(percent, 100);
+  const formattedBytes = (bytes / 1024 / 1024).toFixed(1);
+  const formattedTotal = total > 0 ? (total / 1024 / 1024).toFixed(1) : "?";
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[10px] text-zinc-500">
+        <span className="flex items-center gap-1">
+          <Loader2 size={10} className="animate-spin text-amber-500" />
+          下载中…
+        </span>
+        <span>{displayPercent}%</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200">
+        <div
+          className="h-full rounded-full bg-amber-500 transition-all duration-300 ease-out"
+          style={{ width: `${displayPercent}%` }}
+        />
+      </div>
+      <p className="text-[9px] text-zinc-400 text-right">
+        {formattedBytes} MB / {formattedTotal} MB
+      </p>
+    </div>
+  );
+}
+
+// ── Download Complete Component ────────────────────────────────────────────
+
+function DownloadCompleteCard({
+  toolName,
+  fileName,
+  filePath,
+  onOpenFolder,
+  onDismiss,
+}: {
+  toolName: string;
+  fileName: string;
+  filePath: string;
+  onOpenFolder: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 space-y-2.5">
+      <div className="flex items-center gap-1.5">
+        <Check size={14} className="text-emerald-600" />
+        <span className="text-xs font-semibold text-emerald-700">下载完成</span>
+      </div>
+
+      <p className="text-[11px] text-zinc-600 leading-relaxed">
+        下载完成，请手动安装。安装完成后重启 Woden 并点击重新检查。
+      </p>
+
+      <div className="rounded-lg border border-emerald-100 bg-white px-3 py-2 text-[10px] text-zinc-500 space-y-1">
+        <p><span className="font-medium text-zinc-700">文件名：</span>{fileName}</p>
+        <p className="break-all"><span className="font-medium text-zinc-700">路径：</span>{filePath}</p>
+      </div>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onOpenFolder}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100 transition-colors"
+        >
+          <FolderOpen size={12} />
+          打开下载目录
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Guidance card for a single missing tool ────────────────────────────────
 
 function MissingToolGuidanceCard({
   toolName,
   guidance,
+  onRecheck,
 }: {
   toolName: string;
   guidance: ToolInstallGuidance;
+  onRecheck: () => void;
 }) {
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [downloadState, setDownloadState] = useState<DownloadState>({ kind: "idle" });
+  const statusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isDirectDownload = isDirectDownloadUrl(guidance.downloadUrl);
+
+  // Cleanup download event listener
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cleanupRef.current) {
+        cleanupRef.current();
+      }
+    };
+  }, []);
+
+  const showStatus = useCallback((msg: string) => {
+    if (statusTimeoutRef.current) clearTimeout(statusTimeoutRef.current);
+    setActionStatus(msg);
+    statusTimeoutRef.current = setTimeout(() => {
+      setActionStatus(null);
+    }, 3000);
+  }, []);
+
+  const handleOpenOfficial = useCallback(async () => {
+    // For direct download URLs: show confirmation
+    if (isDirectDownload) {
+      setDownloadState({ kind: "confirming" });
+      return;
+    }
+
+    // For download page URLs: open in browser
+    try {
+      await window.workspace.skills.openDownloadPage(guidance.officialUrl);
+      showStatus("已打开下载页面");
+    } catch {
+      // Fallback to clipboard if openExternal fails
+      const ok = await copyToClipboard(guidance.officialUrl);
+      showStatus(ok ? "链接已复制" : "复制失败，请手动复制 URL");
+    }
+  }, [guidance.officialUrl, isDirectDownload, showStatus]);
+
+  const handleStartDownload = useCallback(async () => {
+    setDownloadState({ kind: "downloading", percent: 0, bytes: 0, total: 0 });
+
+    try {
+      // Listen for download events
+      const cleanup = window.workspace.skills.onDownloadEvent((event) => {
+        if (event.type === "progress" && event.progress) {
+          setDownloadState({
+            kind: "downloading",
+            percent: event.progress.percent,
+            bytes: event.progress.bytes,
+            total: event.progress.total,
+          });
+        } else if (event.type === "complete" && event.filePath && event.fileName) {
+          setDownloadState({
+            kind: "complete",
+            filePath: event.filePath,
+            fileName: event.fileName,
+          });
+        } else if (event.type === "error" && event.error) {
+          setDownloadState({ kind: "error", message: event.error });
+        }
+      });
+
+      cleanupRef.current = cleanup;
+
+      // Start download via main process
+      const result = await window.workspace.skills.downloadTool(toolName, guidance.downloadUrl);
+
+      if (result.success && result.filePath) {
+        // Extract filename from path
+        const fileName = result.fileName || result.filePath.split(/[/\\]/).pop() || toolName;
+        setDownloadState({
+          kind: "complete",
+          filePath: result.filePath,
+          fileName,
+        });
+      } else {
+        setDownloadState({
+          kind: "error",
+          message: result.error || "下载失败",
+        });
+      }
+    } catch (err) {
+      setDownloadState({
+        kind: "error",
+        message: err instanceof Error ? err.message : "下载失败",
+      });
+    }
+  }, [toolName, guidance.downloadUrl]);
+
+  const handleCancelDownload = useCallback(() => {
+    setDownloadState({ kind: "idle" });
+  }, []);
+
+  const handleOpenFolder = useCallback(async () => {
+    try {
+      if (downloadState.kind === "complete") {
+        await window.workspace.showItemInFolder(downloadState.filePath);
+      }
+    } catch {
+      // Fallback
+      const downloadDir = await window.workspace.skills.getDownloadDir();
+      showStatus(`下载目录: ${downloadDir}`);
+    }
+  }, [downloadState, showStatus]);
+
+  const handleOpenChinaFriendly = useCallback(async () => {
+    const ok = await copyToClipboard(guidance.chinaFriendly);
+    if (ok) {
+      showStatus("已复制国内方案信息");
+    } else {
+      showStatus("复制失败，请手动复制内容");
+    }
+  }, [guidance.chinaFriendly, showStatus]);
+
   return (
     <div className="rounded-lg border border-amber-200 bg-white px-4 py-3.5">
-      {/* Tool name */}
-      <p className="text-sm font-bold text-zinc-800 mb-2">{guidance.name}</p>
+      {/* Card header: [Tool Name] 未安装 */}
+      <p className="text-sm font-bold text-zinc-800 mb-3">
+        {guidance.name} <span className="font-medium text-red-500">未安装</span>
+      </p>
 
-      <div className="space-y-2 text-[11px] text-zinc-600">
+      <div className="space-y-2.5 text-[11px] text-zinc-600">
         {/* 用途 */}
         <div>
           <span className="font-semibold text-zinc-700">用途：</span>
           {guidance.purpose}
         </div>
 
-        {/* 推荐安装方式 */}
+        {/* 推荐安装 */}
         <div>
-          <span className="font-semibold text-zinc-700">推荐安装方式：</span>
-          {guidance.recommendedInstall}
+          <span className="font-semibold text-zinc-700">推荐安装：</span>
+          <ul className="mt-1 space-y-1">
+            <li className="flex items-start gap-1.5">
+              <span className="shrink-0 font-medium text-zinc-700">官方下载：</span>
+              <span className="text-amber-700 select-all break-all">{guidance.officialUrl}</span>
+            </li>
+            <li className="flex items-start gap-1.5">
+              <span className="shrink-0 font-medium text-zinc-700">国内可用方案：</span>
+              <span className="text-amber-700">{guidance.chinaFriendly}</span>
+            </li>
+          </ul>
         </div>
 
-        {/* 官方下载 — plain copyable text */}
+        {/* 安装步骤 */}
         <div>
-          <span className="font-semibold text-zinc-700">官方下载：</span>
-          <span className="text-amber-700 select-all">{guidance.officialUrl}</span>
-        </div>
-
-        {/* 国内可用方案 */}
-        <div>
-          <span className="font-semibold text-zinc-700">国内可用方案：</span>
-          <span className="text-amber-700">{guidance.chinaFriendly}</span>
-        </div>
-
-        {/* 安装后操作 */}
-        <div className="mt-1.5 pt-1.5 border-t border-amber-100">
-          <span className="font-semibold text-zinc-700">安装后操作：</span>
-          <ol className="list-decimal list-inside mt-0.5 space-y-0.5 text-zinc-500">
+          <span className="font-semibold text-zinc-700">安装步骤：</span>
+          <ol className="list-decimal list-inside mt-1 space-y-0.5 text-zinc-500">
+            <li>{isDirectDownload ? "下载安装文件" : "打开下载页面"}</li>
+            <li>按页面提示完成安装</li>
             <li>重启 Woden</li>
             <li>点击「重新检查」</li>
           </ol>
         </div>
+
+        {/* Confirmation dialog */}
+        {downloadState.kind === "confirming" && (
+          <ConfirmDialog
+            toolName={guidance.name}
+            onConfirm={handleStartDownload}
+            onCancel={handleCancelDownload}
+          />
+        )}
+
+        {/* Download progress */}
+        {downloadState.kind === "downloading" && (
+          <DownloadProgressBar
+            percent={downloadState.percent}
+            bytes={downloadState.bytes}
+            total={downloadState.total}
+          />
+        )}
+
+        {/* Download complete */}
+        {downloadState.kind === "complete" && (
+          <DownloadCompleteCard
+            toolName={guidance.name}
+            fileName={downloadState.fileName}
+            filePath={downloadState.filePath}
+            onOpenFolder={handleOpenFolder}
+            onDismiss={handleCancelDownload}
+          />
+        )}
+
+        {/* Download error */}
+        {downloadState.kind === "error" && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-600">
+            下载失败：{downloadState.message}
+          </div>
+        )}
+
+        {/* Action buttons — shown when not in a download flow */}
+        {(downloadState.kind === "idle" || downloadState.kind === "confirming") && (
+          <div className="mt-3 space-y-2">
+            <div className="flex gap-2">
+              {isDirectDownload ? (
+                <button
+                  type="button"
+                  onClick={handleOpenOfficial}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-700 hover:bg-amber-100 active:bg-amber-200 transition-colors"
+                >
+                  <Download size={12} />
+                  下载安装文件
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleOpenOfficial}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-700 hover:bg-amber-100 active:bg-amber-200 transition-colors"
+                >
+                  <ExternalLink size={12} />
+                  打开官方下载页
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleOpenChinaFriendly}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-700 hover:bg-amber-100 active:bg-amber-200 transition-colors"
+              >
+                <ClipboardCopy size={12} />
+                打开国内方案
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onRecheck}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 active:bg-emerald-200 transition-colors"
+            >
+              <RefreshCw size={12} />
+              我已安装，重新检查
+            </button>
+
+            {/* Action status message */}
+            {actionStatus && (
+              <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-medium text-blue-600 text-center">
+                {actionStatus}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Re-check button always visible after download complete/error */}
+        {(downloadState.kind === "complete" || downloadState.kind === "error") && (
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              onClick={onRecheck}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 active:bg-emerald-200 transition-colors"
+            >
+              <RefreshCw size={12} />
+              我已安装，重新检查
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -196,13 +569,30 @@ function MissingToolGuidanceCard({
 
 // ── Guidance section for missing tools ─────────────────────────────────────
 
-function MissingToolGuidance({ items }: { items: EnvironmentCheckItem[] }) {
+function MissingToolGuidance({
+  items,
+  onRecheck,
+}: {
+  items: EnvironmentCheckItem[];
+  onRecheck: () => void;
+}) {
   const missingItems = items.filter((i) => i.status === "missing");
   if (missingItems.length === 0) return null;
 
+  const [guidanceStatus, setGuidanceStatus] = useState<string | null>(null);
+  const guidanceStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showGuidanceStatus = useCallback((msg: string) => {
+    if (guidanceStatusTimeoutRef.current) clearTimeout(guidanceStatusTimeoutRef.current);
+    setGuidanceStatus(msg);
+    guidanceStatusTimeoutRef.current = setTimeout(() => {
+      setGuidanceStatus(null);
+    }, 3000);
+  }, []);
+
   return (
     <div className="space-y-3">
-      {/* Section header */}
+      {/* Section title */}
       <div className="flex items-center gap-1.5">
         <Info size={12} className="text-amber-600" />
         <span className="text-[11px] font-bold text-amber-700">缺失工具安装指引</span>
@@ -216,21 +606,78 @@ function MissingToolGuidance({ items }: { items: EnvironmentCheckItem[] }) {
             // Fallback for unknown tool
             return (
               <div key={item.tool} className="rounded-lg border border-amber-200 bg-white px-4 py-3.5">
-                <p className="text-sm font-bold text-zinc-800 mb-1">{item.tool}</p>
-                <p className="text-[11px] text-zinc-500">
-                  请访问官方网站下载安装：<span className="select-all text-amber-700">https://{item.tool.toLowerCase()}.org</span>
+                <p className="text-sm font-bold text-zinc-800 mb-3">
+                  {item.tool} <span className="font-medium text-red-500">未安装</span>
                 </p>
-                <div className="mt-1.5 pt-1.5 border-t border-amber-100">
-                  <span className="text-[11px] font-semibold text-zinc-700">安装后操作：</span>
-                  <ol className="list-decimal list-inside mt-0.5 text-[11px] text-zinc-500">
-                    <li>重启 Woden</li>
-                    <li>点击「重新检查」</li>
-                  </ol>
+                <div className="space-y-2.5 text-[11px] text-zinc-600">
+                  <div>
+                    <span className="font-semibold text-zinc-700">推荐安装：</span>
+                    <ul className="mt-1 space-y-1">
+                      <li className="flex items-start gap-1.5">
+                        <span className="shrink-0 font-medium text-zinc-700">官方下载：</span>
+                        <span className="text-amber-700 select-all break-all">
+                          https://{item.tool.toLowerCase()}.org
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-zinc-700">安装步骤：</span>
+                    <ol className="list-decimal list-inside mt-1 space-y-0.5 text-zinc-500">
+                      <li>打开下载页面</li>
+                      <li>按页面提示完成安装</li>
+                      <li>重启 Woden</li>
+                      <li>点击「重新检查」</li>
+                    </ol>
+                  </div>
+                </div>
+
+                {/* Action buttons for fallback tool */}
+                <div className="mt-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = `https://${item.tool.toLowerCase()}.org`;
+                      try {
+                        await window.workspace.skills.openDownloadPage(url);
+                        showGuidanceStatus("已打开下载页面");
+                      } catch {
+                        const ok = await copyToClipboard(url);
+                        showGuidanceStatus(ok ? "链接已复制" : "复制失败");
+                      }
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-700 hover:bg-amber-100 active:bg-amber-200 transition-colors"
+                  >
+                    <ExternalLink size={12} />
+                    打开官方下载页
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onRecheck}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 active:bg-emerald-200 transition-colors"
+                  >
+                    <RefreshCw size={12} />
+                    我已安装，重新检查
+                  </button>
+
+                  {guidanceStatus && (
+                    <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-medium text-blue-600 text-center">
+                      {guidanceStatus}
+                    </div>
+                  )}
                 </div>
               </div>
             );
           }
-          return <MissingToolGuidanceCard key={item.tool} toolName={item.tool} guidance={guidance} />;
+          return (
+            <MissingToolGuidanceCard
+              key={item.tool}
+              toolName={item.tool}
+              guidance={guidance}
+              onRecheck={onRecheck}
+            />
+          );
         })}
       </div>
 
@@ -238,7 +685,15 @@ function MissingToolGuidance({ items }: { items: EnvironmentCheckItem[] }) {
       <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
         <p className="flex items-center gap-1.5 text-[10px] text-zinc-500">
           <Info size={10} className="shrink-0" />
-          Woden 不会自动安装工具。请按需手动安装后重新检查。
+          Woden 不会自动安装工具。请手动安装后重新检查。
+        </p>
+      </div>
+
+      {/* Safety reminder */}
+      <div className="rounded-lg border border-zinc-100 bg-white px-3 py-2">
+        <p className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+          <Info size={10} className="shrink-0" />
+          Woden 只负责检测和引导，不会自动安装或修改系统设置。
         </p>
       </div>
     </div>
@@ -255,6 +710,8 @@ function MissingToolGuidance({ items }: { items: EnvironmentCheckItem[] }) {
  *   - Main process owns all actual environment checks (constrained execFile)
  *   - Renderer displays results — zero execution authority
  *   - No install / repair / pip / npm / shell / freeform command
+ *   - Download via main process only (safe HTTP GET to Downloads/Woden)
+ *   - No auto-install, no shell, no subprocess
  */
 export function EnvironmentCheckWorkspace({
   skill,
@@ -422,8 +879,8 @@ export function EnvironmentCheckWorkspace({
                 ))}
               </div>
 
-              {/* Missing tool guidance — includes per-tool cards + global note */}
-              <MissingToolGuidance items={result.items} />
+              {/* Missing tool guidance — includes per-tool cards + global note + safety reminder */}
+              <MissingToolGuidance items={result.items} onRecheck={handleCheck} />
             </div>
           )}
         </div>

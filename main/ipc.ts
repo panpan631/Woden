@@ -35,6 +35,7 @@ import { validatePrecheckRequest, performRuntimeEnvironmentPrecheck } from "./ip
 import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnvironmentPrecheck";
 import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
 import { registerMarkdownToWordHandler } from "./ipc/markdownToWordHandler";
+import { registerToolDownloadHandlers } from "./ipc/toolDownloadHandlers";
 import { handleEnvironmentCheck } from "./ipc/environmentCheckHandler";
 
 export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo: VaultRepository): void {
@@ -366,4 +367,5 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   registerAiHandlers(vaultRepo);
   registerControlledRuntimeExecutionHandler();
   registerMarkdownToWordHandler();
+  registerToolDownloadHandlers();
 }

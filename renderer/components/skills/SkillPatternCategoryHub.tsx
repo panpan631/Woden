@@ -48,7 +48,7 @@ export const PATTERN_CATEGORY_DEFS: PatternCategoryDef[] = [
   {
     pattern: "hybrid",
     name: "AI 工作流",
-    description: "文件/知识库 + 指令 + AI 判断的复合流程",
+    description: "用于 AI 对话、任务执行、分析与总结的提示词工作流",
   },
   {
     pattern: "launcher",

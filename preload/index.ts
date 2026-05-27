@@ -53,6 +53,23 @@ const workspaceApi: WorkspaceApi = {
     /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process only */
     environmentCheck: () =>
       ipcRenderer.invoke("skill:environmentCheck"),
+    /** Tool download: Open a download page in the user's default browser. */
+    openDownloadPage: (url: string) =>
+      ipcRenderer.invoke("tool:openDownloadPage", url),
+    /** Tool download: Download installer to Downloads/Woden. Returns { success, filePath, error }. */
+    downloadTool: (toolName: string, downloadUrl: string) =>
+      ipcRenderer.invoke("tool:downloadTool", { toolName, downloadUrl }),
+    /** Listen for download events (progress, complete, error) from main process. */
+    onDownloadEvent: (callback: (event: { toolName: string; type: string; progress?: { percent: number; bytes: number; total: number }; filePath?: string; fileName?: string; error?: string }) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, data: any) => callback(data);
+      ipcRenderer.on("tool:download-event", handler);
+      return () => {
+        ipcRenderer.removeListener("tool:download-event", handler);
+      };
+    },
+    /** Get the Woden download directory path. */
+    getDownloadDir: () =>
+      ipcRenderer.invoke("tool:getDownloadDir"),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

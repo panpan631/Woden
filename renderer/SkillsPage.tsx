@@ -33,9 +33,9 @@ function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePat
   // ── Category-label fast-path (for AI-generated skills and future drafts) ──
   // When the category field carries a known Chinese pattern label (set by
   // CreateSkillWorkspace for ai-generated drafts), short-circuit classification.
-  if (cat === "文件处理") return "file_pipeline";
-  if (cat === "ai 工作流") return "hybrid";
-  if (cat === "runtime 工具") return "launcher";
+  if (cat === "文件处理" || cat === "file_pipeline") return "file_pipeline";
+  if (cat === "ai 工作流" || cat === "ai_workflow") return "hybrid";
+  if (cat === "runtime 工具" || cat === "runtime_tools") return "launcher";
   // "ai 交互" → falls through to default "interactive" return below
 
   // Launcher signals

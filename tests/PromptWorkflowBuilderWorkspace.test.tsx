@@ -19,7 +19,7 @@ import type { HubSkillDefinition } from "../shared/skills/types";
 
 const mockSkill: HubSkillDefinition = {
   id: "prompt_workflow_builder",
-  name: "Prompt Workflow Builder v0",
+  name: "提示词工作流构建器 v0",
   description: "输入 system prompt、user prompt 和输出风格，自动生成结构化提示词包",
   category: "ai_workflow",
   version: "1.0.0",
@@ -27,15 +27,15 @@ const mockSkill: HubSkillDefinition = {
   icon: "workflow",
   inputSchema: {
     fields: [
-      { id: "systemPrompt", label: "System Prompt", type: "textarea", required: true },
-      { id: "userPrompt", label: "User Prompt / Task", type: "textarea", required: true },
+      { id: "systemPrompt", label: "系统提示词", type: "textarea", required: true },
+      { id: "userPrompt", label: "用户提示词 / 任务", type: "textarea", required: true },
       { id: "outputStyle", label: "输出风格", type: "select", required: false, options: ["结构化详细", "简洁要点", "对话友好", "技术规范"] },
     ],
   },
   promptTemplate: {
-    structured: "## Structured Prompt Package\n\n### System Prompt\n{{systemPrompt}}\n\n### User Prompt / Task\n{{userPrompt}}",
-    final: "[System]\n{{systemPrompt}}\n\n[User]\n{{userPrompt}}",
-    reusable: "## Reusable Workflow Block\n\n```yaml\nversion: \"1.0\"\n```",
+    structured: "## 结构化提示词包\n\n### 系统提示词\n{{systemPrompt}}\n\n### 用户提示词 / 任务\n{{userPrompt}}",
+    final: "[系统]\n{{systemPrompt}}\n\n[用户]\n{{userPrompt}}",
+    reusable: "## 开发者工作流模板\n\n```yaml\nversion: \"1.0\"\n```",
   },
   outputSchema: { format: "markdown", sections: ["combined", "structured", "reusable"] },
 };
@@ -67,7 +67,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("renders skill name in identity strip", () => {
     renderWorkspace();
-    expect(screen.getByText("Prompt Workflow Builder v0")).toBeTruthy();
+    expect(screen.getByText("提示词工作流构建器 v0")).toBeTruthy();
   });
 
   it("renders skill description in identity strip", () => {
@@ -77,15 +77,15 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   // ── 2. Creates structured prompt package ────────────────────────────────
 
-  it("has System Prompt textarea", () => {
+  it("has System Prompt textarea with beginner-friendly placeholder", () => {
     renderWorkspace();
-    const textarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const textarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
     expect(textarea).toBeTruthy();
   });
 
-  it("has User Prompt / Task textarea", () => {
+  it("has User Prompt / Task textarea with beginner-friendly placeholder", () => {
     renderWorkspace();
-    const textarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const textarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
     expect(textarea).toBeTruthy();
   });
 
@@ -118,23 +118,23 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generate button is disabled when only system prompt is filled", () => {
     renderWorkspace();
-    const textarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const textarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
     fireEvent.change(textarea, { target: { value: "You are a helpful assistant." } });
     expect(getGenerateBtn().disabled).toBe(true);
   });
 
   it("generate button is disabled when only user prompt is filled", () => {
     renderWorkspace();
-    const textarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const textarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
     fireEvent.change(textarea, { target: { value: "Write a poem." } });
     expect(getGenerateBtn().disabled).toBe(true);
   });
 
   it("generate button is enabled when all required fields are filled", () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const spTextarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
     fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const upTextarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
     fireEvent.change(upTextarea, { target: { value: "Write a poem about AI." } });
     // outputStyle defaults to "structured", so all fields are valid
     expect(getGenerateBtn().disabled).toBe(false);
@@ -142,9 +142,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generate button is disabled when only system prompt and user prompt are filled but output style is cleared", () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const spTextarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
     fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const upTextarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
     fireEvent.change(upTextarea, { target: { value: "Write a poem about AI." } });
     const select = screen.getByRole("combobox") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "" } });
@@ -154,9 +154,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generate button is disabled while generating", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const spTextarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
     fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const upTextarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
     fireEvent.change(upTextarea, { target: { value: "Write a poem about AI." } });
     expect(getGenerateBtn().disabled).toBe(false);
 
@@ -183,10 +183,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generates structured prompt package on button click", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
-    fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
-    fireEvent.change(upTextarea, { target: { value: "Write a poem about AI." } });
+    const textareas = screen.getAllByRole("textbox");
+    fireEvent.change(textareas[0], { target: { value: "You are a helpful assistant." } });
+    fireEvent.change(textareas[1], { target: { value: "Write a poem about AI." } });
 
     const btn = screen.getByText("生成提示词包");
     await act(async () => {
@@ -197,7 +196,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
     // Should show result sections
     expect(screen.getByText("结构化提示词包")).toBeTruthy();
     expect(screen.getByText("最终组合提示词")).toBeTruthy();
-    expect(screen.getByText("可复用的工作流模板")).toBeTruthy();
+    expect(screen.getByText("开发者工作流模板")).toBeTruthy();
 
     // Should show summary banner
     expect(screen.getByText(/提示词包已生成/)).toBeTruthy();
@@ -208,10 +207,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generated structured package contains system prompt content", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
-    fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
-    fireEvent.change(upTextarea, { target: { value: "Write a poem." } });
+    const textareas = screen.getAllByRole("textbox");
+    fireEvent.change(textareas[0], { target: { value: "You are a helpful assistant." } });
+    fireEvent.change(textareas[1], { target: { value: "Write a poem." } });
 
     const btn = screen.getByText("生成提示词包");
     await act(async () => {
@@ -231,10 +229,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("generated combined prompt contains system and user prompt", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
-    fireEvent.change(spTextarea, { target: { value: "You are a poet." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
-    fireEvent.change(upTextarea, { target: { value: "Write about nature." } });
+    const textareas = screen.getAllByRole("textbox");
+    fireEvent.change(textareas[0], { target: { value: "You are a poet." } });
+    fireEvent.change(textareas[1], { target: { value: "Write about nature." } });
 
     const btn = screen.getByText("生成提示词包");
     await act(async () => {
@@ -244,18 +241,17 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
     const combinedSection = screen.getByText("最终组合提示词");
     const parentCard = combinedSection.closest('[class*="rounded-lg"]');
-    expect(parentCard?.textContent).toContain("[System]");
+    expect(parentCard?.textContent).toContain("[系统]");
     expect(parentCard?.textContent).toContain("You are a poet.");
-    expect(parentCard?.textContent).toContain("[User]");
+    expect(parentCard?.textContent).toContain("[用户]");
     expect(parentCard?.textContent).toContain("Write about nature.");
   });
 
   it("generated reusable block includes yaml format", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
-    fireEvent.change(spTextarea, { target: { value: "You are a poet." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
-    fireEvent.change(upTextarea, { target: { value: "Write about nature." } });
+    const textareas = screen.getAllByRole("textbox");
+    fireEvent.change(textareas[0], { target: { value: "You are a poet." } });
+    fireEvent.change(textareas[1], { target: { value: "Write about nature." } });
 
     const btn = screen.getByText("生成提示词包");
     await act(async () => {
@@ -263,7 +259,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
       await new Promise((r) => setTimeout(r, 200));
     });
 
-    const reusableBtn = screen.getByText("可复用的工作流模板");
+    const reusableBtn = screen.getByText("开发者工作流模板");
     // Click to expand (it's collapsed by default)
     await act(async () => {
       fireEvent.click(reusableBtn);
@@ -290,8 +286,11 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("does not show IPC calls in UI text", () => {
     renderWorkspace();
-    expect(screen.queryByText(/IPC/i)).toBeNull();
-    expect(screen.queryByText(/invoke/i)).toBeNull();
+    // "Electron IPC 架构" appears in example 3 as an example of code to optimize
+    // That's intentional demonstration content, not an actual IPC call
+    expect(screen.queryByText(/ipcRenderer/i)).toBeNull();
+    expect(screen.queryByText(/invoke\(/)).toBeNull();
+    expect(screen.queryByText(/contextBridge/i)).toBeNull();
   });
 
   // ── 4. Renderer-only deterministic transformation ────────────────────────
@@ -306,16 +305,43 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   // ── 5. Result visible after generating ───────────────────────────────────
 
-  it("shows result placeholder before generating", () => {
+  it("shows examples before generating", () => {
     renderWorkspace();
-    expect(screen.getByText(/填写输入后生成提示词包/)).toBeTruthy();
+    expect(screen.getByText(/填写示例/)).toBeTruthy();
+    expect(screen.getByText(/示例 1：产品文档/)).toBeTruthy();
+    expect(screen.getByText(/示例 2：短视频脚本/)).toBeTruthy();
+    expect(screen.getByText(/示例 3：代码助手/)).toBeTruthy();
   });
 
-  it("hides placeholder after generating", async () => {
+  it("shows apply example buttons", () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
+    const applyButtons = screen.getAllByText("套用示例");
+    expect(applyButtons.length).toBe(3);
+  });
+
+  it("apply example fills inputs", async () => {
+    renderWorkspace();
+    const textareas = screen.getAllByRole("textbox");
+    expect(textareas.length).toBeGreaterThanOrEqual(2);
+    
+    // Click "套用示例" on example 1
+    const applyButtons = screen.getAllByText("套用示例");
+    await act(async () => {
+      fireEvent.click(applyButtons[0]);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Check that the first textarea (system prompt) is now filled
+    expect((textareas[0] as HTMLTextAreaElement).value).toContain("你是一个专业产品经理");
+    // Check that the second textarea (user prompt) is now filled
+    expect((textareas[1] as HTMLTextAreaElement).value).toContain("帮我生成一个 AI 文件整理工具 PRD");
+  });
+
+  it("hides examples after generating", async () => {
+    renderWorkspace();
+    const spTextarea = screen.getAllByRole("textbox")[0];
     fireEvent.change(spTextarea, { target: { value: "You are a poet." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
+    const upTextarea = screen.getAllByRole("textbox")[1];
     fireEvent.change(upTextarea, { target: { value: "Write a poem." } });
 
     const btn = screen.getByText("生成提示词包");
@@ -324,15 +350,14 @@ describe("PromptWorkflowBuilderWorkspace", () => {
       await new Promise((r) => setTimeout(r, 200));
     });
 
-    expect(screen.queryByText(/填写输入后生成提示词包/)).toBeNull();
+    expect(screen.queryByText(/填写示例/)).toBeNull();
   });
 
   it("resets to input mode when re-edit is clicked", async () => {
     renderWorkspace();
-    const spTextarea = screen.getByPlaceholderText(/输入系统级提示词/);
-    fireEvent.change(spTextarea, { target: { value: "You are a poet." } });
-    const upTextarea = screen.getByPlaceholderText(/输入用户提示词/);
-    fireEvent.change(upTextarea, { target: { value: "Write a poem." } });
+    const textareas = screen.getAllByRole("textbox");
+    fireEvent.change(textareas[0], { target: { value: "You are a poet." } });
+    fireEvent.change(textareas[1], { target: { value: "Write a poem." } });
 
     const btn = screen.getByText("生成提示词包");
     await act(async () => {

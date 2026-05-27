@@ -19,6 +19,12 @@ interface Registration {
 const registrations: Registration[] = [];
 
 vi.mock("electron", () => ({
+  app: {
+    getPath: vi.fn((name: string) => {
+      if (name === "downloads") return "C:/Users/Test/Downloads";
+      return "C:/Users/Test";
+    }),
+  },
   ipcMain: {
     handle: vi.fn((channel: string, handler: IpcHandler) => {
       registrations.push({ channel, handler });

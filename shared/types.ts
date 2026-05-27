@@ -358,6 +358,14 @@ export interface SkillApi {
   listHiddenIds(): Promise<string[]>;
   /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process. */
   environmentCheck(): Promise<import("./skills/types").EnvironmentCheckResult>;
+  /** Tool download: Open a download page in the user's default browser. */
+  openDownloadPage(url: string): Promise<void>;
+  /** Tool download: Download installer to Downloads/Woden. Returns { success, filePath, error }. */
+  downloadTool(toolName: string, downloadUrl: string): Promise<{ success: boolean; filePath?: string; fileName?: string; error?: string }>;
+  /** Listen for download events (progress, complete, error) from main process. Returns cleanup function. */
+  onDownloadEvent(callback: (event: { toolName: string; type: string; progress?: { percent: number; bytes: number; total: number }; filePath?: string; fileName?: string; error?: string }) => void): () => void;
+  /** Get the Woden download directory path. */
+  getDownloadDir(): Promise<string>;
 }
 
 export interface SkillCategoryApi {

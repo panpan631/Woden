@@ -23,7 +23,7 @@ import type { HubSkillDefinition } from "../types";
 
 const environmentCheck: HubSkillDefinition = {
   id: "environment_check",
-  name: "Environment Check v0",
+  name: "环境检测 v0",
   description: "检查系统中已安装的开发工具（Python、Node.js、Git、FFmpeg），显示版本信息并标记缺失工具",
   category: "runtime_tools",
   version: "1.0.0",

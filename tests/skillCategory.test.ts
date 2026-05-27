@@ -13,7 +13,7 @@ describe("skillCategoryRepository", () => {
   it("list 返回内置分类", () => {
     const categories = repo.listCategories();
 
-    expect(categories.map((c) => c.name)).toEqual(["产品", "运营", "销售", "其他"]);
+    expect(categories.map((c) => c.name)).toEqual(["产品", "运营", "销售", "AI 工作流", "Runtime 工具", "其他"]);
     expect(categories.every((c) => c.isBuiltIn)).toBe(true);
   });
 

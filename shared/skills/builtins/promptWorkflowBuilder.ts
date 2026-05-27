@@ -22,8 +22,8 @@ import type { HubSkillDefinition } from "../types";
 
 const promptWorkflowBuilder: HubSkillDefinition = {
   id: "prompt_workflow_builder",
-  name: "Prompt Workflow Builder v0",
-  description: "输入 system prompt、user prompt 和输出风格，自动生成结构化提示词包、最终组合提示词和可复用的工作流模板",
+  name: "提示词工作流构建器 v0",
+  description: "输入 system prompt、user prompt 和输出风格，自动生成结构化提示词包、最终组合提示词和开发者工作流模板",
   category: "ai_workflow",
   version: "1.0.0",
   kind: "built-in",
@@ -32,14 +32,14 @@ const promptWorkflowBuilder: HubSkillDefinition = {
     fields: [
       {
         id: "systemPrompt",
-        label: "System Prompt",
+        label: "系统提示词",
         type: "textarea",
         required: true,
         placeholder: "输入系统级提示词（定义 AI 角色、行为规则、输出约束等）",
       },
       {
         id: "userPrompt",
-        label: "User Prompt / Task",
+        label: "用户提示词 / 任务",
         type: "textarea",
         required: true,
         placeholder: "输入用户提示词或具体任务描述",
@@ -55,35 +55,35 @@ const promptWorkflowBuilder: HubSkillDefinition = {
     ],
   },
   promptTemplate: {
-    structured: `## Structured Prompt Package
+    structured: `## 结构化提示词包
 
-### System Prompt
+### 系统提示词
 {{systemPrompt}}
 
-### User Prompt / Task
+### 用户提示词 / 任务
 {{userPrompt}}
 
-### Output Style
+### 输出风格
 {{outputStyle}}
 
-### Combined Prompt
-[System]
+### 组合提示词
+[系统]
 {{systemPrompt}}
 
-[User]
+[用户]
 {{userPrompt}}
 
-[Output Style]
+[输出风格]
 {{outputStyle}}`,
-    final: `[System]
+    final: `[系统]
 {{systemPrompt}}
 
-[User]
+[用户]
 {{userPrompt}}
 
-[Style]
+[风格]
 {{outputStyle}}`,
-    reusable: `## Reusable Workflow Block
+    reusable: `## 开发者工作流模板
 
 \`\`\`yaml
 version: "1.0"
