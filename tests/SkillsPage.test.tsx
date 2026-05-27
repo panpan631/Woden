@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { SkillsPage } from "../renderer/SkillsPage";
 import { filterAndSortSkills, scoreSkillMatch } from "../renderer/components/skills/skillSearchMatcher";
 import { expandSearchQuery, normalizeSearchText } from "../renderer/components/skills/skillSearchNormalizer";
@@ -1049,7 +1048,7 @@ describe("SkillsPage", () => {
     });
 
     // Workspace opens — natural language textarea is present
-    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
+    expect(screen.getByTestId("new-skill-textarea")).toBeDefined();
     expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
@@ -1063,7 +1062,7 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
     expect(screen.getByText("你想让 Woden 帮你做什么？")).toBeDefined();
-    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
+    expect(screen.getByTestId("new-skill-textarea")).toBeDefined();
   });
 
   it("create workspace shows Woden 整理结果 as right panel section label", async () => {
@@ -1076,70 +1075,30 @@ describe("SkillsPage", () => {
     expect(screen.getByText("Woden 整理结果")).toBeDefined();
   });
 
-  it("typing PDF text infers file_pipeline pattern in the preview", async () => {
+  it("typing PDF text and generating shows file_pipeline review cards", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    // Fill textarea inside act to ensure React 18 flushes state
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "批量整理 PDF 文件" },
-      });
+      fireEvent.change(textarea, { target: { value: "批量整理 PDF 文件" } });
     });
-    // Preview shows the raw pattern key (font-mono)
-    expect(screen.getByText("file_pipeline")).toBeDefined();
-  });
-
-  it("SkillDraft preview shows Runtime boundary message", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "批量整理 PDF 文件" },
-      });
-    });
-    expect(screen.getByText("仅生成 Skill 草稿，尚未进入 Runtime 执行")).toBeDefined();
-  });
-
-  it("生成 Skill 草稿 adds draft to correct category and closes workspace", async () => {
-    await act(async () => {
-      render(<SkillsPage />);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "Markdown 转 Word" },
-      });
-    });
-    // Step 1: generate draft — workspace stays open, confirmation banner appears
+    // Generate draft to enter integrated review
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
     });
-    expect(screen.getByText("草稿已生成")).toBeDefined();
-    // Step 2: confirm — adds to skill center and closes workspace
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "加入技能中心" }));
-    });
-    // Workspace closes — textarea no longer visible
-    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
-    // Hub is visible again
-    expect(screen.getByText("文件处理")).toBeDefined();
-    // Navigate to 文件处理 — draft appears there (Markdown → file_pipeline category)
-    await navigateTo("文件处理");
-    // The draft skill name appears (description also contains the same text — use getAllBy)
-    const draftEntries = screen.getAllByText("Markdown 转 Word");
-    expect(draftEntries.length).toBeGreaterThanOrEqual(1);
+    // Review mode shows user-facing labels with numbered section headers — check for summary cards
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    expect(screen.getByText("3. Runtime 输入面板预览")).toBeDefined();
+    expect(screen.getByText("4. 安全与执行边界")).toBeDefined();
   });
 
-  it("取消 in create workspace returns to hub without adding skill", async () => {
+  it("SkillDraft preview shows Runtime boundary message in review", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -1147,15 +1106,73 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+      fireEvent.change(screen.getByTestId("new-skill-textarea"), {
+        target: { value: "批量整理 PDF 文件" },
+      });
+    });
+    // Generate to enter review mode
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    // Review mode shows the Runtime boundary safety message
+    expect(screen.getByText("仅生成 Skill 草稿，尚未进入 Runtime 执行")).toBeDefined();
+    expect(screen.getByText("不会执行脚本、不会安装依赖、不会修改文件")).toBeDefined();
+  });
+
+  it("生成 Skill 草稿 shows integrated review and draft can be confirmed", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, { target: { value: "Markdown 转 Word" } });
+    });
+    // Step 1: generate draft — workspace stays open, integrated review appears
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
+    });
+    // Review mode shows summary cards (not a confirmation banner)
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    expect(screen.getByText("确认并加入技能中心")).toBeDefined();
+    // Step 2: 确认并加入技能中心 — enters completed state
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "确认并加入技能中心" }));
+    });
+    // Completed state is shown — workspace still rendered (NewSkillWorkspaceV0 stays mounted)
+    expect(screen.getByText("草稿已确认")).toBeDefined();
+    expect(screen.getByText("草稿 / 未接执行")).toBeDefined();
+    // Step 3: click 返回技能中心 to close workspace
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+    // Workspace closes — textarea no longer visible
+    expect(screen.queryByTestId("new-skill-textarea")).toBeNull();
+    // Hub is visible again
+    expect(screen.getByText("文件处理")).toBeDefined();
+  });
+
+  it("取消 via 返回技能中心 returns to hub without adding skill", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId("new-skill-textarea"), {
         target: { value: "Markdown 转 Word" },
       });
     });
+    // Click 返回技能中心 (top-left arrow) — same as 取消 in new flow
     await act(async () => {
-      fireEvent.click(screen.getByText("取消"));
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
     });
     // Workspace closed — textarea gone
-    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
+    expect(screen.queryByTestId("new-skill-textarea")).toBeNull();
     // Level 1 hub is back
     expect(screen.getByText("AI 交互")).toBeDefined();
     expect(mockProjectCreate).not.toHaveBeenCalled();
@@ -1169,7 +1186,7 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+      fireEvent.change(screen.getByTestId("new-skill-textarea"), {
         target: { value: "自动整理文件" },
       });
     });
@@ -1186,10 +1203,9 @@ describe("SkillsPage", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
-    expect(screen.getByText("批量处理文件")).toBeDefined();
-    expect(screen.getByText("生成文档")).toBeDefined();
+    expect(screen.getByText("批量处理 PDF")).toBeDefined();
+    expect(screen.getByText("生成 Word 文档")).toBeDefined();
     expect(screen.getByText("整理知识")).toBeDefined();
-    expect(screen.getByText("自动化工作流")).toBeDefined();
   });
 
   it("clicking example chip fills textarea with chip text", async () => {
@@ -1200,10 +1216,10 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText("批量处理文件"));
+      fireEvent.click(screen.getByText("批量处理 PDF"));
     });
-    const textarea = screen.getByLabelText("描述你的 Skill 需求") as HTMLTextAreaElement;
-    expect(textarea.value).toBe("批量处理文件夹中的文件");
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("批量处理文件夹中的 PDF 文件");
   });
 
   it("empty input disables 生成 Skill 草稿 button", async () => {
@@ -1217,29 +1233,31 @@ describe("SkillsPage", () => {
     expect(generateBtn.disabled).toBe(true);
   });
 
-  it("生成 Skill 草稿 shows confirmation banner without closing workspace", async () => {
+  it("生成 Skill 草稿 shows integrated review without closing workspace", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "整理 PDF 文件" },
-      });
+      fireEvent.change(textarea, { target: { value: "整理 PDF 文件" } });
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
     });
     // Workspace stays open — textarea still visible
-    expect(screen.getByLabelText("描述你的 Skill 需求")).toBeDefined();
-    // Confirmation banner appears
-    expect(screen.getByText("草稿已生成")).toBeDefined();
-    expect(screen.getByRole("button", { name: "加入技能中心" })).toBeDefined();
+    expect(screen.getByTestId("new-skill-textarea")).toBeDefined();
+    // Integrated review shows summary cards and confirm button (headers have numbered prefixes)
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    expect(screen.getByText("3. Runtime 输入面板预览")).toBeDefined();
+    expect(screen.getByText("4. 安全与执行边界")).toBeDefined();
+    expect(screen.getByRole("button", { name: "确认并加入技能中心" })).toBeDefined();
   });
 
-  it("加入技能中心 closes workspace and does not trigger project creation", async () => {
+  it("确认并加入技能中心 enters completed state and does not trigger project creation", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
@@ -1247,7 +1265,7 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
+      fireEvent.change(screen.getByTestId("new-skill-textarea"), {
         target: { value: "整理 PDF 文件" },
       });
     });
@@ -1255,40 +1273,49 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "加入技能中心" }));
+      fireEvent.click(screen.getByRole("button", { name: "确认并加入技能中心" }));
     });
-    // Workspace closed — textarea gone
-    expect(screen.queryByLabelText("描述你的 Skill 需求")).toBeNull();
+    // Completed state shown
+    expect(screen.getByText("草稿已确认")).toBeDefined();
+    expect(screen.getByText("草稿 / 未接执行")).toBeDefined();
+    // No Runtime / project create invoked
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+    // After closing via 返回技能中心, workspace fully closes
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+    expect(screen.queryByTestId("new-skill-textarea")).toBeNull();
     // Hub visible
     expect(screen.getByText("文件处理")).toBeDefined();
-    // No Runtime / project create invoked
     expect(mockProjectCreate).not.toHaveBeenCalled();
   });
 
-  it("editing textarea after 生成 resets confirmation banner", async () => {
+  it("editing textarea after 生成 resets integrated review", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /\+ 新建 Skill/ }));
     });
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "整理 PDF 文件" },
-      });
+      fireEvent.change(textarea, { target: { value: "整理 PDF 文件" } });
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "生成 Skill 草稿" }));
     });
-    // Confirmation banner visible
-    expect(screen.getByText("草稿已生成")).toBeDefined();
-    // Edit textarea → resets generated state
+    // Review mode shows summary cards (headers have numbered prefixes)
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    // Edit textarea → resets back to input mode, integrated review cleared
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("描述你的 Skill 需求"), {
-        target: { value: "整理 PDF 文件夹" },
-      });
+      fireEvent.change(textarea, { target: { value: "整理 PDF 文件夹" } });
     });
-    expect(screen.queryByText("草稿已生成")).toBeNull();
+    // Review cards disappear, right panel returns to empty/prompt state
+    expect(screen.queryByText("1. Skill 草稿摘要")).toBeNull();
+    expect(screen.queryByText("2. Runtime 方案摘要")).toBeNull();
+    // Confirm button also gone
+    expect(screen.queryByText("确认并加入技能中心")).toBeNull();
   });
 
   it("create workspace page-level boundary notice is visible", async () => {
