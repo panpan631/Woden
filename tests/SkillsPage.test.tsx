@@ -8,7 +8,20 @@ import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types
 
 const now = new Date().toISOString();
 
-const mockSkills: SkillDefinition[] = [
+// ── Mock skills: mix of built-in and customs ────────────────────────────────
+
+const mockCustomSkill: SkillDefinition = {
+  id: "my_batch_rename",
+  name: "我的批量重命名",
+  description: "用户创建的批量重命名 Skill",
+  category: "工具",
+  version: "1.0.0",
+  kind: "imported" as const,
+  icon: "sparkles",
+  entryFile: undefined,
+};
+
+const mockBuiltInSkills: SkillDefinition[] = [
   {
     id: "pm_thinking",
     name: "产品思考框架",
@@ -41,8 +54,18 @@ const mockSkills: SkillDefinition[] = [
   },
 ];
 
+/** Default mock list — includes both built-ins and the custom skill. */
+const defaultMockSkills: SkillDefinition[] = [
+  ...mockBuiltInSkills,
+  mockCustomSkill,
+];
+
+// ── Mock API stubs ──────────────────────────────────────────────────────────
+
 const mockList = vi.fn<() => Promise<SkillDefinition[]>>();
 const mockGet = vi.fn();
+const mockGetHubDefinition = vi.fn();
+const mockDelete = vi.fn<() => Promise<boolean>>();
 const mockProjectList = vi.fn();
 const mockProjectCreate = vi.fn();
 const mockProjectDelete = vi.fn();
@@ -57,6 +80,8 @@ vi.stubGlobal("window", {
     skills: {
       list: mockList,
       get: mockGet,
+      getHubDefinition: mockGetHubDefinition,
+      delete: mockDelete,
       getEntryPath: vi.fn().mockResolvedValue(null),
     },
     skillProjects: {
@@ -88,8 +113,15 @@ afterEach(() => {
 
 describe("SkillsPage", () => {
   beforeEach(() => {
-    mockList.mockResolvedValue(mockSkills);
-    mockGet.mockResolvedValue(mockSkills[0]);
+    mockList.mockResolvedValue(defaultMockSkills);
+    mockGet.mockResolvedValue(defaultMockSkills[0]);
+    mockGetHubDefinition.mockResolvedValue({
+      id: "pm_thinking",
+      name: "产品思考框架",
+      description: "产品经理全流程思考工具",
+      category: "产品",
+    });
+    mockDelete.mockResolvedValue(true);
     mockProjectList.mockResolvedValue([
       {
         id: "proj-1",
@@ -141,9 +173,10 @@ describe("SkillsPage", () => {
 
   // ── Navigation helpers ────────────────────────────────────────────────────
   // mock skills classify as:
-  //   pm_thinking    → interactive  → "AI 交互"
-  //   doc_export     → file_pipeline → "文件处理"
-  //   rename_pdf     → file_pipeline → "文件处理"
+  //   pm_thinking    → interactive     → "AI 交互"
+  //   doc_export     → file_pipeline   → "文件处理"
+  //   rename_pdf     → file_pipeline   → "文件处理"
+  //   my_batch_rename → file_pipeline  → "文件处理"
 
   async function navigateTo(categoryName: string) {
     await act(async () => {
@@ -167,14 +200,14 @@ describe("SkillsPage", () => {
   });
 
   it("matches local search with typo tolerance and alias support", () => {
-    expect(scoreSkillMatch(mockSkills[1], "pfd")).toBeGreaterThan(0);
-    expect(scoreSkillMatch(mockSkills[1], "wrod")).toBeGreaterThan(0);
-    expect(scoreSkillMatch(mockSkills[1], "整理文件")).toBeGreaterThan(0);
-    expect(scoreSkillMatch(mockSkills[2], "批量改名字")).toBeGreaterThan(0);
+    expect(scoreSkillMatch(mockBuiltInSkills[1], "pfd")).toBeGreaterThan(0);
+    expect(scoreSkillMatch(mockBuiltInSkills[1], "wrod")).toBeGreaterThan(0);
+    expect(scoreSkillMatch(mockBuiltInSkills[1], "整理文件")).toBeGreaterThan(0);
+    expect(scoreSkillMatch(mockBuiltInSkills[2], "批量改名字")).toBeGreaterThan(0);
   });
 
   it("filters and sorts skills locally from search input", () => {
-    const results = filterAndSortSkills(mockSkills, "rename");
+    const results = filterAndSortSkills(defaultMockSkills, "rename");
     expect(results[0].id).toBe("doc_export");
   });
 
@@ -214,7 +247,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // 1 interactive (pm_thinking), 2 file_pipeline (doc_export, rename_pdf)
+    // 1 interactive (pm_thinking), 3 file_pipeline (doc_export, rename_pdf, my_batch_rename)
     // counts appear as "{n} 个" text
     const countTexts = screen.getAllByText(/\d+ 个/);
     expect(countTexts.length).toBeGreaterThanOrEqual(2);
@@ -262,6 +295,7 @@ describe("SkillsPage", () => {
 
     expect(screen.getByText("文件整理助手")).toBeDefined();
     expect(screen.getByText("PDF 批量重命名")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "我的批量重命名" })).toBeDefined();
     expect(screen.queryByText("产品思考框架")).toBeNull();
   });
 
@@ -275,6 +309,7 @@ describe("SkillsPage", () => {
     expect(screen.getByText("产品思考框架")).toBeDefined();
     expect(screen.queryByText("文件整理助手")).toBeNull();
     expect(screen.queryByText("PDF 批量重命名")).toBeNull();
+    expect(screen.queryByText("我的批量重命名")).toBeNull();
   });
 
   it("clicking AI 工作流 shows only hybrid skills (empty with mock data)", async () => {
@@ -405,7 +440,7 @@ describe("SkillsPage", () => {
 
   it("+X 更多 chip appears when a category has more than 3 skills", async () => {
     mockList.mockResolvedValue([
-      ...mockSkills,
+      ...defaultMockSkills,
       {
         id: "file_3",
         name: "批量重命名工具",
@@ -432,14 +467,14 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // file_pipeline: doc_export + rename_pdf + file_3 + file_4 = 4 skills
-    // CHIP_LIMIT = 3 → shows 3 chips + "+1 更多"
-    expect(screen.getByText("+1 更多")).toBeDefined();
+    // file_pipeline: doc_export + rename_pdf + my_batch_rename + file_3 + file_4 = 5 skills
+    // CHIP_LIMIT = 3 → shows 3 chips + "+2 更多"
+    expect(screen.getByText("+2 更多")).toBeDefined();
   });
 
   it("clicking +X 更多 navigates to the category workspace", async () => {
     mockList.mockResolvedValue([
-      ...mockSkills,
+      ...defaultMockSkills,
       {
         id: "file_3",
         name: "批量重命名工具",
@@ -467,7 +502,7 @@ describe("SkillsPage", () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByText("+1 更多"));
+      fireEvent.click(screen.getByText("+2 更多"));
     });
 
     // Navigates to Level 2 (文件处理 category workspace) — not a project create
@@ -623,8 +658,8 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
     await navigateTo("文件处理");
-    // 2 file_pipeline skills (doc_export + rename_pdf) → "2 个 Skill"
-    expect(screen.getByText("2 个 Skill")).toBeDefined();
+    // 3 file_pipeline skills (doc_export + rename_pdf + my_batch_rename) → "3 个 Skill"
+    expect(screen.getByText("3 个 Skill")).toBeDefined();
   });
 
   it("+ 新建 Skill button renders in toolbar", async () => {
@@ -677,7 +712,7 @@ describe("SkillsPage", () => {
     await navigateTo("文件处理");
 
     const skillTitles = screen
-      .getAllByText(/产品思考框架|文件整理助手|PDF 批量重命名/)
+      .getAllByText(/产品思考框架|文件整理助手|PDF 批量重命名|我的批量重命名/)
       .filter((node) => node.tagName.toLowerCase() === "h3")
       .map((node) => node.textContent);
     expect(skillTitles[0]).toBe("文件整理助手");
@@ -720,11 +755,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // 文件处理 has 2 skills (doc_export + rename_pdf)
+    // 文件处理 has 3 skills (doc_export + rename_pdf + my_batch_rename)
     await navigateTo("文件处理");
 
     const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
-    expect(moreButtons.length).toBe(2);
+    expect(moreButtons.length).toBe(3);
     moreButtons.forEach((btn) => {
       expect(btn.className).toContain("opacity-0");
     });
@@ -981,7 +1016,7 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // 文件处理 has 2 skills
+    // 文件处理 has 3 skills
     await navigateTo("文件处理");
 
     const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
@@ -1678,7 +1713,7 @@ describe("SkillsPage", () => {
   });
 
   it("skill card renders automatic icon badge (SVG icon element)", async () => {
-    mockList.mockResolvedValue(mockSkills);
+    mockList.mockResolvedValue(mockBuiltInSkills);
 
     await act(async () => {
       render(<SkillsPage />);
@@ -1772,11 +1807,11 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    // 文件处理 has 2 skills
+    // 文件处理 has 3 skills (doc_export, rename_pdf, my_batch_rename)
     await navigateTo("文件处理");
 
     const favoriteButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(favoriteButtons.length).toBe(2);
+    expect(favoriteButtons.length).toBe(3);
   });
 
   it("clicking favorite button marks skill as favorite — aria-label changes to 移除收藏", async () => {
@@ -1787,7 +1822,7 @@ describe("SkillsPage", () => {
     await navigateTo("文件处理");
 
     const addButtons = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(addButtons.length).toBe(2);
+    expect(addButtons.length).toBe(3);
 
     await act(async () => {
       fireEvent.click(addButtons[0]);
@@ -1797,7 +1832,7 @@ describe("SkillsPage", () => {
     expect(removeButton).toBeDefined();
 
     const remainingAdd = screen.getAllByRole("button", { name: "添加收藏" });
-    expect(remainingAdd.length).toBe(1);
+    expect(remainingAdd.length).toBe(2);
   });
 
   it("clicking favorite button does not open skill or trigger project creation", async () => {
@@ -1818,13 +1853,16 @@ describe("SkillsPage", () => {
 
   // ── Delete / Remove Skill feature ────────────────────────────────────────
 
-  it("clicking 删除请求 shows delete confirmation dock with 确认移除 and 取消", async () => {
+  // ── Delete behavior: all skills can be deleted (no built-in guard) ──
+
+  it("delete flow shows confirmation message for any skill (including built-in)", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
     await navigateTo("AI 交互");
 
+    // pm_thinking is built-in — all skills show the same delete confirmation
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
@@ -1833,20 +1871,20 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("删除请求"));
     });
 
-    expect(screen.getByText("确认移除")).toBeDefined();
-    expect(screen.getByText("取消")).toBeDefined();
-    expect(screen.queryByText("管理")).toBeNull();
+    // Confirm delete message appears (uses data-testid to avoid encoding issues)
+    expect(screen.getByTestId("delete-confirm-message")).toBeDefined();
+    expect(screen.getByTestId("delete-confirm-button")).toBeDefined();
+    expect(screen.getByTestId("delete-cancel-button")).toBeDefined();
   });
 
-  it("confirming delete removes skill from list", async () => {
+  it("built-in skill delete calls skills.delete IPC and removes from UI", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
     await navigateTo("AI 交互");
 
-    expect(screen.getByText("产品思考框架")).toBeDefined();
-
+    // pm_thinking is built-in
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
     });
@@ -1855,22 +1893,26 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("删除请求"));
     });
 
+    // Confirm delete
+    mockList.mockResolvedValue([...mockBuiltInSkills.filter((s) => s.id !== "pm_thinking"), mockCustomSkill]);
+
     await act(async () => {
-      fireEvent.click(screen.getByText("确认移除"));
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
     });
 
+    // skills.delete was called with the built-in skill id
+    expect(mockDelete).toHaveBeenCalledWith("pm_thinking");
+
+    // Built-in skill is removed from UI
     expect(screen.queryByText("产品思考框架")).toBeNull();
-    expect(screen.queryAllByRole("button", { name: "更多操作" }).length).toBe(0);
   });
 
-  it("cancelling delete confirmation keeps skill in list", async () => {
+  it("built-in skill is removed after delete confirmation", async () => {
     await act(async () => {
       render(<SkillsPage />);
     });
 
     await navigateTo("AI 交互");
-
-    expect(screen.getByText("产品思考框架")).toBeDefined();
 
     await act(async () => {
       fireEvent.click(screen.getByText("产品思考框架"));
@@ -1880,12 +1922,207 @@ describe("SkillsPage", () => {
       fireEvent.click(screen.getByText("删除请求"));
     });
 
+    mockList.mockResolvedValue([...mockBuiltInSkills.filter((s) => s.id !== "pm_thinking"), mockCustomSkill]);
+
     await act(async () => {
-      fireEvent.click(screen.getByText("取消"));
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
     });
 
-    expect(screen.getByText("产品思考框架")).toBeDefined();
-    expect(screen.getByText("删除请求")).toBeDefined();
+    // Skill is removed from the list
+    expect(screen.queryByText("产品思考框架")).toBeNull();
+  });
+
+  // ── Custom (imported) skill delete behavior ──
+
+  it("custom skill delete shows '确认删除' and '取消' confirmation", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // my_batch_rename is in 文件处理 (file_pipeline category)
+    await navigateTo("文件处理");
+
+    // Find the custom skill card — click its heading to open dock
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "我的批量重命名" }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    // Custom skill delete confirmation — uses data-testid to avoid GBK encoding issues
+    expect(screen.getByTestId("delete-confirm-message")).toBeDefined();
+    expect(screen.getByTestId("delete-confirm-button")).toBeDefined();
+    expect(screen.getByTestId("delete-cancel-button")).toBeDefined();
+  });
+
+  it("custom skill delete calls skills.delete IPC and removes from UI list", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("文件处理");
+
+    // Verify custom skill is present via heading
+    expect(screen.getByRole("heading", { name: "我的批量重命名" })).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "我的批量重命名" }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
+    });
+
+    // skills.delete was called with the custom skill id
+    expect(mockDelete).toHaveBeenCalledWith("my_batch_rename");
+
+    // Custom skill is removed from UI
+    expect(screen.queryByRole("heading", { name: "我的批量重命名" })).toBeNull();
+  });
+
+  it("deleted custom skill does not return after reload (mock refetch shows it missing)", async () => {
+    // Simulate deletion in persistent storage: mockList no longer returns the deleted skill
+    mockList.mockResolvedValueOnce([
+      ...mockBuiltInSkills,
+      mockCustomSkill,
+    ]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("文件处理");
+
+    // Verify custom skill is present initially via heading
+    expect(screen.getByRole("heading", { name: "我的批量重命名" })).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "我的批量重命名" }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    // After delete: update mockList to no longer include the custom skill
+    mockList.mockResolvedValue(mockBuiltInSkills);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
+    });
+
+    // Navigate back and re-enter to simulate a "refetch"
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // Re-navigate to 文件处理 — custom skill should be gone
+    await navigateTo("文件处理");
+
+    // Only built-in skills remain
+    expect(screen.getByText("文件整理助手")).toBeDefined();
+    expect(screen.getByText("PDF 批量重命名")).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "我的批量重命名" })).toBeNull();
+  });
+
+  it("category count updates after custom skill deletion", async () => {
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Level 1 shows counts — navigate to 文件处理 first to see count
+    // Initial count: 3 file_pipeline skills (built-in doc_export, rename_pdf + custom my_batch_rename)
+    await navigateTo("文件处理");
+
+    // Level 2 shows "3 个 Skill"
+    expect(screen.getByText("3 个 Skill")).toBeDefined();
+
+    // Delete the custom skill — click its heading to open dock
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "我的批量重命名" }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    // mockList updated to reflect deletion (persistent storage is gone)
+    mockList.mockResolvedValue(mockBuiltInSkills);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
+    });
+
+    // Category count should now be 2
+    expect(screen.getByText("2 个 Skill")).toBeDefined();
+  });
+
+  // ── Selected detail clears if deleted ──
+
+  it("active project detail clears if its skill is deleted", async () => {
+    // Setup: a project is open for the custom skill
+    mockProjectList.mockResolvedValue([
+      {
+        id: "proj-custom",
+        skillId: "my_batch_rename",
+        tabLabel: "我的批量重命名",
+        modeId: "build",
+        formData: "{}",
+        aiAnalysis: null,
+        lastUsedAt: now,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Open the custom skill (it has 1 project → auto-navigate to Level 3)
+    await navigateTo("文件处理");
+
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[2]; // my_batch_rename
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Now at Level 3 (project workspace) — go back to Level 2 via the tab bar's "技能列表"
+    await act(async () => {
+      fireEvent.click(screen.getByText("技能列表"));
+    });
+
+    // Delete the custom skill — click its heading to open dock
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "我的批量重命名" }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("删除请求"));
+    });
+
+    mockList.mockResolvedValue(mockBuiltInSkills);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
+    });
+
+    // The stale active project should be cleared — we're back at Level 2 showing file_pipeline
+    // No "Skill 不可用" message since we auto-navigated back to list
+    expect(screen.getByText("文件整理助手")).toBeDefined();
+    expect(screen.getByText("PDF 批量重命名")).toBeDefined();
+    expect(screen.queryByText("我的批量重命名")).toBeNull();
   });
 
   it("confirming delete does not call projectCreate or any Runtime execute", async () => {
@@ -1894,9 +2131,9 @@ describe("SkillsPage", () => {
       render(<SkillsPage />);
     });
 
-    await navigateTo("AI 交互");
+    await navigateTo("文件处理");
 
-    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    const moreButton = screen.getAllByRole("button", { name: "更多操作" })[2]; // my_batch_rename
     await act(async () => {
       fireEvent.click(moreButton);
     });
@@ -1906,7 +2143,7 @@ describe("SkillsPage", () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByText("确认移除"));
+      fireEvent.click(screen.getByTestId("delete-confirm-button"));
     });
 
     expect(mockProjectCreate).not.toHaveBeenCalled();

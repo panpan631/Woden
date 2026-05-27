@@ -1,4 +1,4 @@
-/**
+﻿/**
  * MarkdownToWordWorkspace — dedicated workspace for the markdown_to_word Skill.
  *
  * Runtime flow:
@@ -31,6 +31,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, CheckCircle, AlertTriangle, Loader, Shield, FolderOpen, ChevronDown, ChevronRight, Upload, X } from "lucide-react";
+import { Card, CardContent } from "../ui/card";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -51,7 +52,7 @@ function SafetyDetails() {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-zinc-500 hover:text-zinc-700"
+        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-700"
       >
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         安全细节
@@ -236,7 +237,7 @@ function InputForm({
   return (
     <div className="space-y-4">
       {/* Markdown file picker — with drag/drop zone */}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1">
         <label className="text-[11px] font-semibold text-zinc-600">
           选择 Markdown 文件 <span className="text-red-400">*</span>
         </label>
@@ -251,7 +252,7 @@ function InputForm({
               : dragError
                 ? "border-red-300 bg-red-50"
                 : "border-zinc-200 bg-transparent"
-          } p-1`}
+          } min-h-[56px] p-3`}
         >
           <input
             type="text"
@@ -262,14 +263,14 @@ function InputForm({
             }}
             placeholder="粘贴、选择或拖放 .md 文件"
             aria-label="Markdown 文件路径"
-            className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+            className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
           />
           {inputFile.trim() ? (
             <button
               type="button"
               onClick={onClear}
               title="清除所选文件"
-              className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-500 hover:border-red-200"
+              className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-500 hover:border-red-200"
             >
               <X size={12} />
               清除
@@ -278,7 +279,7 @@ function InputForm({
             <button
               type="button"
               onClick={onPickFile}
-              className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+              className="shrink-0 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
             >
               选择文件
             </button>
@@ -296,7 +297,7 @@ function InputForm({
 
         {/* Selected file display (with clear icon on the right) */}
         {inputFile && displayFileName && (
-          <div className="flex items-center gap-1.5 rounded bg-zinc-50 px-2.5 py-1 border border-zinc-200">
+          <div className="flex items-center gap-1.5 rounded bg-zinc-50 px-2 py-0.5 border border-zinc-200">
             <FileText size={12} className="shrink-0 text-zinc-400" />
             <span className="flex-1 truncate text-[11px] text-zinc-600" title={inputFile}>
               {displayFileName}
@@ -321,50 +322,54 @@ function InputForm({
         )}
       </div>
 
-      {/* Output file name */}
-      <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-zinc-600">
-          输出文件名
-          <span className="ml-1 text-[10px] font-normal text-zinc-400">（可选，默认与输入同名）</span>
-        </label>
-        <input
-          type="text"
-          value={outputName}
-          onChange={(e) => onOutputNameChange(e.target.value)}
-          placeholder="output.docx"
-          aria-label="输出文件名"
-          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
-        />
-      </div>
+      {/* 输出设置 group */}
+      <div className="space-y-2">
+        <span className="text-[11px] font-semibold text-zinc-600">输出设置</span>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-zinc-600">
+              输出文件名
+              <span className="ml-1 text-[10px] font-normal text-zinc-400">（可选，默认与输入同名）</span>
+            </label>
+            <input
+              type="text"
+              value={outputName}
+              onChange={(e) => onOutputNameChange(e.target.value)}
+              placeholder="output.docx"
+              aria-label="输出文件名"
+              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+            />
+          </div>
 
-      {/* Output folder selection */}
-      <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-zinc-600">
-          输出文件夹
-        </label>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={outputFolder}
-            onChange={(e) => onOutputFolderChange(e.target.value)}
-            placeholder="默认：Markdown 文件所在目录"
-            aria-label="输出文件夹路径"
-            className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
-          />
-          <button
-            type="button"
-            onClick={onPickOutputFolder}
-            className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-          >
-            <FolderOpen size={12} />
-            选择文件夹
-          </button>
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-zinc-600">
+              输出文件夹
+            </label>
+            <div className="flex w-full items-center gap-2">
+              <input
+                type="text"
+                value={outputFolder}
+                onChange={(e) => onOutputFolderChange(e.target.value)}
+                placeholder="默认：Markdown 文件所在目录"
+                aria-label="输出文件夹路径"
+                className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
+              />
+              <button
+                type="button"
+                onClick={onPickOutputFolder}
+                className="shrink-0 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+              >
+                <FolderOpen size={12} />
+                选择文件夹
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Output location preview — visible before conversion */}
       {outputPreview && (
-        <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+        <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-2.5 py-1.5">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">输出位置</p>
           <p className="mt-1 break-all text-xs text-zinc-700" data-testid="output-location-preview">
             {outputPreview.folder}{outputPreview.folder.endsWith("/") || outputPreview.folder.endsWith("\\") ? "" : "/"}{outputPreview.fileName}
@@ -398,15 +403,24 @@ function InputForm({
       {/* Safety notice — collapsed, product text, no raw protocol tags */}
       <SafetyDetails />
 
-      {/* Submit button — clear states, centered text */}
+      {/* Primary action button — execution entry point, visually dominant */}
       <button
         type="button"
         onClick={onSubmit}
         disabled={!canSubmit}
         data-testid="convert-button"
-        className="flex w-full items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 disabled:shadow-none"
+        className="flex w-full items-center justify-center rounded-lg bg-emerald-600 h-12 text-sm font-bold text-white shadow-md transition-all hover:bg-emerald-700 hover:shadow-lg active:bg-emerald-800 active:shadow-sm disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400 disabled:shadow-none"
       >
-        {executing ? "正在转换…" : !inputFile.trim() ? "请选择 Markdown 文件" : "开始转换"}
+        {executing ? (
+          <span className="flex items-center gap-2">
+            <Loader size={16} className="animate-spin" />
+            正在转换…
+          </span>
+        ) : !inputFile.trim() ? (
+          "请选择 Markdown 文件"
+        ) : (
+          "开始转换"
+        )}
       </button>
     </div>
   );
@@ -716,7 +730,7 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white">
       {/* Identity strip — clean, no protocol tags */}
-      <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
+      <div className="shrink-0 border-b border-zinc-100 px-4 py-2">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -742,30 +756,53 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
 
       {/* Two-column workspace */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Left: Input configuration */}
-        <div className="w-[400px] shrink-0 space-y-4 overflow-y-auto border-r border-zinc-100 p-4">
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+        {/* Left: Input configuration — main operation area */}
+        <div className="w-[58%] shrink-0 overflow-y-auto border-r border-zinc-100 p-5">
+          <span className="mb-3 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             输入配置
           </span>
 
           {step === "input" || step === "executing" ? (
-            <InputForm
-              inputFile={inputFile}
-              outputName={outputName}
-              outputFolder={outputFolder}
-              executing={step === "executing"}
-              error={error}
-              onInputFileChange={(v) => {
-                setError(null);
-                setInputFile(v);
-              }}
-              onOutputNameChange={setOutputName}
-              onOutputFolderChange={setOutputFolder}
-              onPickFile={handlePickFile}
-              onClear={handleClear}
-              onPickOutputFolder={handlePickOutputFolder}
-              onSubmit={() => void handleSubmit()}
-            />
+            <Card>
+              <CardContent className="space-y-5 p-5">
+                <InputForm
+                  inputFile={inputFile}
+                  outputName={outputName}
+                  outputFolder={outputFolder}
+                  executing={step === "executing"}
+                  error={error}
+                  onInputFileChange={(v) => {
+                    setError(null);
+                    setInputFile(v);
+                  }}
+                  onOutputNameChange={setOutputName}
+                  onOutputFolderChange={setOutputFolder}
+                  onPickFile={handlePickFile}
+                  onClear={handleClear}
+                  onPickOutputFolder={handlePickOutputFolder}
+                  onSubmit={() => void handleSubmit()}
+                />
+                {step === "input" && (
+                  <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-2.5 py-2">
+                    <p className="mb-1 text-[11px] font-semibold text-zinc-500">当前操作</p>
+                    <ul className="space-y-0.5">
+                      <li className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                        <ChevronRight size={10} className="shrink-0 text-zinc-400" />
+                        读取 Markdown 文件
+                      </li>
+                      <li className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                        <ChevronRight size={10} className="shrink-0 text-zinc-400" />
+                        生成新的 Word 文件
+                      </li>
+                      <li className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                        <ChevronRight size={10} className="shrink-0 text-zinc-400" />
+                        不覆盖原文件
+                      </li>
+                    </ul>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           ) : (
             // Summary step — show read-only input recap
             <div className="space-y-3">
@@ -785,16 +822,36 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
         </div>
 
         {/* Right: Runtime flow / result */}
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="w-[42%] shrink-0 space-y-2 overflow-y-auto p-3">
           <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
             {step === "input" ? "准备转换" : step === "executing" ? "执行中" : "执行结果"}
           </span>
 
           {step === "input" && (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 py-16 text-center">
-              <FileText size={20} className="text-zinc-300" />
-              <p className="text-sm text-zinc-400">选择 Markdown 文件，然后点击「开始转换」</p>
-              <p className="text-xs text-zinc-300">main 进程将读取文件并生成 Word 文档</p>
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="flex h-6 w-6 items-center justify-center rounded-lg border border-zinc-300 bg-white">
+                  <FileText size={12} className="text-zinc-500" />
+                </div>
+                <p className="text-xs font-semibold text-zinc-600">准备转换</p>
+              </div>
+              <div className="space-y-2.5 text-xs text-zinc-500">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[9px] font-bold text-zinc-500">1</span>
+                  <span>选择 Markdown 文件</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[9px] font-bold text-zinc-500">2</span>
+                  <span>选择输出位置</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[9px] font-bold text-zinc-500">3</span>
+                  <span>点击开始转换</span>
+                </div>
+              </div>
+              <p className="mt-3 border-t border-zinc-200 pt-2.5 text-[10px] text-zinc-400 leading-relaxed">
+                main 进程读取文件并生成 Word 文档
+              </p>
             </div>
           )}
 

@@ -244,13 +244,30 @@ export function SkillsPage() {
     });
   }
 
-  function handleRemoveSkill(skill: SkillDefinition) {
+  async function handleRemoveSkill(skill: SkillDefinition) {
+    // Call IPC to delete the skill from persistent storage (main = sole authority).
+    // For custom skills: deletes from the database.
+    // For built-in skills: stores a tombstone ID in hidden_official_skills so the
+    // registry loader filters it out on subsequent loads.
+    const deleted = await window.workspace.skills.delete(skill.id);
+    if (!deleted) return; // deletion failed or was rejected
+
+    // Remove from local state after successful persistence deletion
     setSkills((prev) => prev.filter((s) => s.id !== skill.id));
     setFavoriteIds((prev) => {
       const next = new Set(prev);
       next.delete(skill.id);
       return next;
     });
+
+    // Clean up associated projects from local state
+    setProjects((prev) => prev.filter((p) => p.skillId !== skill.id));
+
+    // Clear stale selected detail if the deleted skill had an active project
+    if (activeProject?.skillId === skill.id) {
+      setActiveProjectId(null);
+      setShowSkillList(true);
+    }
   }
 
   function handleCreateSkill() {

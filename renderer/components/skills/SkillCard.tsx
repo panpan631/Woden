@@ -311,7 +311,7 @@ function FirstLevelActions({
         icon={<Trash2 size={12} />}
         label="删除请求"
         danger
-        title="删除请求（占位，不会实际删除）"
+        title="删除请求"
         onClick={onDelete}
       />
       <div className="mx-1 h-5 w-px bg-zinc-200" />
@@ -420,19 +420,21 @@ function DeleteConfirmActions({
 }) {
   return (
     <>
-      <span className="px-1 text-xs text-zinc-500">仅从列表移除</span>
+      <span className="px-1 text-xs text-zinc-500" data-testid="delete-confirm-message">确定删除这个 Skill？删除后不会再显示。</span>
       <ActionPill
         icon={<Trash2 size={12} />}
-        label="确认移除"
+        label="确认删除"
         danger
-        title="确认从技能中心列表移除"
+        title="确认从技能中心永久删除"
         onClick={onConfirm}
+        data-testid="delete-confirm-button"
       />
       <ActionPill
         icon={<X size={12} />}
         label="取消"
         title="取消删除"
         onClick={onBack}
+        data-testid="delete-cancel-button"
       />
     </>
   );
@@ -447,6 +449,7 @@ function ActionPill({
   primary,
   title,
   onClick,
+  "data-testid": dataTestId,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -455,6 +458,7 @@ function ActionPill({
   primary?: boolean;
   title?: string;
   onClick: (e: React.MouseEvent) => void;
+  "data-testid"?: string;
 }) {
   let style = "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-800";
   if (danger) style = "text-red-500 hover:bg-red-50 hover:text-red-600";
@@ -465,6 +469,7 @@ function ActionPill({
       type="button"
       title={title}
       onClick={onClick}
+      data-testid={dataTestId}
       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${style}`}
     >
       {icon}
