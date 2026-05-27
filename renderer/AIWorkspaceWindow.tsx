@@ -57,6 +57,7 @@ import { useAIWorkspaceExport } from "./hooks/useAIWorkspaceExport";
 import { useAIWorkspaceSearch } from "./hooks/useAIWorkspaceSearch";
 import { useAIWorkspaceContextMenu } from "./hooks/useAIWorkspaceContextMenu";
 import { useCopyFeedback } from "./hooks/useCopyFeedback";
+import { consumePendingPrompt } from "./lib/pendingPrompt";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -133,6 +134,8 @@ export function AIWorkspaceWindow() {
 
   const messageListRef = useRef<AIWorkspaceMessageListHandle>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const doneHandledRef = useRef<Set<string>>(new Set());
+  const streamingContentRef = useRef("");
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   // Phase Vault-References: map assistant message IDs → vault titles used when sending
@@ -397,11 +400,17 @@ export function AIWorkspaceWindow() {
         }
 
         if (chunk.content) {
+          streamingContentRef.current += (chunk.content ?? "");
           setStreamingContent((prev) => prev + (chunk.content ?? ""));
         }
 
         if (chunk.done) {
-          const finalContent = chunk.fullContent ?? streamingContent;
+          // Guard: prevent duplicate completion handling for the same streamId
+          // This protects against multiple listeners (e.g. React StrictMode double-mount)
+          if (doneHandledRef.current.has(chunk.streamId)) return;
+          doneHandledRef.current.add(chunk.streamId);
+
+          const finalContent = chunk.fullContent ?? streamingContentRef.current;
           const activeId = activeConversationIdRef.current;
           if (activeId && finalContent) {
             let usage:
@@ -469,9 +478,66 @@ export function AIWorkspaceWindow() {
     if (unsub) {
       cleanupRef.current = unsub;
     }
+    // Reset done guard when a new stream starts (cleanup old refs periodically)
+    doneHandledRef.current = new Set();
+
+    // ── Consume pending prompt (from PromptWorkflowBuilder handoff) ──
+    // Runs after initial load is complete, so conversations + active are ready.
+    const pending = consumePendingPrompt();
+    if (pending) {
+      if (pending.mode === "new") {
+        // Create a new conversation, then fill input with the prompt
+        window.workspace.aiConversation
+          .create(effectiveWorkspaceId, "新对话", selectedModel)
+          .then((conv) => {
+            setConversations((prev) => [
+              ...prev,
+              { conversation: conv, messages: [] },
+            ]);
+            setActiveConversationId(conv.id);
+            setMessages([]);
+            setConversationUsage(null);
+            // Fill input box — DO NOT auto-send
+            setInput(pending.text);
+          })
+          .catch((err) => {
+            console.warn("Failed to create conversation for pending prompt:", err);
+            // Fall back: just fill input on current conversation
+            setInput(pending.text);
+          });
+      } else if (pending.mode === "current") {
+        if (activeConversationId) {
+          // Fill input box on existing conversation — DO NOT auto-send
+          setInput(pending.text);
+        } else {
+          // No active conversation: create a new draft chat
+          window.workspace.aiConversation
+            .create(effectiveWorkspaceId, "新对话", selectedModel)
+            .then((conv) => {
+              setConversations((prev) => [
+                ...prev,
+                { conversation: conv, messages: [] },
+              ]);
+              setActiveConversationId(conv.id);
+              setMessages([]);
+              setConversationUsage(null);
+              setInput(pending.text);
+            })
+            .catch((err) => {
+              console.warn("Failed to create conversation for pending prompt:", err);
+              setInput(pending.text);
+            });
+        }
+      }
+    }
 
     return () => {
-      cleanupRef.current?.();
+      // Properly call the unsubscribe function (not .unsubscribe() — unsub is a bare function)
+      if (cleanupRef.current) {
+        cleanupRef.current();
+        cleanupRef.current = null;
+      }
+      doneHandledRef.current = new Set();
     };
   }, [workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -891,6 +957,8 @@ export function AIWorkspaceWindow() {
     [],
   );
 
+  // ── Send message / start streaming ─────────────────────────────────────
+
   const handleSend = useCallback(async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text && attachments.length === 0) return;
@@ -1060,8 +1128,9 @@ export function AIWorkspaceWindow() {
   const handleStop = useCallback(async () => {
     if (streamId) {
       await window.workspace.aiWorkspace.stopStream(streamId);
-      if (streamingContent) {
-        const partialContent = streamingContent + "\n\n[生成已停止]";
+      const currentContent = streamingContentRef.current;
+      if (currentContent) {
+        const partialContent = currentContent + "\n\n[生成已停止]";
         const activeId = activeConversationIdRef.current;
         if (activeId) {
           try {
@@ -1099,11 +1168,12 @@ export function AIWorkspaceWindow() {
           ]);
         }
       }
-      setStreaming(false);
-      setStreamId(null);
-      setStreamingContent("");
+          setStreaming(false);
+          setStreamId(null);
+          setStreamingContent("");
+          streamingContentRef.current = "";
     }
-  }, [streamId, streamingContent, loadConversations, loadConversationUsage]);
+  }, [streamId, loadConversations, loadConversationUsage]);
 
   // ── File picker ─────────────────────────────────────────────────────────
 
