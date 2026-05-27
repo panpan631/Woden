@@ -1,4 +1,6 @@
 import pmThinkingHub from "./pmThinkingHub";
+import promptWorkflowBuilder from "./promptWorkflowBuilder";
+import environmentCheck from "./environmentCheck";
 import type { HubSkillDefinition } from "../types";
 
 /**
@@ -12,6 +14,8 @@ import type { HubSkillDefinition } from "../types";
  */
 export const builtInSkills: HubSkillDefinition[] = [
   pmThinkingHub,
+  promptWorkflowBuilder,
+  environmentCheck,
   {
     id: "script_test",
     name: "Python 脚本测试",

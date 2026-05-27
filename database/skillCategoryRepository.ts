@@ -33,7 +33,9 @@ const BUILT_IN_CATEGORIES: { id: string; name: string; sortOrder: number }[] = [
   { id: "product", name: "产品", sortOrder: 0 },
   { id: "operations", name: "运营", sortOrder: 1 },
   { id: "sales", name: "销售", sortOrder: 2 },
-  { id: "other", name: "其他", sortOrder: 3 },
+  { id: "ai_workflow", name: "AI 工作流", sortOrder: 3 },
+  { id: "runtime_tools", name: "Runtime 工具", sortOrder: 4 },
+  { id: "other", name: "其他", sortOrder: 5 },
 ];
 
 // ── Module-level singletons ──────────────────────────────────────────────────

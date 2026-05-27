@@ -184,3 +184,39 @@ export interface SkillWorkspaceSaveRequest {
   skillName: string
   result: SkillExecuteResult
 }
+
+// ── Environment Check v0 types ───────────────────────────────────────────────
+
+export interface EnvironmentCheckToolResult {
+  tool: string
+  command: string
+  status: 'installed' | 'missing' | 'error'
+  version?: string
+  note?: string
+}
+
+export interface EnvironmentCheckResult {
+  items: EnvironmentCheckToolResult[]
+  summary: string
+  checkedAt: string
+}
+
+// ── Prompt Workflow Builder v0 types ─────────────────────────────────────────
+
+export interface PromptWorkflowInput {
+  systemPrompt: string
+  userPrompt: string
+  outputStyle: string
+}
+
+export interface PromptWorkflowResult {
+  systemPrompt: string
+  userPrompt: string
+  outputStyle: string
+  structuredPackage: {
+    role: string
+    content: string
+  }[]
+  finalCombinedPrompt: string
+  reusableBlock: string
+}

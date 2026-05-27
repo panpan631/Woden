@@ -1,0 +1,369 @@
+/**
+ * PromptWorkflowBuilderWorkspace — dedicated workspace for the prompt_workflow_builder Skill.
+ *
+ * Category: AI 工作流
+ * Purpose: User inputs system prompt, user prompt / task, and output style.
+ *          Outputs structured prompt package, final combined prompt, reusable workflow block.
+ *
+ * Authority constraints:
+ *   - renderer-side deterministic transformation only
+ *   - no IPC required
+ *   - no shell / no subprocess / no filesystem mutation
+ *   - no autonomous multi-step execution
+ *
+ * UX constraints (Runtime Workspace UI Rules v0):
+ *   - left = primary operation area (58% width)
+ *   - right = status/result (42% width)
+ *   - long fields (textarea) = full row in left pane
+ *   - primary button = visually dominant (emerald, full width)
+ *   - safety details = collapsed (n/a for this skill)
+ *   - neutral workspace style (white/zinc palette)
+ */
+
+import { useCallback, useMemo, useState } from "react";
+import { ArrowLeft, Copy, Check, Workflow, ClipboardList } from "lucide-react";
+import { Card, CardContent } from "../ui/card";
+import type { HubSkillDefinition } from "../../../shared/skills/types";
+
+// ── Types ───────────────────────────────────────────────────────────────────
+
+interface PromptPackage {
+  structured: string;
+  combined: string;
+  reusable: string;
+}
+
+interface FormData {
+  systemPrompt: string;
+  userPrompt: string;
+  outputStyle: string;
+}
+
+interface PromptWorkflowBuilderWorkspaceProps {
+  skill: HubSkillDefinition;
+  onBack: () => void;
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+function buildPromptPackage(form: FormData): PromptPackage {
+  const sp = form.systemPrompt.trim();
+  const up = form.userPrompt.trim();
+  const style = form.outputStyle.trim() || "一般";
+
+  return {
+    structured: `## Structured Prompt Package
+
+### System Prompt
+${sp}
+
+### User Prompt / Task
+${up}
+
+### Output Style
+${style}
+
+### Combined Prompt
+[System]
+${sp}
+
+[User]
+${up}
+
+[Output Style]
+${style}`,
+
+    combined: `[System]
+${sp}
+
+[User]
+${up}
+
+[Style]
+${style}`,
+
+    reusable: `## Reusable Workflow Block
+
+\`\`\`yaml
+version: "1.0"
+workflow:
+  system_prompt: |
+    ${sp.replace(/\n/g, "\n    ")}
+  user_prompt: |
+    ${up.replace(/\n/g, "\n    ")}
+  output_style: "${style}"
+  steps:
+    - role: system
+      content: "${sp.replace(/\n/g, "\\n")}"
+    - role: user
+      content: "${up.replace(/\n/g, "\\n")}"
+\`\`\``,
+  };
+}
+
+// ── Section Card ───────────────────────────────────────────────────────────
+
+function ResultSection({
+  title,
+  content,
+  defaultCollapsed = false,
+}: {
+  title: string;
+  content: string;
+  defaultCollapsed?: boolean;
+}) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = useCallback(() => {
+    navigator.clipboard.writeText(content).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }, [content]);
+
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setCollapsed(!collapsed)}
+        className="flex w-full items-center justify-between border-b border-zinc-100 px-3 py-2 text-left"
+      >
+        <span className="text-[11px] font-semibold text-zinc-600">{title}</span>
+        <span className="text-[10px] text-zinc-400">{collapsed ? "展开" : "收起"}</span>
+      </button>
+
+      {!collapsed && (
+        <div className="relative">
+          <pre className="overflow-x-auto whitespace-pre-wrap px-3 py-2.5 font-mono text-xs leading-relaxed text-zinc-700">
+            {content}
+          </pre>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="absolute right-2 top-2 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[10px] font-medium text-zinc-500 hover:bg-zinc-50 transition-colors"
+          >
+            {copied ? (
+              <span className="flex items-center gap-1">
+                <Check size={10} />
+                已复制
+              </span>
+            ) : (
+              <span className="flex items-center gap-1">
+                <Copy size={10} />
+                复制
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main Workspace ─────────────────────────────────────────────────────────
+
+export function PromptWorkflowBuilderWorkspace({
+  skill,
+  onBack,
+}: PromptWorkflowBuilderWorkspaceProps) {
+  const [systemPrompt, setSystemPrompt] = useState("");
+  const [userPrompt, setUserPrompt] = useState("");
+  const [outputStyle, setOutputStyle] = useState("structured");
+  const [generated, setGenerated] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const formData: FormData = useMemo(
+    () => ({ systemPrompt, userPrompt, outputStyle }),
+    [systemPrompt, userPrompt, outputStyle],
+  );
+
+  const promptPackage = useMemo(() => buildPromptPackage(formData), [formData]);
+
+  const canGenerate =
+    systemPrompt.trim().length > 0 &&
+    userPrompt.trim().length > 0 &&
+    outputStyle.trim().length > 0;
+
+  const handleGenerate = useCallback(() => {
+    if (!canGenerate || isGenerating) return;
+    setIsGenerating(true);
+    // Brief UI feedback before showing generated result
+    setTimeout(() => {
+      setIsGenerating(false);
+      setGenerated(true);
+    }, 150);
+  }, [canGenerate, isGenerating]);
+
+  const handleReset = useCallback(() => {
+    setGenerated(false);
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      {/* Identity strip */}
+      <div className="shrink-0 border-b border-zinc-100 px-4 py-2">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="返回技能中心"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+          >
+            <ArrowLeft size={14} />
+            返回
+          </button>
+
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50">
+              <Workflow size={14} className="text-zinc-500" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-zinc-900">{skill.name}</p>
+              <p className="text-[11px] text-zinc-400">{skill.description}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Two-column workspace */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left: Primary operation area (input fields) */}
+        <div className="w-[58%] shrink-0 overflow-y-auto border-r border-zinc-100 p-5">
+          <span className="mb-3 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            输入配置
+          </span>
+
+          <Card>
+            <CardContent className="space-y-4 p-5">
+              {/* System Prompt — long field, full row */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-semibold text-zinc-600">
+                  System Prompt <span className="text-red-400">*</span>
+                </label>
+                <textarea
+                  value={systemPrompt}
+                  onChange={(e) => { setSystemPrompt(e.target.value); setGenerated(false); }}
+                  placeholder="输入系统级提示词（定义 AI 角色、行为规则、输出约束等）"
+                  rows={5}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs leading-relaxed text-zinc-700 placeholder-zinc-300 resize-none focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 transition-colors"
+                />
+              </div>
+
+              {/* User Prompt — long field, full row */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-semibold text-zinc-600">
+                  User Prompt / Task <span className="text-red-400">*</span>
+                </label>
+                <textarea
+                  value={userPrompt}
+                  onChange={(e) => { setUserPrompt(e.target.value); setGenerated(false); }}
+                  placeholder="输入用户提示词或具体任务描述"
+                  rows={5}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs leading-relaxed text-zinc-700 placeholder-zinc-300 resize-none focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 transition-colors"
+                />
+              </div>
+
+              {/* Output Style — select field */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-semibold text-zinc-600">
+                  输出风格
+                </label>
+                <select
+                  value={outputStyle}
+                  onChange={(e) => { setOutputStyle(e.target.value); setGenerated(false); }}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-700 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 transition-colors"
+                >
+                  <option value="structured">结构化详细</option>
+                  <option value="concise">简洁要点</option>
+                  <option value="friendly">对话友好</option>
+                  <option value="technical">技术规范</option>
+                </select>
+              </div>
+
+              {/* Primary button — visually dominant */}
+              {!generated ? (
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  disabled={!canGenerate || isGenerating}
+                  className="flex w-full items-center justify-center rounded-lg bg-emerald-600 h-12 text-sm font-bold text-white shadow-md transition-all hover:bg-emerald-700 hover:shadow-lg active:bg-emerald-800 active:shadow-sm disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400 disabled:shadow-none"
+                >
+                  {isGenerating ? (
+                    <span className="flex items-center gap-2">
+                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      生成中...
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <ClipboardList size={16} />
+                      生成提示词包
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="flex w-full items-center justify-center rounded-lg border border-zinc-200 bg-white h-12 text-sm font-semibold text-zinc-600 transition-colors hover:bg-zinc-50 active:bg-zinc-100"
+                >
+                  重新编辑
+                </button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Result area */}
+        <div className="w-[42%] shrink-0 space-y-2 overflow-y-auto p-3">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            生成结果
+          </span>
+
+          {!generated && (
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Workflow size={12} className="text-zinc-500" />
+                <p className="text-xs font-semibold text-zinc-600">填写输入后生成提示词包</p>
+              </div>
+              <p className="text-[10px] text-zinc-400 leading-relaxed">
+                输入 System Prompt 和 User Prompt，选择输出风格，然后点击「生成提示词包」。
+                系统将自动生成结构化提示词包、最终组合提示词和可复用的工作流模板。
+              </p>
+            </div>
+          )}
+
+          {generated && (
+            <div className="space-y-2">
+              {/* Summary line */}
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+                <span className="text-[11px] font-semibold text-zinc-500">
+                  提示词包已生成 — 包含结构化、组合及可复用三种格式
+                </span>
+              </div>
+
+              {/* Structured prompt package */}
+              <ResultSection
+                title="结构化提示词包"
+                content={promptPackage.structured}
+              />
+
+              {/* Final combined prompt */}
+              <ResultSection
+                title="最终组合提示词"
+                content={promptPackage.combined}
+              />
+
+              {/* Reusable workflow block */}
+              <ResultSection
+                title="可复用的工作流模板"
+                content={promptPackage.reusable}
+                defaultCollapsed
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

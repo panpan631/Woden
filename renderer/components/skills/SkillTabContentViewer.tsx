@@ -3,6 +3,8 @@ import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills
 import { SkillFormRenderer } from "./SkillFormRenderer";
 import { SkillHubDetail } from "./SkillHubDetail";
 import { MarkdownToWordWorkspace } from "./MarkdownToWordWorkspace";
+import { PromptWorkflowBuilderWorkspace } from "./PromptWorkflowBuilderWorkspace";
+import { EnvironmentCheckWorkspace } from "./EnvironmentCheckWorkspace";
 import type { SkillFormState } from "./skillPromptBuilder";
 
 interface SkillTabContentViewerProps {
@@ -20,7 +22,8 @@ interface SkillTabContentViewerProps {
 /**
  * Renders the content for a single skill tab.
  * Routes pm_thinking to the multi-step form renderer,
- * all other Hub skills to the generic SkillHubDetail.
+ * other specific skills to their dedicated workspaces,
+ * and unknown Hub skills to the generic SkillHubDetail.
  */
 export function SkillTabContentViewer({
   skill,
@@ -53,6 +56,26 @@ export function SkillTabContentViewer({
   if (skill.id === "markdown_to_word") {
     return (
       <MarkdownToWordWorkspace
+        skill={skill}
+        onBack={onBackToList}
+      />
+    );
+  }
+
+  // prompt_workflow_builder — AI Workflow Skill: renderer-side deterministic transformation
+  if (skill.id === "prompt_workflow_builder") {
+    return (
+      <PromptWorkflowBuilderWorkspace
+        skill={skill}
+        onBack={onBackToList}
+      />
+    );
+  }
+
+  // environment_check — Runtime Tool Skill: checks in main process (constrained execFile), renderer invokes safe IPC only
+  if (skill.id === "environment_check") {
+    return (
+      <EnvironmentCheckWorkspace
         skill={skill}
         onBack={onBackToList}
       />

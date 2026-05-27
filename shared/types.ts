@@ -356,6 +356,8 @@ export interface SkillApi {
   hide(id: string): Promise<boolean>;
   /** List IDs of hidden official skills for frontend filtering. */
   listHiddenIds(): Promise<string[]>;
+  /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process. */
+  environmentCheck(): Promise<import("./skills/types").EnvironmentCheckResult>;
 }
 
 export interface SkillCategoryApi {

@@ -35,6 +35,7 @@ import { validatePrecheckRequest, performRuntimeEnvironmentPrecheck } from "./ip
 import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnvironmentPrecheck";
 import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
 import { registerMarkdownToWordHandler } from "./ipc/markdownToWordHandler";
+import { handleEnvironmentCheck } from "./ipc/environmentCheckHandler";
 
 export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo: VaultRepository): void {
 
@@ -350,6 +351,13 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
       return performRuntimeEnvironmentPrecheck(request);
     },
   );
+
+  // ── Environment Check (Phase Woden v0 — Runtime Tools) ──────────────────
+  // Runs in main process only — constrained execFile, no shell, no install.
+  // Renderer has zero execution authority; invokes only via safe IPC.
+  ipcMain.handle("skill:environmentCheck", async () => {
+    return handleEnvironmentCheck();
+  });
 
   // ── Register extracted module handlers ─────────────────────────────────
   registerVaultHandlers(vaultRepo);

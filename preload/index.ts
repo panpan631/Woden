@@ -50,6 +50,9 @@ const workspaceApi: WorkspaceApi = {
     /** Markdown to Word v0: Convert a .md file to .docx using Node.js (read_only + new_output). */
     executeMarkdownToWord: (request: import("../shared/markdownToWordTypes").MarkdownToWordRequest) =>
       ipcRenderer.invoke("skill:executeMarkdownToWord", request),
+    /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process only */
+    environmentCheck: () =>
+      ipcRenderer.invoke("skill:environmentCheck"),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),
