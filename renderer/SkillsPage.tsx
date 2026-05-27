@@ -13,7 +13,7 @@ import {
   PATTERN_CATEGORY_DEFS,
   PATTERN_CATEGORY_LABELS,
 } from "./components/skills/SkillPatternCategoryHub";
-import { CreateSkillWorkspace } from "./components/skills/CreateSkillWorkspace";
+import { NewSkillWorkspaceV0 } from "./components/skills/NewSkillWorkspaceV0";
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
@@ -277,9 +277,9 @@ export function SkillsPage() {
   // ── Create Skill Workspace (AI capability intake) ──────────────────────
   if (showCreateWorkspace) {
     return (
-      <CreateSkillWorkspace
+      <NewSkillWorkspaceV0
         onClose={() => setShowCreateWorkspace(false)}
-        onDraftCreated={(skill) => {
+        onDraftConfirmed={(skill: SkillDefinition, _draft) => {
           setSkills((prev) => [...prev, skill]);
           setShowCreateWorkspace(false);
         }}
