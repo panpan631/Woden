@@ -2248,7 +2248,8 @@ describe("SkillsPage", () => {
     await navigateTo("文件处理");
 
     // Draft skill visible — 4 cards now
-    expect(screen.getByText("PDF 批量处理")).toBeDefined();
+    const pdfCards = screen.getAllByText("PDF 批量处理");
+    expect(pdfCards.length).toBeGreaterThanOrEqual(1);
 
     // Click the draft card body (heading) to open the action dock
     await act(async () => {
@@ -2270,7 +2271,7 @@ describe("SkillsPage", () => {
 
     // Back to Skill Center preserves state
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+      fireEvent.click(screen.getByTestId("back-to-skill-center-btn"));
     });
 
     // Back at 文件处理 category workspace — category heading visible
@@ -2314,5 +2315,511 @@ describe("SkillsPage", () => {
     expect(mockUpdateFormData).not.toHaveBeenCalled();
     expect(mockUpdateLastUsed).not.toHaveBeenCalled();
     expect(mockSaveAiAnalysis).not.toHaveBeenCalled();
+  });
+
+  // ── Step 2: Skill Edit/Reopen — Edit, Regenerate, Save flow ──────────
+
+  it("reopened draft shows 继续修改 button — clicking it enters edit mode", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_edit_test",
+      name: "编辑测试 Skill",
+      description: "整理会议录音，提取关键信息",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open the draft skill
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Reopened workspace shows 继续修改 button (in left panel)
+    const continueEditBtn = screen.getByTestId("continue-edit-btn");
+    expect(continueEditBtn).toBeDefined();
+    expect(continueEditBtn.textContent).toContain("继续修改");
+
+    // Textarea should be read-only initially
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    expect(textarea.readOnly).toBe(true);
+
+    // Click 继续修改 to enter edit mode
+    await act(async () => {
+      fireEvent.click(continueEditBtn);
+    });
+
+    // Textarea becomes editable
+    expect((screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement).readOnly).toBe(false);
+
+    // Button now says 重新生成
+    const regenerateBtn = screen.getByTestId("regenerate-btn");
+    expect(regenerateBtn).toBeDefined();
+    expect(regenerateBtn.textContent).toContain("重新生成");
+
+    // No project creation
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("editing request in reopen mode changes primary button to 重新生成", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_edit_btn_test",
+      name: "编辑按钮测试",
+      description: "批量处理文件夹中的 PDF 文件",
+      category: "文件处理",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("文件处理");
+
+    // Open draft
+    const moreButtons = screen.getAllByRole("button", { name: "更多操作" });
+    const moreButton = moreButtons[0];
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Click 继续修改 to enter edit mode
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    // Button changes to 重新生成
+    expect(screen.getByTestId("regenerate-btn")).toBeDefined();
+
+    // Edit the textarea
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "批量处理文件夹中的 PDF 和 Word 文件" },
+      });
+    });
+
+    // 重新生成 button still present
+    expect(screen.getByTestId("regenerate-btn")).toBeDefined();
+    // Original draft buttons (保存修改) are present in the right panel
+    expect(screen.getByTestId("save-draft-update-btn")).toBeDefined();
+  });
+
+  it("regenerate updates integrated review with new request content", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_regenerate_test",
+      name: "重新生成测试",
+      description: "把会议录音整理成销售总结",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open draft
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Initially shows review with original name
+    expect(screen.getAllByText("会议录音销售总结").length).toBeGreaterThanOrEqual(1);
+
+    // Enter edit mode
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    // Change request to a different topic
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "批量处理文件夹中的 PDF 文件" },
+      });
+    });
+
+    // Click 重新生成
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("regenerate-btn"));
+    });
+
+    // Review should now show "PDF 批量处理" (the new skill name from the new request)
+    const pdfTexts = screen.getAllByText("PDF 批量处理");
+    expect(pdfTexts.length).toBeGreaterThanOrEqual(1);
+    // Summary cards updated
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    expect(screen.getByText("3. Runtime 输入面板预览")).toBeDefined();
+
+    // 保存修改 button is present
+    expect(screen.getByTestId("save-draft-update-btn")).toBeDefined();
+
+    // No project creation
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("save modified draft updates existing Skill card (no duplicate)", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_save_update_test",
+      name: "保存更新测试",
+      description: "把会议录音整理成销售总结",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open draft
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Enter edit mode
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    // Change request
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "批量处理文件夹中的 PDF 文件" },
+      });
+    });
+
+    // Click 重新生成
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("regenerate-btn"));
+    });
+
+    // Update mock list to simulate persisting the updated skill
+    // The draft changes category from AI 工作流 to 文件处理
+    const updatedSkill: SkillDefinition = {
+      ...draftSkill,
+      name: "PDF 批量处理",
+      description: "批量处理文件夹中的 PDF 文件",
+      category: "文件处理",
+    };
+    mockList.mockResolvedValue([...defaultMockSkills, updatedSkill]);
+
+    // Click 保存修改
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("save-draft-update-btn"));
+    });
+
+    // Completed state shows "修改已保存" (since it's a reopen, not a new draft)
+    // The heading says "修改已保存" instead of "草稿已确认"
+    const savedHeading = screen.getByText("修改已保存");
+    expect(savedHeading).toBeDefined();
+
+    // Shows the updated skill name in the completion card
+    expect(screen.getByText("PDF 批量处理")).toBeDefined();
+
+    // "草稿 / 未接执行" badge is present — still marked as draft
+    expect(screen.getByText("草稿 / 未接执行")).toBeDefined();
+
+    // Click 返回技能中心 → goes back to AI 工作流 Level 2 category workspace
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // We're at AI 工作流 Level 2 — click back to return to hub (Level 1)
+    const backButtons = screen.getAllByRole("button", { name: "返回技能中心" });
+    await act(async () => {
+      fireEvent.click(backButtons[0]);
+    });
+
+    // Now at hub — navigate to 文件处理 where the updated draft now lives
+    await navigateTo("文件处理");
+
+    // Old name "保存更新测试" is gone, new name "PDF 批量处理" appears
+    expect(screen.queryByText("保存更新测试")).toBeNull();
+    expect(screen.getByText("PDF 批量处理")).toBeDefined();
+
+    // Only 1 skill in the category (the updated draft, not duplicated)
+    const pdfHeadings = screen.getAllByRole("heading").filter(
+      (h) => h.textContent === "PDF 批量处理",
+    );
+    expect(pdfHeadings.length).toBe(1);
+
+    // No project creation occurred
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("save does not create duplicate draft Skill", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_no_dup_test",
+      name: "不重复测试",
+      description: "整理会议纪要，提取关键信息",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    // Track skills list state for duplicate detection
+    let skillsAfterSave = [...defaultMockSkills, draftSkill];
+    mockList.mockImplementation(() => Promise.resolve(skillsAfterSave));
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open draft
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Enter edit mode
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    // Change request
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "批量处理文件夹中的 PDF 文件" },
+      });
+    });
+
+    // Click 重新生成
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("regenerate-btn"));
+    })
+
+    // Update the mock list before saving to simulate persisting the update
+    // The onDraftUpdated callback updates local state — it replaces the existing
+    // draft with the updated version, it does NOT add a new one.
+    const updatedSkill: SkillDefinition = {
+      ...draftSkill,
+      name: "PDF 批量处理",
+      description: "批量处理文件夹中的 PDF 文件",
+      category: "文件处理",
+    };
+    skillsAfterSave = [...defaultMockSkills, updatedSkill];
+
+    // Click 保存修改
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("save-draft-update-btn"));
+    });
+
+    // Completed state
+    expect(screen.getByText("修改已保存")).toBeDefined();
+
+    // Click 返回技能中心 → goes back to AI 工作流 Level 2 category workspace
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // We're at AI 工作流 Level 2 — click back to return to hub (Level 1)
+    const backButtons = screen.getAllByRole("button", { name: "返回技能中心" });
+    await act(async () => {
+      fireEvent.click(backButtons[0]);
+    });
+
+    // Now at hub — navigate to 文件处理 where the updated draft now lives
+    await navigateTo("文件处理");
+
+    // Only one "PDF 批量处理" skill — no duplicate
+    const pdfHeadings = screen.getAllByRole("heading").filter(
+      (h) => h.textContent === "PDF 批量处理",
+    );
+    expect(pdfHeadings.length).toBe(1);
+
+    // Original draft name should not appear
+    expect(screen.queryByText("不重复测试")).toBeNull();
+
+    // No project creation
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("returning without save does not duplicate Skill", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_return_no_save",
+      name: "返回不保存测试",
+      description: "整理会议录音，提取关键信息",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open draft
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Enter edit mode and change request
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "批量处理文件夹中的 PDF 文件" },
+      });
+    });
+
+    // Click 返回技能中心 without saving
+    // The edit workspace has two buttons with this name: one small link with aria-label,
+    // and one with data-testid="back-to-skill-center-btn". Use the data-testid one.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("back-to-skill-center-btn"));
+    });
+
+    // Back at AI 工作流 — original draft still present unchanged
+    expect(screen.getByText("返回不保存测试")).toBeDefined();
+
+    // Only one "返回不保存测试" skill
+    const draftHeadings = screen.getAllByRole("heading").filter(
+      (h) => h.textContent === "返回不保存测试",
+    );
+    expect(draftHeadings.length).toBe(1);
+
+    // No project creation
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("no Runtime execution or project creation occurs during edit/regenerate/save flow", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_no_exec_flow",
+      name: "无执行测试",
+      description: "把 Markdown 文件转成 Word 文档",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Open draft
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Enter edit mode
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("continue-edit-btn"));
+    });
+
+    // Edit request
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      fireEvent.change(textarea, {
+        target: { value: "把 Markdown 文件转换为 Word 文档" },
+      });
+    });
+
+    // Regenerate
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("regenerate-btn"));
+    });
+
+    // Save
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("save-draft-update-btn"));
+    });
+
+    // Return to hub
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // Verify no IPC execution or project creation occurred
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+    expect(mockUpdateFormData).not.toHaveBeenCalled();
+    expect(mockUpdateLastUsed).not.toHaveBeenCalled();
+    expect(mockSaveAiAnalysis).not.toHaveBeenCalled();
+
+    // Verify no Runtime execution related calls
+    // (skill list was called, but that's data loading, not execution)
+    expect(mockList).toHaveBeenCalled();
   });
 });
