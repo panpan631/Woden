@@ -83,11 +83,18 @@ vi.mock("docx", () => {
       this._rows = opts.rows;
     }
   }
+  class MockImageRun {
+    _opts: Record<string, unknown>;
+    constructor(opts: Record<string, unknown>) {
+      this._opts = opts;
+    }
+  }
   return {
     Document: mockDocument,
     Packer: { toBuffer: mockPackerToBuffer },
     Paragraph: MockParagraph,
     TextRun: MockTextRun,
+    ImageRun: MockImageRun,
     TableCell: MockTableCell,
     TableRow: MockTableRow,
     // Note: executor imports `Table as DocxTable` from "docx"
@@ -451,7 +458,7 @@ describe("executeMarkdownToWord", () => {
       outputFileName: "../evil/output.docx",
     });
     expect(result.success).toBe(false);
-    expect(result.blockedReason).toContain("不能包含这些字符");
+    expect(result.blockedReason).toContain("文件名不能包含");
   });
 
   it("produces real .docx output when docx package works", async () => {
@@ -789,5 +796,266 @@ describe("MarkdownToWordWorkspace UX stabilization", () => {
     // Does NOT call shell.openPath or child_process from renderer
     expect(content).not.toContain("shell.openPath");
     expect(content).not.toContain("require('child_process')");
+  });
+});
+
+// ── Image UX message tests ──────────────────────────────────────────────────
+
+describe("image UX messages — no long absolute paths, no fake URL paths", () => {
+  beforeEach(() => {
+    mockAccess.mockReset();
+    mockReadFile.mockReset();
+    mockWriteFile.mockReset();
+    mockMkdir.mockReset();
+    mockPackerToBuffer.mockReset();
+  });
+
+  it("network image URL is not resolved as local path — warns with 当前版本暂不支持网络图片", async () => {
+    // input exists, output doesn't exist
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input file exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Test\n\n![x](https://example.com/runtime.png)\n\nBody text.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imageStats).toHaveLength(1);
+    expect(result.imageStats![0].embedded).toBe(false);
+    // Must NOT contain joined fake local paths like "https:\example.com\runtime.png"
+    expect(result.imageStats![0].path).toBe("https://example.com/runtime.png");
+    expect(result.imageStats![0].userFacingMessage).toContain("当前版本暂不支持网络图片");
+    expect(result.imageStats![0].userFacingMessage).toContain("runtime.png");
+    // Warning must use userFacingMessage, not long absolute path
+    const warningText = result.warnings.join(" ");
+    expect(warningText).toContain("当前版本暂不支持网络图片");
+    expect(warningText).toContain("runtime.png");
+    // Must NOT contain fake resolved paths
+    expect(warningText).not.toContain("https:\\\\");
+    expect(warningText).not.toContain("https:\\");
+  });
+
+  it("missing local image — warns with 未找到图片: runtime.png", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Title\n\n![x](./assets/runtime.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+    // readFile for the image itself throws ENOENT (image file doesn't exist)
+    mockReadFile.mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imageStats).toHaveLength(1);
+    expect(result.imageStats![0].embedded).toBe(false);
+    expect(result.imageStats![0].userFacingMessage).toContain("未找到图片");
+    expect(result.imageStats![0].userFacingMessage).toContain("runtime.png");
+    // Must NOT contain long absolute path
+    expect(result.imageStats![0].userFacingMessage).not.toContain("/workspace/assets/");
+    // Warning must use userFacingMessage
+    const warningText = result.warnings.join(" ");
+    expect(warningText).toContain("未找到图片");
+    expect(warningText).toContain("runtime.png");
+    expect(warningText).not.toContain("/workspace/assets/runtime.png");
+  });
+
+  it("outside-boundary image — warns with 图片超出允许目录范围: runtime.png", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    // The image uses an absolute path outside /workspace
+    // Use an absolute path that starts with /outside (does not start with /workspace)
+    const markdownContent = "# Title\n\n![x](/outside/runtime.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+
+    // With the mock resolve(), /outside/runtime.png (starts with /) → /outside/runtime.png
+    // Input dir is /workspace, so /outside/runtime.png is outside the boundary
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imageStats).toHaveLength(1);
+    expect(result.imageStats![0].embedded).toBe(false);
+    expect(result.imageStats![0].userFacingMessage).toContain("图片超出允许目录范围");
+    expect(result.imageStats![0].userFacingMessage).toContain("runtime.png");
+    // Must NOT contain long absolute path
+    expect(result.imageStats![0].userFacingMessage).not.toContain("/outside/runtime.png");
+    // Warnings use userFacingMessage
+    const warningText = result.warnings.join(" ");
+    expect(warningText).toContain("图片超出允许目录范围");
+    expect(warningText).toContain("runtime.png");
+  });
+
+  it("unsupported image format — warns with 暂不支持该图片格式: runtime.webp", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Title\n\n![x](./assets/runtime.webp)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imageStats).toHaveLength(1);
+    expect(result.imageStats![0].embedded).toBe(false);
+    expect(result.imageStats![0].userFacingMessage).toContain("暂不支持该图片格式");
+    expect(result.imageStats![0].userFacingMessage).toContain("runtime.webp");
+    // Must NOT contain long absolute path
+    expect(result.imageStats![0].userFacingMessage).not.toContain("/workspace/assets/");
+    // Warnings use userFacingMessage
+    const warningText = result.warnings.join(" ");
+    expect(warningText).toContain("暂不支持该图片格式");
+    expect(warningText).toContain("runtime.webp");
+  });
+
+  it("generic read failure — warns with 图片无法读取: runtime.png", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Title\n\n![x](./assets/runtime.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+    // readFile for the image throws a non-ENOENT error (e.g. permission denied)
+    mockReadFile.mockRejectedValueOnce(Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }));
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.imageStats).toHaveLength(1);
+    expect(result.imageStats![0].embedded).toBe(false);
+    expect(result.imageStats![0].userFacingMessage).toContain("图片无法读取");
+    expect(result.imageStats![0].userFacingMessage).toContain("runtime.png");
+    // Must NOT contain long absolute path
+    expect(result.imageStats![0].userFacingMessage).not.toContain("/workspace/assets/");
+    // Warnings use userFacingMessage
+    const warningText = result.warnings.join(" ");
+    expect(warningText).toContain("图片无法读取");
+    expect(warningText).toContain("runtime.png");
+  });
+
+  it("image summary count still works — 0 已嵌入，N 跳过", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Title\n\n![x](https://example.com/a.png)\n![y](https://example.com/b.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    expect(result.imageStats).toHaveLength(2);
+    expect(result.imageStats!.filter((s) => s.embedded)).toHaveLength(0);
+    expect(result.imageStats!.filter((s) => !s.embedded)).toHaveLength(2);
+
+    const warningText = result.warnings.join(" ");
+    // Must contain summary count
+    expect(warningText).toContain("0 已嵌入");
+    expect(warningText).toContain("2 跳过");
+  });
+
+  it("warning cards do not expose long absolute paths for skipped images", async () => {
+    // This test verifies that no warning string contains long absolute paths
+    // like /workspace/... or C:\Users\... in the user-visible warnings
+    mockAccess
+      .mockResolvedValueOnce(undefined) // input exists
+      .mockRejectedValueOnce(new Error("ENOENT")); // output doesn't exist
+
+    const markdownContent = "# Title\n\n![x](https://example.com/img.png)\n![y](./nope.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+    // Second image read fails with ENOENT
+    mockReadFile.mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    // Check all user-facing messages for the absence of long absolute paths
+    for (const stat of result.imageStats!) {
+      if (stat.userFacingMessage) {
+        expect(stat.userFacingMessage).not.toMatch(/^\/[A-Za-z0-9_\/-]+/);
+        expect(stat.userFacingMessage).not.toMatch(/^[A-Z]:\\/);
+      }
+    }
+    // Warnings should only contain display-name-based messages
+    const warningText = result.warnings.join(" ");
+    expect(warningText).not.toContain("/workspace/");
+    expect(warningText).not.toContain("\\workspace\\");
+  });
+
+  it("warning text for network image uses basename/host, not raw URL", async () => {
+    mockAccess
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("ENOENT"));
+
+    const markdownContent = "# Title\n\n![x](https://cdn.example.com/path/to/image.png)\n\nEnd.";
+    mockReadFile.mockResolvedValueOnce(markdownContent);
+    mockDocument.mockImplementation(function (this: unknown) { return this; });
+    mockPackerToBuffer.mockResolvedValueOnce(Buffer.from("docx-data"));
+    mockMkdir.mockResolvedValueOnce(undefined);
+    mockWriteFile.mockResolvedValueOnce(undefined);
+
+    const result = await executeMarkdownToWord({
+      inputFilePath: "/workspace/test.md",
+      outputFileName: "output.docx",
+    });
+
+    const warningText = result.warnings.join(" ");
+    // Should show the filename part, not the full URL
+    expect(warningText).toContain("image.png");
+    // Should NOT contain the full URL raw
+    expect(warningText).not.toContain("https://cdn.example.com/path/to/image.png");
+    expect(warningText).not.toContain("cdn.example.com");
   });
 });

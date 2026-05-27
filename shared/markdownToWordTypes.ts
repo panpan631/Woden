@@ -25,6 +25,19 @@ export interface MarkdownToWordRequest {
   outputFolder?: string;
 }
 
+export interface MarkdownToWordImageStat {
+  /** Image file path from the markdown reference */
+  path: string;
+  /** Whether the image was successfully embedded */
+  embedded: boolean;
+  /** If not embedded, the reason */
+  skipReason?: string;
+  /** User-facing display name (basename for local, filename for URL) */
+  displayName?: string;
+  /** User-facing message shown in warning cards (no long absolute paths) */
+  userFacingMessage?: string;
+}
+
 export interface MarkdownToWordResult {
   /** Whether the operation succeeded */
   success: boolean;
@@ -44,4 +57,6 @@ export interface MarkdownToWordResult {
   summary: string;
   /** Non-fatal warnings or notes */
   warnings: string[];
+  /** Image embedding statistics */
+  imageStats?: MarkdownToWordImageStat[];
 }

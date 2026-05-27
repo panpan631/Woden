@@ -20,10 +20,17 @@
  * - Output location is visible before conversion via outputPreview
  * - Button states are clear: disabled → ready → loading → (summary resets)
  * - Summary view shows input, output, location, format, and "打开输出位置"
+ *
+ * Bugfixes (2026-05-27):
+ * - Non-.md drag/drop now shows inline error "请选择 .md 文件。"
+ * - Clear button resets selected file, name, error, and result state
+ * - Dropped .md file uses absolute path from Electron (webUtils.getPathForFile)
+ * - If Electron File.path is unavailable, shows user-friendly error
+ * - Missing file pre-check UX shows inline error with "重新选择" action
  */
 
-import { useCallback, useMemo, useState } from "react";
-import { ArrowLeft, FileText, CheckCircle, AlertTriangle, Loader, Shield, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ArrowLeft, FileText, CheckCircle, AlertTriangle, Loader, Shield, FolderOpen, ChevronDown, ChevronRight, Upload, X } from "lucide-react";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -62,6 +69,66 @@ function SafetyDetails() {
   );
 }
 
+// ── Drag/drop helpers ──────────────────────────────────────────────────────
+
+/**
+ * Checks if a dropped item is a .md file and returns its absolute path.
+ *
+ * Returns:
+ * - { path: string, error: null } — valid .md file, path is the absolute path
+ * - { path: null, error: "请选择 .md 文件。" } — non-.md file dropped
+ * - { path: null, error: "无法读取拖入文件路径，请使用选择文件按钮。" } — Electron File.path unavailable
+ * - { path: null, error: null } — nothing dropped
+ */
+function getDroppedFileInfo(dt: DataTransfer): { path: string | null; error: string | null } {
+  // Try files first (most reliable)
+  if (dt.files.length > 0) {
+    const file = dt.files[0];
+
+    // Check extension first
+    if (!file.name.toLowerCase().endsWith(".md")) {
+      return { path: null, error: "请选择 .md 文件。" };
+    }
+
+    // Try Electron File.path (available in Electron renderer via webUtils)
+    let filePath: string | undefined;
+    try {
+      // Use webUtils.getPathForFile if available (Electron >= 28)
+      if (typeof window.workspace.getPathForFile === "function") {
+        filePath = window.workspace.getPathForFile(file);
+      }
+    } catch {
+      // webUtils failed
+    }
+
+    // Fallback to the raw .path property
+    if (!filePath) {
+      filePath = (file as any).path;
+    }
+
+    if (!filePath) {
+      return {
+        path: null,
+        error: "无法读取拖入文件路径，请使用选择文件按钮。",
+      };
+    }
+
+    return { path: filePath, error: null };
+  }
+
+  // Fallback: check text/plain for pasted path
+  const text = dt.getData("text/plain");
+  if (text) {
+    const trimmed = text.trim();
+    if (!trimmed.toLowerCase().endsWith(".md")) {
+      return { path: null, error: "请选择 .md 文件。" };
+    }
+    return { path: trimmed, error: null };
+  }
+
+  return { path: null, error: null };
+}
+
 // ── Input step ──────────────────────────────────────────────────────────────
 
 interface InputFormProps {
@@ -74,6 +141,7 @@ interface InputFormProps {
   onOutputNameChange: (v: string) => void;
   onOutputFolderChange: (v: string) => void;
   onPickFile: () => void;
+  onClear: () => void;
   onPickOutputFolder: () => void;
   onSubmit: () => void;
 }
@@ -88,10 +156,59 @@ function InputForm({
   onOutputNameChange,
   onOutputFolderChange,
   onPickFile,
+  onClear,
   onPickOutputFolder,
   onSubmit,
 }: InputFormProps) {
+  const [dragOver, setDragOver] = useState(false);
+  const [dragError, setDragError] = useState<string | null>(null);
+  const dragCounter = useRef(0);
   const canSubmit = inputFile.trim().length > 0 && !executing;
+
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current++;
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setDragOver(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current--;
+    if (dragCounter.current === 0) {
+      setDragOver(false);
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragOver(false);
+      setDragError(null);
+      dragCounter.current = 0;
+
+      const info = getDroppedFileInfo(e.dataTransfer);
+
+      if (info.error) {
+        setDragError(info.error);
+        return;
+      }
+
+      if (info.path) {
+        onInputFileChange(info.path);
+      }
+    },
+    [onInputFileChange],
+  );
 
   // Compute default output path preview — product text, no raw tags
   const outputPreview = useMemo(() => {
@@ -109,32 +226,98 @@ function InputForm({
     return { folder, fileName: baseName };
   }, [inputFile, outputFolder, outputName]);
 
+  // Display name to show (last segment of path)
+  const displayFileName = useMemo(() => {
+    if (!inputFile.trim()) return "";
+    const parts = inputFile.replace(/\\/g, "/").split("/");
+    return parts[parts.length - 1] || inputFile;
+  }, [inputFile]);
+
   return (
     <div className="space-y-4">
-      {/* Markdown file picker */}
+      {/* Markdown file picker — with drag/drop zone */}
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-semibold text-zinc-600">
           选择 Markdown 文件 <span className="text-red-400">*</span>
         </label>
-        <div className="flex gap-2">
+        <div
+          onDragEnter={handleDragEnter}
+          onDragLeave={handleDragLeave}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          className={`relative flex gap-2 rounded-lg border-2 border-dashed transition-colors ${
+            dragOver
+              ? "border-emerald-400 bg-emerald-50"
+              : dragError
+                ? "border-red-300 bg-red-50"
+                : "border-zinc-200 bg-transparent"
+          } p-1`}
+        >
           <input
             type="text"
             value={inputFile}
-            onChange={(e) => onInputFileChange(e.target.value)}
-            placeholder="粘贴或选择 .md 文件路径"
+            onChange={(e) => {
+              setDragError(null);
+              onInputFileChange(e.target.value);
+            }}
+            placeholder="粘贴、选择或拖放 .md 文件"
             aria-label="Markdown 文件路径"
             className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-zinc-300 focus:ring-1 focus:ring-zinc-200"
           />
-          <button
-            type="button"
-            onClick={onPickFile}
-            className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-          >
-            选择文件
-          </button>
+          {inputFile.trim() ? (
+            <button
+              type="button"
+              onClick={onClear}
+              title="清除所选文件"
+              className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-500 hover:border-red-200"
+            >
+              <X size={12} />
+              清除
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onPickFile}
+              className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+            >
+              选择文件
+            </button>
+          )}
+          {/* Drag overlay indicator */}
+          {dragOver && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-emerald-50/80">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                <Upload size={14} />
+                释放以选择该文件
+              </span>
+            </div>
+          )}
         </div>
-        {inputFile && (
-          <p className="text-[10px] text-zinc-400 break-all">{inputFile}</p>
+
+        {/* Selected file display (with clear icon on the right) */}
+        {inputFile && displayFileName && (
+          <div className="flex items-center gap-1.5 rounded bg-zinc-50 px-2.5 py-1 border border-zinc-200">
+            <FileText size={12} className="shrink-0 text-zinc-400" />
+            <span className="flex-1 truncate text-[11px] text-zinc-600" title={inputFile}>
+              {displayFileName}
+            </span>
+            <button
+              type="button"
+              onClick={onClear}
+              className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-red-100 hover:text-red-500 transition-colors"
+              title="清除"
+            >
+              <X size={11} />
+            </button>
+          </div>
+        )}
+
+        {/* Drag/drop error — visible, inline, red */}
+        {dragError && (
+          <div className="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5">
+            <AlertTriangle size={11} className="mt-0.5 shrink-0 text-red-500" />
+            <p className="text-xs text-red-600">{dragError}</p>
+          </div>
         )}
       </div>
 
@@ -189,11 +372,26 @@ function InputForm({
         </div>
       )}
 
-      {/* Error */}
+      {/* Error (from submit or pre-check) */}
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0 text-red-500" />
-          <p className="text-xs text-red-600">{error}</p>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-red-600">{error}</p>
+            {/* Show "重新选择" action for missing file errors */}
+            {(error.includes("不存在") || error.includes("不存在")) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClear();
+                  void onPickFile();
+                }}
+                className="mt-1 inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-0.5 text-[10px] font-medium text-red-600 hover:bg-red-50 transition-colors"
+              >
+                重新选择
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -240,6 +438,7 @@ interface SummaryViewProps {
   warnings: string[];
   onReset: () => void;
   onRevealOutput: (path: string) => void;
+  onMissingFileReselect: () => void;
 }
 
 function SummaryView({
@@ -254,6 +453,7 @@ function SummaryView({
   warnings,
   onReset,
   onRevealOutput,
+  onMissingFileReselect,
 }: SummaryViewProps) {
   const outputDir = outputFile
     ? outputFile.split("/").slice(0, -1).join("/") || outputFile.split("\\").slice(0, -1).join("\\")
@@ -383,6 +583,19 @@ function SummaryView({
         </div>
       )}
 
+      {/* Missing file: show "重新选择" to go back and re-pick */}
+      {!success && blockedReason && blockedReason.includes("不存在") && (
+        <button
+          type="button"
+          onClick={() => {
+            onMissingFileReselect();
+          }}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+        >
+          重新选择
+        </button>
+      )}
+
       {/* Reset */}
       <button
         type="button"
@@ -424,6 +637,7 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
       const file = await window.workspace.pickMarkdownFile();
       if (file) {
         setInputFile(file);
+        setError(null);
       }
     } catch {
       // User cancelled — no-op
@@ -441,6 +655,16 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
       // User cancelled — no-op
     }
   }, []);
+
+  // ── Clear — resets all input state ─────────────────────────────────────
+  const handleClear = useCallback(() => {
+    setInputFile("");
+    setError(null);
+    setResult(null);
+    if (step === "summary") {
+      setStep("input");
+    }
+  }, [step]);
 
   // ── Submit — sends IPC request to main; no filesystem access from renderer ─
   const handleSubmit = useCallback(async () => {
@@ -467,6 +691,21 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
     setResult(null);
     setError(null);
   }, []);
+
+  // ── Missing file reselect — reset then open file picker ──────────────
+  const handleMissingFileReselect = useCallback(async () => {
+    handleReset();
+    // After reset, open the file picker dialog
+    try {
+      const file = await window.workspace.pickMarkdownFile();
+      if (file) {
+        setInputFile(file);
+        setError(null);
+      }
+    } catch {
+      // User cancelled — no-op
+    }
+  }, [handleReset]);
 
   // ── Reveal output in folder — uses main-owned showItemInFolder IPC ──────
   const handleRevealOutput = useCallback((filePath: string) => {
@@ -516,10 +755,14 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
               outputFolder={outputFolder}
               executing={step === "executing"}
               error={error}
-              onInputFileChange={setInputFile}
+              onInputFileChange={(v) => {
+                setError(null);
+                setInputFile(v);
+              }}
               onOutputNameChange={setOutputName}
               onOutputFolderChange={setOutputFolder}
               onPickFile={handlePickFile}
+              onClear={handleClear}
               onPickOutputFolder={handlePickOutputFolder}
               onSubmit={() => void handleSubmit()}
             />
@@ -568,8 +811,9 @@ export function MarkdownToWordWorkspace({ skill, onBack }: MarkdownToWordWorkspa
               blockedReason={result.blockedReason}
               summary={result.summary}
               warnings={result.warnings}
-              onReset={handleReset}
-              onRevealOutput={handleRevealOutput}
+            onReset={handleReset}
+            onRevealOutput={handleRevealOutput}
+            onMissingFileReselect={handleMissingFileReselect}
             />
           )}
         </div>
