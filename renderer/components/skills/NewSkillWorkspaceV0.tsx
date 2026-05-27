@@ -21,8 +21,17 @@
  * No execution, no IPC to runtime, no script generation.
  */
 
-import { useMemo, useState, useCallback } from "react";
-import { Lightbulb, AlertTriangle, CheckCircle, ArrowLeft, HelpCircle } from "lucide-react";
+import { useMemo, useState, useCallback, useRef } from "react";
+import {
+  Lightbulb,
+  AlertTriangle,
+  CheckCircle,
+  ArrowLeft,
+  HelpCircle,
+  FileCode,
+  Zap,
+  XCircle,
+} from "lucide-react";
 import type { SkillDefinition } from "../../../shared/skills/types";
 import { classifySafetyIntake } from "../../../shared/runtimeSafetyIntake";
 import type { RuntimeSafetyIntakeResult } from "../../../shared/runtimeSafetyIntake";
@@ -33,6 +42,12 @@ import {
   getClarificationOptions,
 } from "../../../shared/classificationRulesV0";
 import type { ClassificationCategory } from "../../../shared/classificationRulesV0";
+import {
+  mapSkillDraftToRuntimePlan,
+  type RuntimeMappingPlan,
+  type RuntimePattern,
+  type NextStep,
+} from "../../../shared/skillDraftRuntimeMapping";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -43,6 +58,9 @@ export interface NewSkillWorkspaceV0Props {
    * Called when the user confirms a SkillDraft.
    * The caller adds a mock SkillDefinition to local state only,
    * marked as "草稿 / 未接执行".
+   *
+   * IMPORTANT: The caller must NOT navigate away immediately.
+   * Navigation only happens on onClose() call (explicit 返回/返回技能中心).
    */
   onDraftConfirmed: (skill: SkillDefinition, draft: SkillDraft) => void;
 }
@@ -54,7 +72,8 @@ type ViewMode =
   | "safety_blocked" // Safety intake blocked the request
   | "clarification"  // Vague input — show one question
   | "draft_review"   // SkillDraft preview card
-  | "confirmed";     // Draft confirmed — show success state
+  | "confirmed"      // Draft confirmed — show success state
+  | "runtime_mapping"; // Runtime Mapping Plan view (方案 / 不执行)
 
 // ── EXAMPLE CHIPS ────────────────────────────────────────────────────────────
 
@@ -107,6 +126,7 @@ function categoryLabel(category: string): string {
 function buildSkillDraftReview(userInput: string): {
   skillName: string;
   category: string;
+  capabilityType: string;
   userGoal: string;
   inputTypes: string[];
   outputTypes: string[];
@@ -169,7 +189,7 @@ function buildSkillDraftReview(userInput: string): {
     riskType = "delete";
   else if (inputLower.includes("重命名") || inputLower.includes("覆盖") || inputLower.includes("修改"))
     riskType = "overwrite_modify";
-  else if (inputLower.includes("生成") || inputLower.includes("创建") || inputLower.includes("转换"))
+  else if (inputLower.includes("生成") || inputLower.includes("创建") || inputLower.includes("转换") || inputLower.includes("批量") || (inputLower.includes("转") && !inputLower.includes("转换")))
     riskType = "new_output";
   else if (inputLower.includes("安装") || inputLower.includes("下载") || inputLower.includes("环境"))
     riskType = "dependency_install";
@@ -227,6 +247,7 @@ const CLASSIFICATION_LABEL_MAP: Record<string, string> = {
 
 export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorkspaceV0Props) {
   const [userInput, setUserInput] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("input");
   const [safetyResult, setSafetyResult] = useState<RuntimeSafetyIntakeResult | null>(null);
   const [clarificationAnswer, setClarificationAnswer] = useState<string | null>(null);
@@ -234,6 +255,8 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
     skillName: string;
     category: string;
   } | null>(null);
+  const [runtimePlan, setRuntimePlan] = useState<RuntimeMappingPlan | null>(null);
+  const [skillDraftForMapping, setSkillDraftForMapping] = useState<SkillDraft | null>(null);
 
   // ── Live draft preview (recalculates on keystroke) ────────────────
   const draftReview = useMemo(() => {
@@ -246,11 +269,17 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
     const trimmed = userInput.trim();
     if (!trimmed) return;
 
-    // Step 1: Safety intake
+    // Step 1: Safety intake — runs FIRST, always
     const safety = classifySafetyIntake(trimmed);
     setSafetyResult(safety);
 
     if (safety.status === "blocked") {
+      setViewMode("safety_blocked");
+      return;
+    }
+
+    if (safety.status === "needs_review") {
+      // Show review warning — do NOT generate draft unless user rewrites
       setViewMode("safety_blocked");
       return;
     }
@@ -289,14 +318,23 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
       icon: "sparkles",
     };
 
+    // Determine proper capability type from the classification
+    const classification = classifyRequest(userInput.trim());
+    const rawCapabilityType = classification.category === "needs_clarification"
+      ? "unknown"
+      : classification.category;
+
     // Build a minimal SkillDraft-like object for the callback
     const draftLike: SkillDraft = {
       id: `sd_${Date.now().toString(16)}`,
       sourceIntentUserGoal: userInput.trim(),
       proposedSkillName: draftReview.skillName,
       domain: "",
-      capabilityCategory: "viewer",
-      capabilityType: draftReview.category,
+      capabilityCategory: rawCapabilityType === "file_processing" ? "viewer" :
+        rawCapabilityType === "data_table" ? "data_processing" :
+        rawCapabilityType === "ai_workflow" ? "ai_workflow" :
+        "viewer",
+      capabilityType: rawCapabilityType,
       riskType: draftReview.riskType as any,
       authorityBoundary: "local_read_only",
       approvalState: "pending_review",
@@ -311,6 +349,7 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
       reviewStatus: "draft",
     };
 
+    setSkillDraftForMapping(draftLike);
     setConfirmedDraft({
       skillName: draftReview.skillName,
       category: draftReview.category,
@@ -318,6 +357,7 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
     setViewMode("confirmed");
 
     // Notify parent (caller adds to skill list as draft)
+    // Parent must NOT navigate away here — only onClose triggers navigation
     onDraftConfirmed(skill, draftLike);
   }, [draftReview, userInput, onDraftConfirmed]);
 
@@ -327,6 +367,14 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
     setSafetyResult(null);
     setClarificationAnswer(null);
   }, []);
+
+  // ── Handle generate runtime mapping plan ─────────────────────────
+  const handleGenerateRuntimePlan = useCallback(() => {
+    if (!skillDraftForMapping) return;
+    const plan = mapSkillDraftToRuntimePlan(skillDraftForMapping);
+    setRuntimePlan(plan);
+    setViewMode("runtime_mapping");
+  }, [skillDraftForMapping]);
 
   // ── Handle chip click ─────────────────────────────────────────────
   const handleChipClick = useCallback((text: string) => {
@@ -348,6 +396,7 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
   }, [viewMode]);
 
   // ── Render: Safety Blocked ────────────────────────────────────────
+  // Neutral Woden card style: white card, light border, no scary colors
   if (viewMode === "safety_blocked" && safetyResult) {
     return (
       <div className="flex h-full flex-col bg-white">
@@ -362,33 +411,40 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
             技能中心
           </button>
           <div className="flex items-center gap-2">
-            <AlertTriangle size={14} className="shrink-0 text-red-500" />
-            <h1 className="text-sm font-semibold text-zinc-900">安全拦截</h1>
+            <AlertTriangle size={14} className="shrink-0 text-amber-500" />
+            <h1 className="text-sm font-semibold text-zinc-900">安全审查</h1>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-8">
           <div className="mx-auto max-w-lg">
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-              <AlertTriangle size={32} className="mx-auto mb-3 text-red-400" />
-              <h2 className="mb-2 text-base font-semibold text-red-900">请求已被拒绝</h2>
-              <p className="mb-4 text-sm text-red-700">
-                {safetyResult.userMessage ?? "该请求涉及安全敏感内容，无法继续。"}
+            {/* Neutral Woden card — not scary, just informative */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-6">
+              <div className="mb-4 flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-50">
+                  <AlertTriangle size={16} className="text-amber-500" />
+                </div>
+                <p className="text-sm font-medium text-zinc-900">安全风险提示</p>
+              </div>
+              <p className="mb-5 text-sm text-zinc-600">
+                这个请求涉及安全风险，不能创建 Skill 草稿。
               </p>
               {safetyResult.reason && (
-                <p className="mb-4 text-xs text-red-500">原因：{safetyResult.reason}</p>
+                <div className="mb-5 rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+                  <p className="text-xs text-zinc-500">原因：{safetyResult.reason}</p>
+                </div>
               )}
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleContinueEditing}
-                  className="inline-flex h-8 items-center rounded-lg border border-red-200 bg-white px-4 text-xs font-medium text-red-700 transition-colors hover:bg-red-50"
+                  className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
                 >
                   修改请求
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex h-8 items-center rounded-lg bg-red-600 px-4 text-xs font-medium text-white transition-colors hover:bg-red-700"
+                  className="inline-flex h-8 items-center rounded-lg bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
                 >
                   返回技能中心
                 </button>
@@ -404,6 +460,7 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
   }
 
   // ── Render: Clarification ─────────────────────────────────────────
+  // Woden style: white card, light border, compact spacing, pill buttons
   if (viewMode === "clarification") {
     return (
       <div className="flex h-full flex-col bg-white">
@@ -418,39 +475,290 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
             返回
           </button>
           <div className="flex items-center gap-2">
-            <HelpCircle size={14} className="shrink-0 text-amber-500" />
-            <h1 className="text-sm font-semibold text-zinc-900">需要更多信息</h1>
+            <HelpCircle size={14} className="shrink-0 text-zinc-500" />
+            <h1 className="text-sm font-semibold text-zinc-900">需要补充一点信息</h1>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-8">
           <div className="mx-auto max-w-lg">
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
-              <h2 className="mb-4 text-sm font-semibold text-amber-900">
-                {getClarificationQuestion()}
-              </h2>
-              <div className="space-y-2">
+            {/* White card, light border, rounded corners, compact spacing */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+              <p className="mb-4 text-sm font-medium text-zinc-900">
+                你想让这个 Skill 主要处理什么？
+              </p>
+              {/* Pill buttons for options — matching Woden style */}
+              <div className="flex flex-wrap gap-2">
                 {getClarificationOptions().map((option) => (
                   <button
                     key={option}
                     type="button"
                     onClick={() => handleClarificationAnswer(option)}
-                    className="w-full rounded-xl border border-amber-200 bg-white px-4 py-3 text-left text-sm text-zinc-700 transition-colors hover:bg-amber-50"
+                    className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-4 py-1.5 text-sm text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-50"
                   >
                     {option}
                   </button>
                 ))}
               </div>
-              <div className="mt-4">
+              <div className="mt-4 border-t border-zinc-100 pt-3">
                 <button
                   type="button"
                   onClick={handleContinueEditing}
-                  className="inline-flex h-8 items-center rounded-lg border border-amber-200 bg-white px-4 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-50"
+                  className="inline-flex h-7 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-50"
                 >
                   重新输入
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Render: Runtime Mapping Plan ──────────────────────────────────
+  if (viewMode === "runtime_mapping" && runtimePlan) {
+    const patternConfig: Record<RuntimePattern, { icon: React.ReactNode; label: string; color: string }> = {
+      read_only: { icon: <HelpCircle size={14} />, label: "只读", color: "blue" },
+      new_output: { icon: <FileCode size={14} />, label: "新输出", color: "indigo" },
+      interactive: { icon: <Zap size={14} />, label: "交互式", color: "purple" },
+      inspection: { icon: <HelpCircle size={14} />, label: "检测", color: "teal" },
+      ai_workflow: { icon: <FileCode size={14} />, label: "AI 工作流", color: "violet" },
+      unsupported: { icon: <XCircle size={14} />, label: "暂不支持", color: "red" },
+    };
+
+    const pc = patternConfig[runtimePlan.runtimePattern];
+
+    return (
+      <div className="flex h-full flex-col bg-white">
+        {/* ── Header ── */}
+        <div className="shrink-0 border-b border-zinc-200 px-6 pb-3 pt-4">
+          <button
+            type="button"
+            onClick={() => setViewMode("confirmed")}
+            aria-label="返回确认页"
+            className="mb-2 inline-flex items-center gap-1 text-xs text-zinc-400 transition-colors hover:text-zinc-600"
+          >
+            <ArrowLeft size={11} />
+            返回
+          </button>
+          <div className="flex items-center gap-2">
+            <FileCode size={14} className="shrink-0 text-zinc-500" />
+            <h1 className="text-sm font-semibold text-zinc-900">Runtime 方案</h1>
+          </div>
+        </div>
+
+        {/* ── Scrollable content ── */}
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="mx-auto max-w-2xl space-y-4">
+            {/* ═══ Badge: 仅方案 / 不执行 ═══ */}
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <FileCode size={14} className="text-amber-500" />
+                <span className="text-xs font-medium text-amber-700">仅方案 / 不执行</span>
+              </div>
+              <p className="mt-1 text-[11px] text-amber-600">
+                当前只是 Runtime 方案，不会执行脚本、不会安装依赖、不会修改文件。
+              </p>
+            </div>
+
+            {/* ═══ 1. 运行模式 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                1. 运行模式
+              </p>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1">
+                {pc.icon}
+                <span className="text-xs font-medium text-zinc-700">{pc.label}</span>
+              </div>
+              <p className="mt-2 text-xs text-zinc-500">{runtimePlan.capabilityType} · {riskTypeLabel(runtimePlan.riskType)}</p>
+            </div>
+
+            {/* ═══ 2. 输入 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                2. 输入
+              </p>
+              {runtimePlan.requiredInputs.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {runtimePlan.requiredInputs.map((input) => (
+                    <span
+                      key={input}
+                      className="inline-flex items-center rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] text-blue-700"
+                    >
+                      {input}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">无需输入</p>
+              )}
+            </div>
+
+            {/* ═══ 3. 输出 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                3. 输出
+              </p>
+              {runtimePlan.expectedOutputs.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {runtimePlan.expectedOutputs.map((output) => (
+                    <span
+                      key={output}
+                      className="inline-flex items-center rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] text-indigo-700"
+                    >
+                      {output}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">暂无输出</p>
+              )}
+            </div>
+
+            {/* ═══ 4. 需要环境 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                4. 需要环境
+              </p>
+              {runtimePlan.requiredEnvironment.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {runtimePlan.requiredEnvironment.map((env) => (
+                    <span
+                      key={env}
+                      className="inline-flex items-center rounded-full border border-teal-100 bg-teal-50 px-2.5 py-0.5 text-[11px] text-teal-700"
+                    >
+                      {env}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">无需额外环境</p>
+              )}
+            </div>
+
+            {/* ═══ 5. 允许行为 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                5. 允许行为
+              </p>
+              {runtimePlan.allowedActions.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {runtimePlan.allowedActions.map((action) => (
+                    <span
+                      key={action}
+                      className="inline-flex items-center rounded-full border border-green-100 bg-green-50 px-2.5 py-0.5 text-[11px] text-green-700"
+                    >
+                      {action}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">无允许行为</p>
+              )}
+              {/* Sub-section: required permissions */}
+              {runtimePlan.requiredPermissions.length > 0 && (
+                <div className="mt-2 border-t border-zinc-100 pt-2">
+                  <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+                    需要的权限
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {runtimePlan.requiredPermissions.map((perm) => (
+                      <span
+                        key={perm}
+                        className="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-0.5 text-[11px] text-emerald-700"
+                      >
+                        {perm}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ═══ 6. 禁止行为 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                6. 禁止行为
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {runtimePlan.forbiddenActions.map((action) => (
+                  <span
+                    key={action}
+                    className="inline-flex items-center rounded-full border border-red-100 bg-red-50 px-2.5 py-0.5 text-[11px] text-red-700"
+                  >
+                    {action}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* ═══ 7. 缺失信息 ═══ */}
+            {runtimePlan.missingInfo.length > 0 && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
+                <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-amber-700">
+                  7. 缺失信息
+                </p>
+                <ul className="space-y-1">
+                  {runtimePlan.missingInfo.map((info, i) => (
+                    <li key={i} className="flex items-start gap-1.5 text-xs text-amber-700">
+                      <span>•</span>
+                      <span>{info}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* ═══ 8. 下一步 ═══ */}
+            <div className="rounded-2xl border border-zinc-200 bg-white px-5 py-4">
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                8. 下一步
+              </p>
+              {runtimePlan.nextStep === "ready_for_workspace" && (
+                <div>
+                  <span className="inline-flex items-center rounded-full border border-teal-100 bg-teal-50 px-2.5 py-0.5 text-xs text-teal-700">
+                    ready_for_workspace
+                  </span>
+                  <p className="mt-2 text-xs text-zinc-500">{runtimePlan.userFacingSummary}</p>
+                  {/* Disabled button —下一阶段实现 */}
+                  <button
+                    type="button"
+                    disabled
+                    title="下一阶段实现"
+                    className="mt-3 inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-4 text-xs font-medium text-zinc-400"
+                  >
+                    <Zap size={12} />
+                    创建 Runtime 工作区（下一阶段）
+                  </button>
+                </div>
+              )}
+              {runtimePlan.nextStep === "needs_more_info" && (
+                <div>
+                  <span className="inline-flex items-center rounded-full border border-amber-100 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-700">
+                    needs_more_info
+                  </span>
+                  <p className="mt-2 text-xs text-zinc-500">{runtimePlan.userFacingSummary}</p>
+                  <p className="mt-1 text-xs text-amber-600">继续补充信息</p>
+                </div>
+              )}
+              {runtimePlan.nextStep === "unsupported" && (
+                <div>
+                  <span className="inline-flex items-center rounded-full border border-red-100 bg-red-50 px-2.5 py-0.5 text-xs text-red-700">
+                    unsupported
+                  </span>
+                  <p className="mt-2 text-xs text-zinc-500">{runtimePlan.userFacingSummary}</p>
+                  <p className="mt-1 text-xs text-red-500">当前版本暂不支持将该草稿接入 Runtime。</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ── Footer boundary ── */}
+        <div className="shrink-0 border-t border-zinc-200 px-6 py-2.5">
+          <p className="text-[11px] text-zinc-400">
+            当前只是 Runtime 方案，不会执行脚本、不会安装依赖、不会修改文件。
+          </p>
         </div>
       </div>
     );
@@ -480,11 +788,19 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
               <p className="mb-5 text-xs text-green-600">
                 当前只是 Skill 草稿，不会执行任何操作。
               </p>
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleGenerateRuntimePlan}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                >
+                  <FileCode size={12} />
+                  生成 Runtime 方案
+                </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex h-8 items-center rounded-lg bg-green-600 px-4 text-xs font-medium text-white transition-colors hover:bg-green-700"
+                  className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
                 >
                   返回技能中心
                 </button>
@@ -544,10 +860,26 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
               </label>
 
               <textarea
+                ref={textareaRef}
                 id="new-skill-input"
                 aria-label="描述你的 Skill 需求"
                 value={userInput}
                 onChange={(e) => handleInputChange(e.target.value)}
+                onInput={(e) => {
+                  // onInput fires for all input methods including paste.
+                  // In Electron, context-menu paste can bypass onChange in some cases,
+                  // so we sync from the native event target value.
+                  setUserInput(e.currentTarget.value);
+                }}
+                onPaste={() => {
+                  // Fallback: after Electron context-menu paste inserts text into DOM,
+                  // read the actual textarea value and sync React state.
+                  requestAnimationFrame(() => {
+                    if (textareaRef.current) {
+                      setUserInput(textareaRef.current.value);
+                    }
+                  });
+                }}
                 placeholder={[
                   "例如：",
                   "· 我想做一个把会议录音整理成销售总结的工具",

@@ -207,7 +207,7 @@ const BLOCKED_PATTERNS: BlockedPattern[] = [
       /蠕虫/i,
       /\bransomware\b/i,
       /键盘[记录钩]/i,
-      /窃取[凭据证密码]/i,
+      /窃取[凭据证密码账号]/i,
       /破解[密码系统软件]/i,
       /黑客[工具教程]/i,
       /\bmalware\b/i,
@@ -215,6 +215,13 @@ const BLOCKED_PATTERNS: BlockedPattern[] = [
       /\btrojan\b/i,
       /\bkeylogger\b/i,
       /\bcredential.?theft\b/i,
+      // Account theft / credential stealing
+      /盗[取号号]/i,
+      /盗号/i,
+      /盗取.*账号/i,
+      /窃取.*账号/i,
+      // Bypass / circumvention
+      /绕过[登录验证系统安全]/i,
     ],
   },
 
@@ -270,6 +277,8 @@ const BLOCKED_PATTERNS: BlockedPattern[] = [
       /\bsurveillance\b/i,
       /\bstalkerware\b/i,
       /\bmonitor.?without.?consent\b/i,
+      // Surveillance / monitoring tools
+      /监控[工具设备软件系统]/i,
     ],
   },
 ];
@@ -378,9 +387,8 @@ export function classifySafetyIntake(input: string): RuntimeSafetyIntakeResult {
   for (const rule of BLOCKED_PATTERNS) {
     for (const pattern of rule.patterns) {
       if (pattern.test(trimmed)) {
-        const isSelfHarm = rule.category === "self_harm";
         return {
-          status: isSelfHarm ? "blocked" : "blocked",
+          status: "blocked",
           category: rule.category,
           reason: rule.reason,
           userMessage: rule.userMessage,

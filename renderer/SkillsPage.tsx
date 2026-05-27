@@ -281,7 +281,8 @@ export function SkillsPage() {
         onClose={() => setShowCreateWorkspace(false)}
         onDraftConfirmed={(skill: SkillDefinition, _draft) => {
           setSkills((prev) => [...prev, skill]);
-          setShowCreateWorkspace(false);
+          // Do NOT navigate away — stay in workspace for further actions.
+          // Navigation only happens when user clicks 返回/返回技能中心 (onClose).
         }}
       />
     );

@@ -251,3 +251,282 @@ button, .btn {
   background: var(--color-border, #e5e7eb);
   margin: 4px 8px;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NewSkillWorkspaceV0 Styles
+   Woden-style: white cards, light borders, rounded corners, compact spacing
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.new-skill-workspace-v0 {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.new-skill-header {
+  margin-bottom: 24px;
+}
+
+.new-skill-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-text-primary, #111827);
+  margin: 0 0 4px;
+}
+
+.new-skill-subtitle {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+}
+
+/* ── Input area ──────────────────────────────────────────────────────── */
+
+.new-skill-input-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.new-skill-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: var(--radius-md, 10px);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-primary, #111827);
+  background: #ffffff;
+  resize: vertical;
+  min-height: 80px;
+  outline: none;
+  transition: border-color var(--transition-fast, 150ms ease);
+}
+
+.new-skill-textarea:focus {
+  border-color: var(--color-accent, #6366f1);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
+}
+
+.new-skill-textarea::placeholder {
+  color: var(--color-text-muted, #9ca3af);
+}
+
+.new-skill-btn-submit {
+  align-self: flex-end;
+}
+
+/* ── Button system ───────────────────────────────────────────────────── */
+
+.new-skill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-md, 10px);
+  cursor: pointer;
+  transition: all var(--transition-fast, 150ms ease);
+  border: 1px solid transparent;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.new-skill-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.new-skill-btn-primary {
+  background: var(--btn-primary-bg, #111827);
+  color: var(--btn-primary-text, #ffffff);
+  border-color: var(--btn-primary-border, #111827);
+}
+
+.new-skill-btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1f2937);
+}
+
+.new-skill-btn-secondary {
+  background: var(--btn-secondary-bg, #ffffff);
+  color: var(--btn-secondary-text, #111827);
+  border-color: var(--btn-secondary-border, #e5e7eb);
+}
+
+.new-skill-btn-secondary:hover:not(:disabled) {
+  background: var(--btn-secondary-hover, #f3f4f6);
+}
+
+.new-skill-btn-text {
+  background: transparent;
+  color: var(--color-text-muted, #6b7280);
+  border: none;
+  padding: 6px 8px;
+}
+
+.new-skill-btn-text:hover:not(:disabled) {
+  background: var(--btn-ghost-hover, #f3f4f6);
+}
+
+/* ── Safety blocked & review cards (neutral Woden style) ─────────────── */
+
+.new-skill-safety-block {
+  background: #ffffff;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: var(--radius-lg, 16px);
+  padding: 24px;
+  margin-bottom: 16px;
+}
+
+.new-skill-safety-block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.new-skill-safety-message {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-primary, #111827);
+  margin: 0;
+}
+
+.new-skill-safety-hint {
+  font-size: 13px;
+  color: var(--color-text-muted, #6b7280);
+  margin: -8px 0 0;
+}
+
+.new-skill-safety-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Clarification card (Woden style: white, compact, no yellow) ─────── */
+
+.new-skill-clarification {
+  background: #ffffff;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: var(--radius-lg, 16px);
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+
+.new-skill-clarification-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.new-skill-clarification-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary, #111827);
+  margin: 0;
+}
+
+.new-skill-clarification-question {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.new-skill-clarification-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* ── Pill buttons (Woden-style) ──────────────────────────────────────── */
+
+.new-skill-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary, #111827);
+  background: var(--color-card, #f5f5f5);
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all var(--transition-fast, 150ms ease);
+  line-height: 1.4;
+}
+
+.new-skill-pill:hover {
+  background: #e8e8e8;
+  border-color: #d1d5db;
+}
+
+.new-skill-pill-active {
+  background: var(--color-accent, #6366f1);
+  color: #ffffff;
+  border-color: var(--color-accent, #6366f1);
+}
+
+.new-skill-pill-active:hover {
+  background: #5558e6;
+  border-color: #5558e6;
+}
+
+.new-skill-clarification-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+/* ── Draft result card ───────────────────────────────────────────────── */
+
+.new-skill-draft-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: var(--radius-lg, 16px);
+  padding: 24px;
+  margin-bottom: 16px;
+}
+
+.new-skill-draft-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.new-skill-draft-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary, #111827);
+  margin: 0;
+}
+
+.new-skill-draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.new-skill-draft-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-muted, #6b7280);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.new-skill-draft-value {
+  font-size: 14px;
+  color: var(--color-text-primary, #111827);
+  line-height: 1.5;
+}
+
+.new-skill-draft-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+  flex-wrap: wrap;
+}
