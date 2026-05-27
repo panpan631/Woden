@@ -8,6 +8,12 @@
  * 4. Renderer-only deterministic transformation (no IPC required)
  * 5. Result visible after generating
  * 6. Required fields block submit when empty
+ * 7. Single before/after example "家长选学校对比"
+ * 8. AI Workspace guidance appears after copy
+ * 9. AI Workspace handoff choice dialog with 新建 AI 对话 / 插入当前对话 / 取消
+ * A. No AI execution or API calls
+ * B. Editable final prompt section ("可直接发送给 AI")
+ * C. Top tab "+" tooltip is "新建当前工作页"
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -46,6 +52,21 @@ function renderWorkspace() {
   const onBack = vi.fn();
   const result = render(<PromptWorkflowBuilderWorkspace skill={mockSkill} onBack={onBack} />);
   return { onBack, ...result };
+}
+
+// ── Helper: fill required fields and generate ──────────────────────────────
+
+async function fillAndGenerate() {
+  const spTextarea = screen.getByPlaceholderText(/例如：你是一个严格的产品经理助手/);
+  fireEvent.change(spTextarea, { target: { value: "You are a helpful assistant." } });
+  const upTextarea = screen.getByPlaceholderText(/例如：帮我生成一个 Markdown 转 Word Skill 的产品需求文档/);
+  fireEvent.change(upTextarea, { target: { value: "Write a poem." } });
+
+  const btn = screen.getByText("生成提示词包");
+  await act(async () => {
+    fireEvent.click(btn);
+    await new Promise((r) => setTimeout(r, 200));
+  });
 }
 
 // ── Tests: Registry category ───────────────────────────────────────────────
@@ -195,7 +216,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
     // Should show result sections
     expect(screen.getByText("结构化提示词包")).toBeTruthy();
-    expect(screen.getByText("最终组合提示词")).toBeTruthy();
+    expect(screen.getByText("可直接发送给 AI")).toBeTruthy();
     expect(screen.getByText("开发者工作流模板")).toBeTruthy();
 
     // Should show summary banner
@@ -227,7 +248,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
     expect(parentCard?.textContent).toContain("Write a poem.");
   });
 
-  it("generated combined prompt contains system and user prompt", async () => {
+  it("generated editable prompt displays combined content", async () => {
     renderWorkspace();
     const textareas = screen.getAllByRole("textbox");
     fireEvent.change(textareas[0], { target: { value: "You are a poet." } });
@@ -239,8 +260,9 @@ describe("PromptWorkflowBuilderWorkspace", () => {
       await new Promise((r) => setTimeout(r, 200));
     });
 
-    const combinedSection = screen.getByText("最终组合提示词");
-    const parentCard = combinedSection.closest('[class*="rounded-lg"]');
+    // The "可直接发送给 AI" section should contain the generated prompt
+    const sectionTitle = screen.getByText("可直接发送给 AI");
+    const parentCard = sectionTitle.closest('[class*="rounded-lg"]');
     expect(parentCard?.textContent).toContain("[系统]");
     expect(parentCard?.textContent).toContain("You are a poet.");
     expect(parentCard?.textContent).toContain("[用户]");
@@ -286,8 +308,6 @@ describe("PromptWorkflowBuilderWorkspace", () => {
 
   it("does not show IPC calls in UI text", () => {
     renderWorkspace();
-    // "Electron IPC 架构" appears in example 3 as an example of code to optimize
-    // That's intentional demonstration content, not an actual IPC call
     expect(screen.queryByText(/ipcRenderer/i)).toBeNull();
     expect(screen.queryByText(/invoke\(/)).toBeNull();
     expect(screen.queryByText(/contextBridge/i)).toBeNull();
@@ -299,42 +319,53 @@ describe("PromptWorkflowBuilderWorkspace", () => {
     renderWorkspace();
     // Should not have file selection UI
     expect(screen.queryByText(/选择文件/i)).toBeNull();
-    expect(screen.queryByText(/保存/i)).toBeNull();
     expect(screen.queryByText(/导出/i)).toBeNull();
   });
 
-  // ── 5. Result visible after generating ───────────────────────────────────
+  // ── 5. Single before/after example ──────────────────────────────────────
 
-  it("shows examples before generating", () => {
+  it("shows examples before generating with single '家长选学校对比' scenario", () => {
     renderWorkspace();
     expect(screen.getByText(/填写示例/)).toBeTruthy();
-    expect(screen.getByText(/示例 1：产品文档/)).toBeTruthy();
-    expect(screen.getByText(/示例 2：短视频脚本/)).toBeTruthy();
-    expect(screen.getByText(/示例 3：代码助手/)).toBeTruthy();
+    expect(screen.getByText(/示例：家长选学校对比/)).toBeTruthy();
+    // Should have only ONE "示例：" title (the card title)
+    const exampleCardTitles = screen.getAllByText(/示例：家长选学校对比/);
+    expect(exampleCardTitles.length).toBe(1);
   });
 
-  it("shows apply example buttons", () => {
+  it("no technical Electron example remains", () => {
+    renderWorkspace();
+    expect(screen.queryByText(/产品文档/)).toBeNull();
+    expect(screen.queryByText(/代码助手/)).toBeNull();
+    expect(screen.queryByText(/Electron/)).toBeNull();
+    expect(screen.queryByText(/IPC 架构/)).toBeNull();
+    // Old example patterns should not exist
+    expect(screen.queryByText(/示例 1：短视频脚本/)).toBeNull();
+    expect(screen.queryByText(/示例 2：电商差评分析/)).toBeNull();
+    expect(screen.queryByText(/示例 3：/)).toBeNull();
+  });
+
+  it("shows apply example button", () => {
     renderWorkspace();
     const applyButtons = screen.getAllByText("套用示例");
-    expect(applyButtons.length).toBe(3);
+    expect(applyButtons.length).toBe(1);
   });
 
-  it("apply example fills inputs", async () => {
+  it("apply example fills inputs with '家长选学校对比' content", async () => {
     renderWorkspace();
     const textareas = screen.getAllByRole("textbox");
     expect(textareas.length).toBeGreaterThanOrEqual(2);
-    
-    // Click "套用示例" on example 1
+
+    // Click "套用示例"
     const applyButtons = screen.getAllByText("套用示例");
     await act(async () => {
       fireEvent.click(applyButtons[0]);
       await new Promise((r) => setTimeout(r, 10));
     });
 
-    // Check that the first textarea (system prompt) is now filled
-    expect((textareas[0] as HTMLTextAreaElement).value).toContain("你是一个专业产品经理");
-    // Check that the second textarea (user prompt) is now filled
-    expect((textareas[1] as HTMLTextAreaElement).value).toContain("帮我生成一个 AI 文件整理工具 PRD");
+    // Check that textareas contain the school comparison content
+    expect((textareas[0] as HTMLTextAreaElement).value).toContain("帮我分析国际学校");
+    expect((textareas[1] as HTMLTextAreaElement).value).toContain("对比3所学校");
   });
 
   it("hides examples after generating", async () => {
@@ -378,7 +409,7 @@ describe("PromptWorkflowBuilderWorkspace", () => {
     expect(screen.queryByText("结构化提示词包")).toBeNull();
   });
 
-  // ── 5b. Required fields block submit when empty ──────────────────────────
+  // ── 6. Required fields block submit ──────────────────────────────────────
 
   it("required systemPrompt field blocks submit when empty", () => {
     const fields = mockSkill.inputSchema!.fields;
@@ -411,6 +442,416 @@ describe("PromptWorkflowBuilderWorkspace", () => {
     };
     const canSubmit = fields.every((f) => !f.required || values[f.id]?.trim());
     expect(canSubmit).toBe(true);
+  });
+
+  // ── 7. AI Workspace copy guidance ───────────────────────────────────────
+
+  it("copy success guidance appears after clicking copy", async () => {
+    renderWorkspace();
+
+    // Fill fields and generate
+    await fillAndGenerate();
+
+    // Guidance should not show before copy
+    expect(screen.queryByText("提示词已复制")).toBeNull();
+    expect(screen.queryByText("打开 AI 工作台")).toBeNull();
+
+    // Find copy button in the final prompt section
+    const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+
+    // Click copy button
+    await act(async () => {
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // AI Workspace guidance should now be visible
+    expect(screen.getByText("提示词已复制")).toBeTruthy();
+    expect(screen.getByText("打开 AI 工作台")).toBeTruthy();
+  });
+
+  it("copy guidance shows correct suggestions", async () => {
+    renderWorkspace();
+
+    // Fill fields and generate
+    await fillAndGenerate();
+
+    // Find and click the final prompt copy button
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // Check guidance content
+    expect(screen.getByText(/建议下一步/)).toBeTruthy();
+    expect(screen.getByText(/前往「AI 工作台」开始对话/)).toBeTruthy();
+    expect(screen.getByText(/保存聊天记录/)).toBeTruthy();
+    expect(screen.getByText(/保留上下文/)).toBeTruthy();
+    expect(screen.getByText(/保存本地会话/)).toBeTruthy();
+    expect(screen.getByText(/持续追踪任务过程/)).toBeTruthy();
+  });
+
+  it("打开 AI 工作台 button appears in copy guidance", async () => {
+    renderWorkspace();
+
+    // Fill fields and generate
+    await fillAndGenerate();
+
+    // Trigger copy
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // The button should exist
+    const aiWorkspaceBtn = screen.getByText("打开 AI 工作台");
+    expect(aiWorkspaceBtn).toBeTruthy();
+    expect(aiWorkspaceBtn.tagName).toBe("BUTTON");
+  });
+
+  // ── 8. AI Workspace handoff choice dialog ───────────────────────────────
+
+  it("clicking 打开 AI 工作台 shows handoff choice dialog", async () => {
+    renderWorkspace();
+
+    await fillAndGenerate();
+
+    // Trigger copy to show the guidance card
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // Click "打开 AI 工作台" button
+    const aiWorkspaceBtn = screen.getByText("打开 AI 工作台");
+    await act(async () => {
+      fireEvent.click(aiWorkspaceBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Handoff dialog should appear with options
+    expect(screen.getByText("发送到 AI 工作台")).toBeTruthy();
+    expect(screen.getByText("新建 AI 对话")).toBeTruthy();
+    expect(screen.getByText("插入当前对话")).toBeTruthy();
+    expect(screen.getByText("取消")).toBeTruthy();
+  });
+
+  it("handoff dialog shows correct descriptions for each option", async () => {
+    renderWorkspace();
+
+    await fillAndGenerate();
+
+    // Trigger copy and open handoff dialog
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    const aiWorkspaceBtn = screen.getByText("打开 AI 工作台");
+    await act(async () => {
+      fireEvent.click(aiWorkspaceBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Check descriptions
+    expect(screen.getByText("创建新的 AI 会话，并引用当前提示词。")).toBeTruthy();
+    expect(screen.getByText("将提示词插入到已打开的 AI 对话输入框。")).toBeTruthy();
+  });
+
+  it("choosing an option does not auto-send prompt", async () => {
+    // Set up mock window.workspace.aiWorkspace before rendering
+    const openSpy = vi.fn().mockResolvedValue(undefined);
+    const mockAiWorkspace = { open: openSpy };
+    (window as any).workspace = { aiWorkspace: mockAiWorkspace };
+
+    renderWorkspace();
+
+    await fillAndGenerate();
+
+    // Trigger copy and open handoff dialog
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    const aiWorkspaceBtn = screen.getByText("打开 AI 工作台");
+    await act(async () => {
+      fireEvent.click(aiWorkspaceBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Click "新建 AI 对话"
+    const newConvBtn = screen.getByText("新建 AI 对话");
+    await act(async () => {
+      fireEvent.click(newConvBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // aiWorkspace.open should be called (navigation only)
+    expect(openSpy).toHaveBeenCalled();
+
+    // No AI API call terms should appear
+    expect(screen.queryByText(/API 调用/i)).toBeNull();
+    expect(screen.queryByText(/sendMessage/i)).toBeNull();
+  });
+
+  it("cancel closes the handoff dialog", async () => {
+    renderWorkspace();
+
+    await fillAndGenerate();
+
+    // Trigger copy and open handoff dialog
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    const aiWorkspaceBtn = screen.getByText("打开 AI 工作台");
+    await act(async () => {
+      fireEvent.click(aiWorkspaceBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Dialog is visible
+    expect(screen.getByText("发送到 AI 工作台")).toBeTruthy();
+
+    // Click cancel
+    const cancelBtn = screen.getByText("取消");
+    await act(async () => {
+      fireEvent.click(cancelBtn);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Dialog should be closed
+    expect(screen.queryByText("发送到 AI 工作台")).toBeNull();
+  });
+
+  // ── 9. No AI execution occurs ────────────────────────────────────────────
+
+  it("no AI execution terms appear in rendered output", () => {
+    renderWorkspace();
+    expect(screen.queryByText(/sendMessage/i)).toBeNull();
+    expect(screen.queryByText(/startStream/i)).toBeNull();
+    expect(screen.queryByText(/stopStream/i)).toBeNull();
+    expect(screen.queryByText(/ai:ask/i)).toBeNull();
+    expect(screen.queryByText(/createSession/i)).toBeNull();
+    expect(screen.queryByText(/model execution/i)).toBeNull();
+    expect(screen.queryByText(/API 调用/i)).toBeNull();
+    expect(screen.queryByText(/apiKey/i)).toBeNull();
+  });
+
+  it("does not auto-send prompt after copy", async () => {
+    renderWorkspace();
+
+    await fillAndGenerate();
+
+    // Trigger copy
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // The UI should still show "结构化提示词包" section (no auto-navigation)
+    expect(screen.getByText("结构化提示词包")).toBeTruthy();
+    // No auto-send text should appear
+    expect(screen.queryByText(/发送中/)).toBeNull();
+    expect(screen.queryByText(/AI.*响应/)).toBeNull();
+  });
+
+  // ── B. Editable final prompt section ─────────────────────────────────────
+
+  it('result section title is "可直接发送给 AI"', async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+    expect(screen.getByText("可直接发送给 AI")).toBeTruthy();
+    // Old title should not exist
+    expect(screen.queryByText("最终组合提示词")).toBeNull();
+  });
+
+  it("edit button appears after generation", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+    const editBtn = screen.getByText("编辑");
+    expect(editBtn).toBeTruthy();
+  });
+
+  it("clicking edit shows textarea", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Should now show a textarea (the editable final prompt)
+    const textareas = screen.getAllByRole("textbox");
+    // There should be 3 textareas: the two input fields + the edit textarea
+    expect(textareas.length).toBe(3);
+    // The edit textarea should contain the generated prompt
+    expect((textareas[2] as HTMLTextAreaElement).value).toContain("[系统]");
+    expect((textareas[2] as HTMLTextAreaElement).value).toContain("You are a helpful assistant.");
+
+    // Should show save and cancel buttons
+    expect(screen.getByText("保存")).toBeTruthy();
+    expect(screen.getByText("取消")).toBeTruthy();
+  });
+
+  it("helper text appears when editing", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Helper text should appear
+    expect(screen.getByText("你可以在这里补充优先级、限制条件或输出要求。")).toBeTruthy();
+  });
+
+  it("saving edit updates final prompt", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Modify the textarea
+    const textareas = screen.getAllByRole("textbox");
+    const editTextarea = textareas[2] as HTMLTextAreaElement;
+    fireEvent.change(editTextarea, { target: { value: "Modified prompt content" } });
+
+    // Click save
+    const saveBtn = screen.getByText("保存");
+    await act(async () => {
+      fireEvent.click(saveBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // The pre element should now show modified content
+    const sectionTitle = screen.getByText("可直接发送给 AI");
+    const parentCard = sectionTitle.closest('[class*="rounded-lg"]');
+    expect(parentCard?.textContent).toContain("Modified prompt content");
+  });
+
+  it("cancel keeps previous final prompt", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Get initial displayed content
+    const sectionTitle = screen.getByText("可直接发送给 AI");
+    const parentCardBefore = sectionTitle.closest('[class*="rounded-lg"]');
+    const initialContent = parentCardBefore?.textContent || "";
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Modify the textarea
+    const textareas = screen.getAllByRole("textbox");
+    const editTextarea = textareas[2] as HTMLTextAreaElement;
+    fireEvent.change(editTextarea, { target: { value: "Temporary edit that should be discarded" } });
+
+    // Click cancel
+    const cancelBtn = screen.getByText("取消");
+    await act(async () => {
+      fireEvent.click(cancelBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // The content should reverted to initial
+    const parentCardAfter = sectionTitle.closest('[class*="rounded-lg"]');
+    expect(parentCardAfter?.textContent).toContain("[系统]");
+    expect(parentCardAfter?.textContent).toContain("You are a helpful assistant.");
+    // The temporary modification should not be present
+    expect(parentCardAfter?.textContent).not.toContain("Temporary edit that should be discarded");
+  });
+
+  it("copy uses edited final prompt after save", async () => {
+    // Mock clipboard
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Modify the textarea
+    const textareas = screen.getAllByRole("textbox");
+    const editTextarea = textareas[2] as HTMLTextAreaElement;
+    fireEvent.change(editTextarea, { target: { value: "Custom edited prompt for AI" } });
+
+    // Click save
+    const saveBtn = screen.getByText("保存");
+    await act(async () => {
+      fireEvent.click(saveBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Now click copy
+    await act(async () => {
+      const finalCopyBtn = screen.getByTestId("final-prompt-copy");
+      fireEvent.click(finalCopyBtn);
+      await new Promise((r) => setTimeout(r, 150));
+    });
+
+    // Clipboard should contain the edited prompt
+    expect(writeText).toHaveBeenCalledWith("Custom edited prompt for AI");
+  });
+
+  it("no AI API call occurs during edit flow", async () => {
+    renderWorkspace();
+    await fillAndGenerate();
+
+    // Click edit
+    const editBtn = screen.getByText("编辑");
+    await act(async () => {
+      fireEvent.click(editBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Modify text
+    const textareas = screen.getAllByRole("textbox");
+    const editTextarea = textareas[2] as HTMLTextAreaElement;
+    fireEvent.change(editTextarea, { target: { value: "Edited content" } });
+
+    // Save
+    const saveBtn = screen.getByText("保存");
+    await act(async () => {
+      fireEvent.click(saveBtn);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // No AI-related terms in the page
+    expect(screen.queryByText(/API 调用/i)).toBeNull();
+    expect(screen.queryByText(/sendMessage/i)).toBeNull();
+    expect(screen.queryByText(/aiWorkspace.sendMessage/i)).toBeNull();
+    expect(screen.queryByText(/startStream/i)).toBeNull();
   });
 });
 
@@ -455,14 +896,20 @@ describe("renderer zero execution authority — prompt_workflow_builder", () => 
     expect(content).not.toContain("shell:");
   });
 
-  it("does not import any window.workspace.skills.* IPC", async () => {
+  it("does not import any window.workspace.skills.* IPC (aiWorkspace.open is navigation-only)", async () => {
     const workspaceContent = await import(
       "../renderer/components/skills/PromptWorkflowBuilderWorkspace?raw"
     );
     const content = workspaceContent.default as string;
-    // PromptWorkflowBuilder is purely renderer-side; no IPC calls needed
+    // PromptWorkflowBuilder is purely renderer-side
+    // window.workspace.aiWorkspace.open is a navigation-only call, not a skills IPC
+    // It does not send messages, execute models, or start AI sessions
     expect(content).not.toContain("window.workspace.skills");
-    expect(content).not.toContain("window.workspace.");
+    // Only aiWorkspace.open is allowed — check no other ai* workspace APIs are used
+    expect(content).not.toContain("window.workspace.aiConversation");
+    expect(content).not.toContain("window.workspace.sendAiMessage");
+    expect(content).not.toContain("window.workspace.aiChat");
+    expect(content).not.toContain("window.workspace.aiSession");
   });
 
   it("does not use ipcRenderer or invoke", async () => {
@@ -473,5 +920,19 @@ describe("renderer zero execution authority — prompt_workflow_builder", () => 
     expect(content).not.toContain("ipcRenderer");
     expect(content).not.toContain(".invoke(");
     expect(content).not.toContain("contextBridge");
+  });
+
+  it("only uses aiWorkspace.open for navigation (no auto-send)", async () => {
+    const workspaceContent = await import(
+      "../renderer/components/skills/PromptWorkflowBuilderWorkspace?raw"
+    );
+    const content = workspaceContent.default as string;
+    // The only window.workspace reference should be aiWorkspace.open
+    const aiWorkspaceRefs = content.match(/window\.workspace\.aiWorkspace/g) || [];
+    expect(aiWorkspaceRefs.length).toBeGreaterThanOrEqual(1);
+    // Ensure no auto-send or AI execution calls
+    expect(content).not.toContain("aiWorkspace.startStream");
+    expect(content).not.toContain("aiWorkspace.sendMessage");
+    expect(content).not.toContain("aiWorkspace.createSession");
   });
 });

@@ -83,7 +83,7 @@ export function SkillTabBar({
       <button
         className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-1.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600"
         onClick={onAddProject}
-        title="新建标签页"
+        title="新建当前工作页"
       >
         <Plus size={14} />
       </button>
