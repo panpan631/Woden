@@ -95,6 +95,8 @@ export function SkillsPage() {
     useState<SkillRuntimePattern | null>(null);
   // true → Create Skill Workspace (AI capability intake)
   const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
+  // When set, reopens the existing draft Skill workspace (Step 1 reopen).
+  const [reopeningDraftSkill, setReopeningDraftSkill] = useState<SkillDefinition | null>(null);
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -198,6 +200,12 @@ export function SkillsPage() {
   }
 
   function handleOpenSkill(skill: SkillDefinition) {
+    // Step 1: Draft skills reopen in the New Skill workspace with restored content.
+    if (skill.id.startsWith("draft_")) {
+      setReopeningDraftSkill(skill);
+      return;
+    }
+
     const skillProjects = projects.filter((project) => project.skillId === skill.id);
 
     if (skillProjects.length === 0) {
@@ -272,6 +280,20 @@ export function SkillsPage() {
 
   function handleCreateSkill() {
     setShowCreateWorkspace(true);
+  }
+
+  // ── Reopen draft Skill workspace (Step 1 reopen) ─────────────────────
+  if (reopeningDraftSkill) {
+    const draftInput = reopeningDraftSkill.description ?? "";
+    return (
+      <NewSkillWorkspaceV0
+        reopenDraftUserInput={draftInput}
+        onClose={() => setReopeningDraftSkill(null)}
+        onDraftConfirmed={(skill: SkillDefinition, _draft) => {
+          setSkills((prev) => [...prev, skill]);
+        }}
+      />
+    );
   }
 
   // ── Create Skill Workspace (AI capability intake) ──────────────────────

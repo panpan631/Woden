@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SkillsPage } from "../renderer/SkillsPage";
 import { filterAndSortSkills, scoreSkillMatch } from "../renderer/components/skills/skillSearchMatcher";
 import { expandSearchQuery, normalizeSearchText } from "../renderer/components/skills/skillSearchNormalizer";
@@ -2174,5 +2174,145 @@ describe("SkillsPage", () => {
     });
 
     expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  // ── Step 1: Skill Edit/Reopen — Draft reopen ────────────────────────────
+
+  it("draft skill click reopens the New Skill workspace with original request restored", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_meeting_summary",
+      name: "会议录音销售总结",
+      description: "我想做一个把会议录音整理成销售总结的工具",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Navigate to AI 工作流 (draft classifies as hybrid → ai_workflow)
+    await navigateTo("AI 工作流");
+
+    // Draft skill name appears in the category workspace
+    expect(screen.getByText("会议录音销售总结")).toBeDefined();
+
+    // Open the skill — draft triggers reopen (via handleOpenSkill)
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Now in the New Skill workspace — textarea should be pre-filled with original input
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("我想做一个把会议录音整理成销售总结的工具");
+
+    // Integrated review should already be visible (viewMode starts as "review")
+    expect(screen.getByText("1. Skill 草稿摘要")).toBeDefined();
+    expect(screen.getByText("2. Runtime 方案摘要")).toBeDefined();
+    expect(screen.getByText("3. Runtime 输入面板预览")).toBeDefined();
+    expect(screen.getByText("4. 安全与执行边界")).toBeDefined();
+
+    // Verify no project creation was triggered (draft reopen is not a new project)
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("draft reopen restores integrated review — original request and sections visible", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_pdf_batch",
+      name: "PDF 批量处理",
+      description: "批量处理文件夹中的 PDF 文件",
+      category: "文件处理",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    // Draft classifies as file_pipeline → 文件处理 category
+    await navigateTo("文件处理");
+
+    // Draft skill visible — 4 cards now
+    expect(screen.getByText("PDF 批量处理")).toBeDefined();
+
+    // Click the draft card body (heading) to open the action dock
+    await act(async () => {
+      fireEvent.click(screen.getByRole("heading", { name: "PDF 批量处理" }));
+    });
+
+    // Click "打开" from the dock
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // Verify textarea content restored
+    const textarea = screen.getByTestId("new-skill-textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("批量处理文件夹中的 PDF 文件");
+
+    // Summary cards show the draft's original values — multiple elements may match
+    const nameElements = screen.getAllByText("PDF 批量处理");
+    expect(nameElements.length).toBeGreaterThanOrEqual(2);
+
+    // Back to Skill Center preserves state
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回技能中心" }));
+    });
+
+    // Back at 文件处理 category workspace — category heading visible
+    const fileProcessingElements = screen.getAllByText("文件处理");
+    expect(fileProcessingElements.length).toBeGreaterThanOrEqual(1);
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it("draft reopen does not trigger project creation or IPC execution", async () => {
+    const draftSkill: SkillDefinition = {
+      id: "draft_meeting_summary",
+      name: "会议录音销售总结",
+      description: "我想做一个把会议录音整理成销售总结的工具",
+      category: "AI 工作流",
+      version: "0.1.0",
+      kind: "ai-generated",
+      icon: "sparkles",
+    };
+
+    mockList.mockResolvedValue([...defaultMockSkills, draftSkill]);
+    mockProjectList.mockResolvedValue([]);
+
+    await act(async () => {
+      render(<SkillsPage />);
+    });
+
+    await navigateTo("AI 工作流");
+
+    // Click skill chip in Level 2 to open (via 打开 action)
+    const moreButton = screen.getByRole("button", { name: "更多操作" });
+    await act(async () => {
+      fireEvent.click(moreButton);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("打开"));
+    });
+
+    // No project create, no skillProjects IPC calls beyond list
+    expect(mockProjectCreate).not.toHaveBeenCalled();
+    expect(mockUpdateFormData).not.toHaveBeenCalled();
+    expect(mockUpdateLastUsed).not.toHaveBeenCalled();
+    expect(mockSaveAiAnalysis).not.toHaveBeenCalled();
   });
 });

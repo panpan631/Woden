@@ -76,6 +76,12 @@ export interface NewSkillWorkspaceV0Props {
    * Navigation only happens on onClose() call (explicit 返回/返回技能中心).
    */
   onDraftConfirmed: (skill: SkillDefinition, draft: SkillDraft) => void;
+  /**
+   * When provided, the workspace opens with this input text pre-filled
+   * and immediately shows the integrated review (reopen of an existing draft).
+   * No editing persistence — just restores the original workspace state.
+   */
+  reopenDraftUserInput?: string;
 }
 
 // ── View states ──────────────────────────────────────────────────────────────
@@ -396,10 +402,10 @@ function buildSummaryCards(result: IntegratedReviewResult): SummaryCard[] {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorkspaceV0Props) {
-  const [userInput, setUserInput] = useState("");
+export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUserInput }: NewSkillWorkspaceV0Props) {
+  const [userInput, setUserInput] = useState(reopenDraftUserInput ?? "");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("input");
+  const [viewMode, setViewMode] = useState<ViewMode>(reopenDraftUserInput ? "review" : "input");
   const [safetyResult, setSafetyResult] = useState<RuntimeSafetyIntakeResult | null>(null);
   const [completedInfo, setCompletedInfo] = useState<{
     skillName: string;
@@ -407,7 +413,9 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed }: NewSkillWorks
   } | null>(null);
 
   // ── Integrated review result (computed once on generate) ─────────
-  const [integratedResult, setIntegratedResult] = useState<IntegratedReviewResult | null>(null);
+  const [integratedResult, setIntegratedResult] = useState<IntegratedReviewResult | null>(
+    reopenDraftUserInput ? buildIntegratedReview(reopenDraftUserInput) : null,
+  );
 
   // ── Live draft preview (recalculates on keystroke) ────────────────
   const draftReview = useMemo(() => {
