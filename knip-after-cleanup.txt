@@ -1,0 +1,197 @@
+Unused files (26)
+main/platform/index.ts                                    
+main/platform/linux/appScanner.ts                         
+main/platform/linux/shellExecutor.ts                      
+main/platform/macos/appScanner.ts                         
+main/platform/macos/shellExecutor.ts                      
+main/platform/windows/appScanner.ts                       
+main/platform/windows/shellExecutor.ts                    
+main/services/vaultIndexer.ts                             
+preload/index.ts                                          
+renderer/components/ai/workspace/search/searchTypes.ts    
+renderer/components/ai/workspace/VaultReferencePicker.tsx 
+renderer/components/app/AppNoticeBanner.tsx               
+renderer/components/CrashLogViewer.tsx                    
+renderer/components/new-skill/classificationRulesV0.ts    
+renderer/components/new-skill/CreateSkillWorkspace.tsx    
+renderer/components/new-skill/NewSkillWorkspaceV0.tsx     
+renderer/components/skillDraft/index.ts                   
+renderer/components/skills/CategoryManagementPanel.tsx    
+renderer/components/skills/computeSkillRuntimeStatus.ts   
+renderer/components/skills/CreateSkillWorkspace.tsx       
+renderer/components/skills/runtimeRequirementReviewMock.ts
+renderer/components/skills/SkillBulkActionBar.tsx         
+renderer/components/skills/VaultContextSelector.tsx       
+renderer/components/ui/woden-action-bar.tsx               
+renderer/components/WorkspaceContextPanel.tsx             
+renderer/utils/skillDraftStore.ts                         
+Unused dependencies (1)
+pptxgenjs  package.json:31:6
+Unused devDependencies (4)
+electron-icon-builder  package.json:53:6
+png-to-ico             package.json:55:6
+rcedit                 package.json:57:6
+sharp                  package.json:58:6
+Unlisted binaries (1)
+tsx  package.json
+Unused exports (67)
+clearCustom                                repo  function  database/aiProviderRepository.ts:303:17                      
+clearAll                                   repo  function  database/skillProjectRepository.ts:212:17                    
+registerControlledRuntimeExecutionHandler        function  main/ipc/runtimeControlledExecutionHandler.ts:209:17         
+RUNTIME_CHANNELS                                           main/ipc/runtimeHandlers.ts:27:14                            
+getSkillProjectChannels                          function  main/ipc/skillProjectHandlers.ts:221:17                      
+resetAIContextManager                            function  main/services/ai/context.ts:205:17                           
+getMimeType                                      function  main/services/fileParser.ts:150:17                           
+createNewOutputFile                              function  main/services/runtimeNewOutputExecutor.ts:104:23             
+isEncryptionAvailable                            function  main/services/security/apiKeyStorage.ts:78:17                
+fillPromptTemplate                                         main/services/skillExecutor.ts:97:10                         
+isNewerVersion                                   function  main/services/updateChecker.ts:88:17                         
+compareVersions                                  function  main/services/updateChecker.ts:98:17                         
+sendToAiWorkspaceWindow                          function  main/windows/aiWorkspaceWindow.ts:121:17                     
+truncateSnippet                                  function  …nderer/components/ai/workspace/search/searchHelpers.ts:24:17
+highlightQuery                                   function  …nderer/components/ai/workspace/search/searchHelpers.ts:33:17
+SLASH_COMMANDS                                             renderer/components/ai/workspace/slash/slashCommands.ts:7:14 
+SkillDraftIssueListItem                          function  renderer/components/skillDraft/SkillDraftIssueList.tsx:56:17 
+patternShowsRuntimePreview                       function  renderer/components/skills/classifySkillPattern.ts:93:17     
+patternRequiresConfirmation                      function  renderer/components/skills/classifySkillPattern.ts:101:17    
+buildSystemEnhancementSuffix                     function  renderer/components/skills/promptEnhancer.ts:122:17          
+enhanceSystemPrompt                              function  renderer/components/skills/promptEnhancer.ts:156:17          
+enhanceUserPrompt                                function  renderer/components/skills/promptEnhancer.ts:166:17          
+blockedValidation                                          …components/skills/runtimeEnvironmentValidationMock.ts:137:14
+unknownValidation                                          …components/skills/runtimeEnvironmentValidationMock.ts:195:14
+getDefaultPipelineStages                         function  renderer/components/skills/RuntimePipelineStatus.tsx:35:17   
+createInteractivePreviewPayload                  function  renderer/components/skills/runtimePreviewPayloadMock.ts:46:17
+createFilePipelinePreviewPayload                 function  renderer/components/skills/runtimePreviewPayloadMock.ts:88:17
+createHybridPreviewPayload                       function  …nderer/components/skills/runtimePreviewPayloadMock.ts:170:17
+createLauncherPreviewPayload                     function  …nderer/components/skills/runtimePreviewPayloadMock.ts:252:17
+createBlockedPreviewPayload                      function  …nderer/components/skills/runtimePreviewPayloadMock.ts:313:17
+createReadOnlyPreviewPayload                     function  …nderer/components/skills/runtimePreviewPayloadMock.ts:383:17
+getDefaultRuntimeStatuses                        function  renderer/components/skills/RuntimeStatusCard.tsx:34:17       
+getDefaultRuntimeChecks                          function  renderer/components/skills/RuntimeStatusCheckCard.tsx:65:17  
+RISK_PRIORITY                                              renderer/components/skills/ScriptPreview.tsx:34:14           
+RISK_LABELS                                                renderer/components/skills/ScriptPreview.tsx:44:14           
+getSkillIconDescriptor                           function  renderer/components/skills/skillIconSystem.tsx:32:17         
+getBadgeContent                                  function  renderer/components/skills/SkillRuntimeStatusBadge.tsx:47:17 
+WodenBadge                                       function  renderer/components/ui/woden-badge.tsx:21:17                 
+peekPendingPrompt                                function  renderer/lib/pendingPrompt.ts:44:17                          
+exportPdf                                        function  renderer/utils/skillExport.ts:98:23                          
+exportWord                                       function  renderer/utils/skillExport.ts:136:23                         
+exportSkillAsPdf                                 function  renderer/utils/skillExport.ts:231:17                         
+exportSkillAsWord                                function  renderer/utils/skillExport.ts:253:17                         
+exportSkillProject                               function  renderer/utils/skillExport.ts:282:23                         
+PROVIDER_META                                              shared/ai/modelCatalog.ts:33:14                              
+OPENAI_MODELS                                              shared/ai/modelCatalog.ts:137:14                             
+ANTHROPIC_MODELS                                           shared/ai/modelCatalog.ts:138:14                             
+GEMINI_MODELS                                              shared/ai/modelCatalog.ts:139:14                             
+OPENROUTER_MODELS                                          shared/ai/modelCatalog.ts:140:14                             
+OLLAMA_MODELS                                              shared/ai/modelCatalog.ts:141:14                             
+isValidModelName                                 function  shared/ai/modelCatalog.ts:156:17                             
+MODEL_PRICING                                              shared/ai/modelPricing.ts:24:14                              
+calculateCost                                    function  shared/ai/modelPricing.ts:81:17                              
+CLASSIFICATION_LABELS                                      shared/classificationRulesV0.ts:32:14                        
+deriveOverallStatus                              function  shared/runtimeEnvironmentValidation.ts:212:17                
+ABORT_REPAIR_POLICY                                        shared/runtimeMapperDefaults.ts:55:14                        
+createCheckpoint                                 function  shared/runtimeMapperDefaults.ts:75:17                        
+createEmptyRuntimePreviewPayload                 function  shared/runtimePreviewPayload.ts:153:17                       
+createMockRuntimePreviewPayload                  function  shared/runtimePreviewPayload.ts:176:17                       
+hasBlockingPreviewStatus                         function  shared/runtimePreviewPayload.ts:306:17                       
+getEstimatedOutputsSummary                       function  shared/runtimePreviewPayload.ts:321:17                       
+getRuntimeRequirementReviewSummary               function  shared/runtimeRequirementReview.ts:368:17                    
+pmThinkingHub                                              shared/skills/builtins/index.ts:369:10                       
+default                                          variable  shared/skills/builtins/pmThinking.ts:319:16                  
+pmThinkingHub                                              shared/skills/builtins/pmThinkingHub.ts:13:14                
+KNOWN_TOOLS                                                shared/skills/types.ts:264:14                                
+createVaultNoteFromSkillResult                   function  shared/skills/vaultContext.ts:36:17                          
+Unused exported types (88)
+EnvironmentCheckItem                  interface  main/ipc/environmentCheckHandler.ts:20:18                   
+ToolDetectionResult                   interface  main/services/environmentDetector.ts:65:18                  
+MarkdownToWordImageStat               type       main/services/markdownToWordExecutor.ts:39:60               
+NewOutputFileResult                   interface  main/services/runtimeNewOutputExecutor.ts:26:18             
+ReadOnlyFileInspection                interface  main/services/runtimeReadOnlyExecutor.ts:24:18              
+DownloadProgress                      interface  main/services/toolDownloadService.ts:33:18                  
+DownloadEvent                         type       main/services/toolDownloadService.ts:44:13                  
+AIBlockToolbarProps                   interface  renderer/components/ai/blocks/AIBlockToolbar.tsx:21:18      
+AIOutputBlockProps                    interface  renderer/components/ai/blocks/AIOutputBlock.tsx:21:18       
+BlockType                             type       renderer/components/ai/blocks/messageBlocks.ts:9:13         
+SkillDraftIssueListItemProps          interface  renderer/components/skillDraft/SkillDraftIssueList.tsx:48:18
+FlowStep                              interface  renderer/components/skills/RuntimeFlowCompactCard.tsx:13:18 
+ScriptLanguage                        type       renderer/components/skills/ScriptPreview.tsx:21:13          
+SkillFlowStep                         type       renderer/components/skills/SkillPatternRenderer.tsx:72:13   
+SkillResultMetadata                   interface  renderer/components/skills/SkillResultRenderer.tsx:24:18    
+AIProviderId                          type       shared/ai/modelCatalog.ts:13:13                             
+ProviderMeta                          interface  shared/ai/modelCatalog.ts:25:18                             
+AITokenUsage                          interface  shared/ai/types.ts:52:18                                    
+AIConversationStats                   interface  shared/ai/types.ts:61:18                                    
+AIWindowApi                           interface  shared/ai/windowApiTypes.ts:11:18                           
+AiWorkspaceApi                        interface  shared/ai/windowTypes.ts:52:18                              
+SanitizedAiProvider                   type       shared/backupTypes.ts:78:13                                 
+ImportResult                          interface  shared/backupTypes.ts:101:18                                
+BackupApi                             interface  shared/backupTypes.ts:117:18                                
+ClassificationCategory                type       shared/classificationRulesV0.ts:12:13                       
+ControlledRuntimeExecutionRiskLevel   type       shared/controlledRuntimeExecution.ts:28:13                  
+ControlledRuntimeExecutionError       interface  shared/controlledRuntimeExecution.ts:49:18                  
+ControlledRuntimeChainStepStatus      type       shared/controlledRuntimeExecution.ts:66:13                  
+ExecutionSummarySafety                interface  shared/executionSummary.ts:64:18                            
+RuntimeEnvironmentValidationStatus    type       shared/runtimeEnvironmentValidation.ts:27:13                
+RuntimeEnvironmentValidationCategory  type       shared/runtimeEnvironmentValidation.ts:54:13                
+RuntimeGateReviewStatus               type       shared/runtimeGateReviewStatus.ts:30:13                     
+RequiredToolStatus                    type       shared/runtimeGateReviewStatus.ts:46:13                     
+RequiredPermission                    interface  shared/runtimeGateReviewStatus.ts:65:18                     
+RuntimePlanConsumptionDecision        type       shared/runtimePlanConsumption.ts:41:13                      
+RuntimePreviewSection                 interface  shared/runtimePreviewPayload.ts:100:18                      
+RuntimeSafetyCategory                 type       shared/runtimeSafetyIntake.ts:16:13                         
+AllowedNextStep                       type       shared/runtimeSafetyIntake.ts:29:13                         
+InputFieldType                        type       shared/runtimeWorkspaceInputPreview.ts:25:13                
+SafeTaskSpecNormalizationErrorCode    type       shared/safeTaskSpecNormalizer.ts:71:13                      
+SafeTaskSpecNormalizationError        interface  shared/safeTaskSpecNormalizer.ts:81:18                      
+ScriptErrorType                       type       shared/scriptErrorClassifier.ts:18:13                       
+ScriptRepairScope                     type       shared/scriptRepairRequest.ts:34:13                         
+SkillClarificationCategory            type       shared/skillClarification.ts:68:13                          
+SkillClarificationResolutionIssue     interface  shared/skillClarificationResolver.ts:75:18                  
+ConversationTurn                      interface  shared/skillCreationConversation.ts:17:18                   
+SkillCreationSimulationDebugSummary   interface  shared/skillCreationSimulation.ts:17:18                     
+SkillCreationStateType                type       shared/skillCreationState.ts:12:13                          
+SkillDraftRiskType                    type       shared/skillDraft.ts:90:15                                  
+AuthorityBoundary                     type       shared/skillDraft.ts:90:35                                  
+SkillCapabilityCategory               type       shared/skillDraft.ts:91:15                                  
+KnownCategory                         type       shared/skillPackageValidator.ts:21:13                       
+KnownRuntimePattern                   type       shared/skillPackageValidator.ts:30:13                       
+LaunchInputField                      interface  shared/skills/launchTypes.ts:11:18                          
+LaunchOutputInfo                      interface  shared/skills/launchTypes.ts:20:18                          
+SkillCategory                         interface  shared/skills/types.ts:3:18                                 
+SkillProject                          interface  shared/skills/types.ts:30:18                                
+SkillListResult                       interface  shared/skills/types.ts:41:18                                
+SkillEntryPathResult                  interface  shared/skills/types.ts:45:18                                
+SkillMeta                             interface  shared/skills/types.ts:78:18                                
+SkillTab                              interface  shared/skills/types.ts:90:18                                
+FormField                             interface  shared/skills/types.ts:120:18                               
+SkillFormData                         type       shared/skills/types.ts:137:13                               
+SkillInputSchema                      interface  shared/skills/types.ts:150:18                               
+SkillPromptTemplate                   type       shared/skills/types.ts:154:13                               
+SkillOutputSchema                     interface  shared/skills/types.ts:156:18                               
+SkillWorkspaceSaveRequest             interface  shared/skills/types.ts:186:18                               
+EnvironmentCheckToolResult            interface  shared/skills/types.ts:195:18                               
+EnvironmentCheckResult                interface  shared/skills/types.ts:203:18                               
+PromptWorkflowInput                   interface  shared/skills/types.ts:211:18                               
+PromptWorkflowResult                  interface  shared/skills/types.ts:217:18                               
+RequiredToolsCheckResult              interface  shared/skills/types.ts:248:18                               
+KnownTool                             type       shared/skills/types.ts:265:13                               
+ScriptErrorClassification             type       shared/types.ts:31:15                                       
+ExportResult                          interface  shared/types.ts:55:18                                       
+WorkspaceArchive                      interface  shared/types.ts:96:18                                       
+ToolTestResult                        interface  shared/types.ts:146:18                                      
+TokenUsage                            interface  shared/types.ts:170:18                                      
+AIConversationRepository              interface  shared/types.ts:202:18                                      
+UpdateApi                             interface  shared/types.ts:241:18                                      
+CrashLogApi                           interface  shared/types.ts:258:18                                      
+SkillApi                              interface  shared/types.ts:327:18                                      
+SkillCategoryApi                      interface  shared/types.ts:394:18                                      
+SkillProjectApi                       interface  shared/types.ts:403:18                                      
+AiConversationApi                     interface  shared/types.ts:428:18                                      
+AiProviderApi                         interface  shared/types.ts:464:18                                      
+OnboardingApi                         interface  shared/types.ts:473:18                                      
+SettingsApi                           interface  shared/types.ts:478:18                                      
+Duplicate exports (3)
+DependencyInstallConfirmationPanel|default  renderer/components/skills/DependencyInstallConfirmationPanel.tsx
+pmThinkingSkill|default                     shared/skills/builtins/pmThinking.ts                             
+pmThinkingHub|default                       shared/skills/builtins/pmThinkingHub.ts                          
