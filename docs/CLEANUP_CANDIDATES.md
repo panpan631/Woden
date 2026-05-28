@@ -316,6 +316,26 @@ git status
 
 ## Cleanup Progress
 
+### Step 3 — Runtime mock / placeholder cleanup
+
+**Removed:**
+- `renderer/components/skills/runtimeRequirementReviewMock.ts` — Orphaned renderer-only mock file. Exported 5 factory functions (`createSatisfiedRequirementReview`, `createMissingDependencyReview`, `createWarningRequirementReview`, `createBlockedRequirementReview`, `createUnknownRequirementReview`) but had zero imports from any source file, test file, or UI route mount. Knip unused report matched.
+
+**Kept:**
+- `renderer/components/skills/runtimePreviewPayloadMock.ts` — Still imported by `SkillPatternRenderer.tsx` (line 47: `import { createPreviewPayloadFromSkill }`). Active dependency for runtime preview rendering.
+- `renderer/components/skills/runtimeEnvironmentValidationMock.ts` — Still imported by `SkillPatternRenderer.tsx` (line 46: `import { readyValidation, warningValidation }`). Active dependency for environment validation UI.
+- `renderer/components/skills/RuntimeRequestPlaceholderCard.tsx` — Imported and rendered in `SkillPatternRenderer.tsx` (line 57, used at line 514). Active UI component.
+- `renderer/components/skills/RuntimeRequestDraftPanel.tsx` — Imported and rendered in `SkillPatternRenderer.tsx` (line 48, used at lines 644, 810). Active UI component.
+- `renderer/components/skills/RuntimeExecutionCandidatePanel.tsx` — Imported and rendered in `SkillPatternRenderer.tsx` (line 50, used at lines 654, 820). Active UI component.
+- `renderer/components/skills/RuntimeGatePanel.tsx` — Imported and rendered in `SkillPatternRenderer.tsx` (line 52, used at lines 664, 830). Active UI component.
+- `renderer/components/skills/ControlledRuntimeHandoff.tsx` — Imported and rendered in `SkillPatternRenderer.tsx` (line 54, used at lines 677, 843). Active UI component.
+
+**Needs later migration:**
+- None for this step.
+
+**Reason:**
+- `runtimeRequirementReviewMock.ts` was the only file among the 9 candidates with zero source imports, zero test imports, and zero route mounts. All 8 other candidate files are actively imported by `SkillPatternRenderer.tsx` and used in the UI. Deletion of `runtimeRequirementReviewMock.ts` is safe: its mock data was unused by `RequirementReviewPanel.tsx`, `SkillPatternRenderer.tsx`, or any test, and the real runtime pipeline uses actual `RuntimeRequirementReview` objects from `shared/runtimeRequirementReview.ts`. No `main/runtime`, `main/ipc`, `preload`, `shared/runtime*`, `SkillPatternRenderer`, `ExecutionSummaryPanel`, or `RuntimeGateReviewPanel` files were modified.
+
 ### Step 1 — Low-risk helper scripts
 
 **Removed:**
