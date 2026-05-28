@@ -22,7 +22,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { SkillHubDetail } from "../renderer/components/skills/SkillHubDetail";
 import type { HubSkillDefinition } from "../shared/skills/types";
 import { buildMockPreview, getDefaultStatuses } from "../renderer/components/skills/RuntimePreviewPanel";
-import { buildMockSummary } from "../renderer/components/skills/ExecutionSummaryPanel";
+
+/**
+ * buildMockSummary — local mock for constructing summary data in tests.
+ * This is a legacy helper; ExecutionSummaryPanel no longer exports it.
+ */
+function buildMockSummary(outputFile: string, _folder: string) {
+  return {
+    filesRead: 12,
+    outputFile,
+    saveLocation: `${_folder}output/`,
+    duration: "0.8s",
+  };
+}
 import {
   createDefaultRuntimeConfirmationPayload,
   hasBlockingConfirmationRequirement,

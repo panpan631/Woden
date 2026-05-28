@@ -23,7 +23,9 @@ import { SkillIdentityHeader } from "./SkillIdentityHeader";
 import { SkillInputZone } from "./SkillInputZone";
 import { SkillResultRenderer } from "./SkillResultRenderer";
 import { RuntimePreviewPanel, buildMockPreview, getDefaultStatuses } from "./RuntimePreviewPanel";
-import { ExecutionSummaryPanel, buildMockSummary } from "./ExecutionSummaryPanel";
+import { ExecutionSummaryPanel } from "./ExecutionSummaryPanel";
+import { createPlaceholderExecutionSummaryDraft } from "../../../shared/executionSummary";
+import type { ExecutionSummaryDraft } from "../../../shared/executionSummary";
 import { WodenSection } from "../ui/woden-section";
 import { getPreviewButtonLabel, getConfirmButtonLabel } from "./classifySkillPattern";
 import { RuntimeConfirmationPanel } from "./RuntimeConfirmationPanel";
@@ -441,69 +443,26 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
     );
   }
 
-  // ── Placeholder mode (after confirm) ──────────────────────────────────
+  // ── Placeholder mode (after confirm) — ExecutionSummaryPanel ───────────
   if (mode === "placeholder") {
+    const summaryDraft = createPlaceholderExecutionSummaryDraft(
+      skill.id,
+      skill.name,
+      (skill as any).category ?? "",
+      {
+        inputFile: reviewDraft?.requestDraft.inputs.find((i) => i.id === "in-file")?.value,
+        outputDirectory: reviewDraft?.requestDraft.outputs.find((o) => o.id === "out-file")?.target,
+        outputFileName: reviewDraft?.requestDraft.outputs.find((o) => o.id === "out-file")?.preview,
+        extraRequirements: reviewDraft?.requestDraft.summary,
+      },
+    );
+
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-white">
-        {/* Identity strip */}
-        <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
-          <SkillIdentityHeader skill={skill} pattern={pattern} hideActions />
-        </div>
-
-        {/* 2-column workspace */}
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left: Input configuration (read-only summary) */}
-          <div className="w-[400px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-100 p-4">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-              输入配置
-            </span>
-            {reviewDraft && (
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                <div className="space-y-2 text-xs">
-                  {reviewDraft.requestDraft.inputs.map((inp) => (
-                    <div key={inp.id} className="flex items-center gap-2">
-                      <FileUp size={13} className="shrink-0 text-zinc-400" />
-                      <span className="text-zinc-600">{inp.label}：</span>
-                      <span className="font-mono text-zinc-800 truncate">{inp.value || "(未设置)"}</span>
-                    </div>
-                  ))}
-                  {reviewDraft.requestDraft.outputs.map((out) => (
-                    <div key={out.id} className="flex items-center gap-2">
-                      <Save size={13} className="shrink-0 text-zinc-400" />
-                      <span className="text-zinc-600">{out.label}：</span>
-                      <span className="font-mono text-zinc-800 truncate">{out.target || "(未设置)"}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right: Placeholder message */}
-          <div className="flex-1 overflow-y-auto p-4">
-            <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 py-16 text-center">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-500">
-                <AlertTriangle size={20} />
-              </div>
-              <p className="text-sm font-medium text-zinc-800">
-                执行功能尚未开放，下一阶段接入受控执行。
-              </p>
-              <p className="mt-2 text-xs text-zinc-500 leading-relaxed max-w-sm">
-                Gate Review 已确认。当前版本仅提供确认层，实际执行将在下一阶段（v1）中接入 Runtime。
-              </p>
-              <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={handleBackFromGate}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-                >
-                  返回修改
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ExecutionSummaryPanel
+        draft={summaryDraft}
+        onBack={handleBackFromGate}
+        onReturnToSkill={handleBackFromGate}
+      />
     );
   }
 
@@ -577,7 +536,6 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
   const [error, setError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<ReturnType<typeof buildMockPreview> | null>(null);
-  const [summary, setSummary] = useState<ReturnType<typeof buildMockSummary> | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
   const [draft, setDraft] = useState(safeDraft());
 
@@ -621,7 +579,6 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
     if (!previewData) return;
     setPreparingSummary(true);
     setTimeout(() => {
-      setSummary(buildMockSummary(previewData.outputFile, previewData.targetFolder));
       setPreparingSummary(false);
       setStep("summary");
     }, 600);
@@ -724,8 +681,17 @@ function HybridSkeleton({ skill, pattern }: HybridSkeletonProps) {
             />
           )}
 
-          {step === "summary" && summary && (
-            <ExecutionSummaryPanel summary={summary} />
+          {step === "summary" && (
+            <ExecutionSummaryPanel
+              draft={createPlaceholderExecutionSummaryDraft(
+                skill.id,
+                skill.name,
+                (skill as any).category ?? "",
+                undefined,
+              )}
+              onBack={() => setStep("handoff")}
+              onReturnToSkill={() => { setStep("input"); setPreviewData(null); setAiResult(null); setError(null); }}
+            />
           )}
         </>
       }
@@ -882,23 +848,20 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
           )}
 
           {step === "summary" && (
-            <div className="space-y-4">
-              <ExecutionSummaryPanel
-                summary={buildMockSummary("launcher-output.log", "/workspace")}
-                metadata={{
-                  "操作": "已启动",
-                  "退出码": "0",
-                  "日志": "无错误",
-                }}
-              />
-              <WodenSection title="模拟日志预览" bordered>
-                <div className="rounded-lg bg-zinc-900 px-3 py-2 font-mono text-xs text-green-400">
-                  <p>$ 启动环境...</p>
-                  <p>$ 预检通过</p>
-                  <p>$ 操作完成 (退出码 0)</p>
-                </div>
-              </WodenSection>
-            </div>
+            <ExecutionSummaryPanel
+              draft={createPlaceholderExecutionSummaryDraft(
+                skill.id,
+                skill.name,
+                (skill as any).category ?? "",
+                {
+                  inputFile: "launcher",
+                  outputDirectory: "/workspace",
+                  outputFileName: "launcher-output.log",
+                },
+              )}
+              onBack={() => setStep("handoff")}
+              onReturnToSkill={() => { setStep("input"); setPreviewPayload(null); setError(null); }}
+            />
           )}
         </>
       }
