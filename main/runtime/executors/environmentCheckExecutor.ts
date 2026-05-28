@@ -13,14 +13,24 @@ export class EnvironmentCheckExecutor implements RuntimeExecutor {
     return {
       success: true,
       output: {
+        items: [
+          {
+            tool: "Node.js",
+            command: "node",
+            status: "installed",
+            version: process.version,
+            note: "Current Woden runtime process",
+          },
+        ],
+        summary: "1/1 tools available in Controlled Runtime v0",
+        checkedAt: new Date().toISOString(),
         platform: process.platform,
         arch: process.arch,
-        nodeVersion: process.version,
         cpuCount: os.cpus().length,
       },
       logs: [
         "Controlled Runtime execution started.",
-        "Environment check completed.",
+        "Environment check completed without subprocess probing.",
       ],
     };
   }
