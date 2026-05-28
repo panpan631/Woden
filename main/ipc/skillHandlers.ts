@@ -72,7 +72,14 @@ function hubToSkillDefinition(hub: SkillDefinition): SkillDefinition {
  * Register all skill-related IPC handlers.
  * Call once during app initialization (main process).
  */
+let skillHandlersRegistered = false;
+
 export function registerSkillHandlers(skillRepo: SkillRepository): void {
+  if (skillHandlersRegistered) {
+    return;
+  }
+  skillHandlersRegistered = true;
+
   // ── List all installed skills ─────────────────────────────────────────────
   // Official skills come from the registry; custom/imported from DB.
   // Hidden official skills are filtered out.
@@ -88,8 +95,12 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     // Custom / imported / user skills from DB (non-built-in)
     const dbSkills = await skillRepo.list();
     const customSkills = dbSkills.filter((s) => s.kind !== "built-in");
+    console.log("[skill:list] customSkills count:", customSkills.length);
+    customSkills.forEach(s => console.log("[skill:list] custom:", s.id, s.name, s.kind, s.category));
 
-    return [...officialSkills, ...customSkills];
+    const allSkills = [...officialSkills, ...customSkills];
+    console.log("[skill:list] total skills:", allSkills.length);
+    return allSkills;
   });
 
   // ── Get single skill by id ─────────────────────────────────────────────────
@@ -195,14 +206,17 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     // 1. Validate the package
     const validation = validateSkillPackage(pkgJson);
     if (!validation.ok) {
+      console.log("[importPackage] validation not ok:", validation.errors);
       return { ...validation, dbResult: undefined };
     }
 
     const normalized = validation.normalizedSkill!;
+    console.log("[importPackage] normalized skill id:", normalized.id, "name:", normalized.name, "category:", normalized.category);
 
     // 2. Check for duplicate skillId
     const existing = await skillRepo.get(normalized.id);
     if (existing) {
+      console.log("[importPackage] DUPLICATE found:", existing.id, existing.name);
       return {
         ...validation,
         errors: [`Skill "${normalized.name}" 已存在 (id: ${normalized.id})。如需重新导入，请先删除现有 Skill。`],
@@ -223,9 +237,12 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
         icon: "📦",
         entryFile: undefined,
       };
+      console.log("[importPackage] saving to DB:", JSON.stringify(importedSkill));
       await skillRepo.save(importedSkill);
+      console.log("[importPackage] save SUCCESS");
       return { ...validation, dbResult: "saved" };
     } catch (err) {
+      console.log("[importPackage] save ERROR:", String(err));
       return {
         ...validation,
         errors: [`导入失败: ${String(err)}`],

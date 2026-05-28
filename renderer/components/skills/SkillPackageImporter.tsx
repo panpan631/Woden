@@ -1,30 +1,25 @@
 /**
- * SkillPackageImporter — Phase Skill-Package-Import-v0
+ * SkillPackageImporter — State Machine Refactor
  *
- * Desktop file import flow for Skill packages (.json / .woden).
+ * Explicit state machine with phases:
+ *   idle → reading → preview | error
+ *   idle → reading → preview | error  (drag-and-drop)
+ *   preview → importing → success | error
  *
- * BOTH picker and drag-and-drop use the SAME ownership model:
- *   renderer gets file.path → IPC to main → main process fs.readFileSync → renderer JSON.parse → shared validator → preview/error
+ * Single source of truth:
+ *   - phase
+ *   - pickedFile
+ *   - validationResult
+ *   - errorMessage
  *
- * No FileReader usage.
- * No duplicated validation logic.
- * Import timeout protection: 8 seconds max.
- * Guaranteed loading exit via finally {}.
- *
- * Flow:
- *   click button / drop file
- *   → preload bridge (webUtils.getPathForFile + ipcRenderer.invoke("skill:readPackageFile"))
- *   → main process fs.readFileSync
- *   → renderer JSON.parse
- *   → validateSkillPackage() (shared/pure)
- *   → preview or error
+ * No mountedRef, no queueMicrotask, no TRACE logs, no FileReader, no validate IPC.
+ * Every async path has try/catch; withTimeout ensures no phase hangs forever.
  */
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useRef } from "react";
 import { X, AlertCircle, CheckCircle, Package, FileUp, FileText, Upload } from "lucide-react";
 import type {
   SkillPackageValidationResult,
-  ImportedSkillDefinition,
 } from "../../../shared/skillPackageValidator";
 import { validateSkillPackage } from "../../../shared/skillPackageValidator";
 
@@ -41,15 +36,17 @@ export interface SkillPackageImporterProps {
   onClose: () => void;
 }
 
-// ── Internal state ────────────────────────────────────────────────────────────
+// ── State machine type ────────────────────────────────────────────────────────
 
 type ImportPhase =
-  | "idle"        // Initial state — "导入 Skill 包" button shown
-  | "picking"     // File picker open (loading)
-  | "preview"     // Validation passed, showing preview card
-  | "error"       // Validation failed, showing errors
-  | "confirming"  // User clicked "确认导入", awaiting IPC
-  | "done";       // Import succeeded
+  | "idle"
+  | "reading"
+  | "preview"
+  | "importing"
+  | "success"
+  | "error";
+
+// ── Internal types ────────────────────────────────────────────────────────────
 
 interface PickedFileInfo {
   fileName: string;
@@ -75,25 +72,21 @@ const RUNTIME_PATTERN_LABELS: Record<string, string> = {
 };
 
 // ── Helper: withTimeout ───────────────────────────────────────────────────────
+// Guarantees the timeout is cleared via finally, so no timer leaks.
 
 function withTimeout<T>(
   promise: Promise<T>,
   ms: number,
   message: string
 ): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(message)), ms);
-
-    promise.then(
-      (value) => {
-        window.clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        window.clearTimeout(timer);
-        reject(err);
-      }
-    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
   });
 }
 
@@ -105,43 +98,16 @@ export function SkillPackageImporter({
 }: SkillPackageImporterProps) {
   const [phase, setPhase] = useState<ImportPhase>("idle");
   const [pickedFile, setPickedFile] = useState<PickedFileInfo | null>(null);
-  const [validation, setValidation] = useState<SkillPackageValidationResult | null>(null);
-  const [dbMessage, setDbMessage] = useState("");
-  const [showCanceledMessage, setShowCanceledMessage] = useState(false);
+  const [validationResult, setValidationResult] = useState<SkillPackageValidationResult | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isDragOver, setIsDragOver] = useState(false);
-  const canceledTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mountedRef = useRef(true);
   const dropZoneRef = useRef<HTMLDivElement>(null);
 
-  // Cleanup timer and mounted flag on unmount
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      if (canceledTimerRef.current) {
-        clearTimeout(canceledTimerRef.current);
-      }
-    };
-  }, []);
-
-  // ── Show transient "已取消导入" message ──────────────────────────────────
-  const resetToIdleOrCanceled = useCallback(() => {
-    setPhase("idle");
-    setShowCanceledMessage(true);
-    canceledTimerRef.current = setTimeout(() => {
-      if (mountedRef.current) {
-        setShowCanceledMessage(false);
-      }
-    }, 2500);
-  }, []);
-
   // ── Process package content (unified for picker + drop) ──────────────────
+
   const processPackageContent = useCallback(
     async (params: { content: string; fileName: string; filePath: string }) => {
-      setPhase("picking");
-
       try {
-        await Promise.resolve();
-
         const parsed = JSON.parse(params.content);
         const result = validateSkillPackage(parsed);
 
@@ -151,13 +117,9 @@ export function SkillPackageImporter({
           content: params.content,
         });
 
-        setValidation(result);
+        setValidationResult(result);
 
-        if (result.ok) {
-          setPhase("preview");
-        } else {
-          setPhase("error");
-        }
+        setPhase(result.ok ? "preview" : "error");
       } catch (err) {
         setPickedFile({
           fileName: params.fileName,
@@ -165,7 +127,7 @@ export function SkillPackageImporter({
           content: params.content ?? "",
         });
 
-        setValidation({
+        setValidationResult({
           ok: false,
           errors: [
             err instanceof SyntaxError
@@ -182,14 +144,15 @@ export function SkillPackageImporter({
   );
 
   // ── Open file picker via IPC ─────────────────────────────────────────────
+
   const handlePickFile = useCallback(async () => {
-    setPhase("picking");
+    setPhase("reading");
 
     try {
       const result = await window.workspace.skills.pickPackageFile();
 
       if (result.canceled) {
-        resetToIdleOrCanceled();
+        setPhase("idle");
         return;
       }
 
@@ -199,18 +162,17 @@ export function SkillPackageImporter({
         filePath: result.filePath,
       });
     } catch (err) {
-      setValidation({
+      setValidationResult({
         ok: false,
         errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
         warnings: [],
       });
       setPhase("error");
     }
-  }, [resetToIdleOrCanceled, processPackageContent]);
+  }, [processPackageContent]);
 
   // ── Handle dropped file ──────────────────────────────────────────────────
-  // Uses webUtils.getPathForFile to obtain the native path, then reads via IPC.
-  // NO FileReader usage.
+
   const handleDrop = useCallback(
     async (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -221,8 +183,7 @@ export function SkillPackageImporter({
       if (!files || files.length === 0) return;
 
       const file = files[0];
-
-      setPhase("picking");
+      setPhase("reading");
 
       try {
         const filePath = window.workspace.getPathForFile(file);
@@ -234,7 +195,7 @@ export function SkillPackageImporter({
         const content = await withTimeout(
           window.workspace.skills.readPackageFile(filePath),
           IMPORT_TIMEOUT_MS,
-          "读取文件超时"
+          "读取文件超时",
         );
 
         await processPackageContent({
@@ -249,7 +210,7 @@ export function SkillPackageImporter({
           content: "",
         });
 
-        setValidation({
+        setValidationResult({
           ok: false,
           errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
           warnings: [],
@@ -262,6 +223,7 @@ export function SkillPackageImporter({
   );
 
   // ── Drag event handlers ─────────────────────────────────────────────────
+
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -275,37 +237,35 @@ export function SkillPackageImporter({
   }, []);
 
   // ── Confirm import ──────────────────────────────────────────────────────
+  // Directly transitions to importing phase then calls importPackage.
+  // No mountedRef, no TRACE logs, no queueMicrotask.
+
   const handleConfirmImport = useCallback(async () => {
     if (!pickedFile) return;
 
-    setPhase("confirming");
-    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    setPhase("importing");
 
-    if (!mountedRef.current) return;
+    const parsed = JSON.parse(pickedFile.content);
 
     try {
-      const parsed = JSON.parse(pickedFile.content);
       const result = await window.workspace.skills.importPackage(parsed) as
         SkillPackageValidationResult & { dbResult?: string; dbError?: string };
 
-      if (!mountedRef.current) return;
-      setValidation(result);
+      setValidationResult(result);
 
       if (result.ok && result.dbResult === "saved") {
-        setPhase("done");
-        setDbMessage("");
+        setPhase("success");
+        setErrorMessage("");
         onImported();
       } else if (result.dbResult === "duplicate") {
         setPhase("error");
-        setDbMessage("Skill 已存在");
+        setErrorMessage("Skill 已存在");
       } else {
         setPhase("error");
-        setDbMessage(result.dbError ?? "保存失败，请重试");
+        setErrorMessage(result.dbError ?? "保存失败，请重试");
       }
     } catch (err) {
-      console.error("[SkillPackageImporter] importPackage unexpected error:", err);
-      if (!mountedRef.current) return;
-      setValidation({
+      setValidationResult({
         ok: false,
         errors: [`导入失败: ${err instanceof Error ? err.message : String(err)}`],
         warnings: [],
@@ -315,19 +275,21 @@ export function SkillPackageImporter({
   }, [pickedFile, onImported]);
 
   // ── Reset to idle (pick another file) ───────────────────────────────────
+
   const handleReset = useCallback(() => {
     setPhase("idle");
     setPickedFile(null);
-    setValidation(null);
-    setDbMessage("");
-    setShowCanceledMessage(false);
+    setValidationResult(null);
+    setErrorMessage("");
     setIsDragOver(false);
   }, []);
 
   // ── Preview data ────────────────────────────────────────────────────────
-  const previewSkill = validation?.normalizedSkill;
+
+  const previewSkill = validationResult?.normalizedSkill;
 
   // ── Render ──────────────────────────────────────────────────────────────
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
       <div className="mx-4 w-full max-w-lg rounded-2xl border border-zinc-200 bg-white shadow-xl">
@@ -349,10 +311,10 @@ export function SkillPackageImporter({
 
         {/* ── Body ── */}
         <div className="px-5 py-4">
-          {/* Phase: Idle — file picker button + drop zone */}
+          {/* ────── idle ────── */}
           {phase === "idle" && (
             <div className="flex flex-col items-center gap-4 py-6">
-              {/* ── Drop zone ── */}
+              {/* Drop zone */}
               <div
                 ref={dropZoneRef}
                 onDrop={handleDrop}
@@ -386,7 +348,7 @@ export function SkillPackageImporter({
                 )}
               </div>
 
-              {/* ── Import button ── */}
+              {/* Import button */}
               <button
                 type="button"
                 onClick={handlePickFile}
@@ -396,29 +358,21 @@ export function SkillPackageImporter({
                 导入 Skill 包
               </button>
 
-              {/* Canceled message — auto-dismisses after 2.5s */}
-              {showCanceledMessage && (
-                <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs text-zinc-500">
-                  <AlertCircle size={13} className="shrink-0 text-zinc-400" />
-                  已取消导入
-                </div>
-              )}
-
               <p className="text-[10px] text-zinc-400">
                 从桌面选择本地 Skill 包文件，自动解析并预览
               </p>
             </div>
           )}
 
-          {/* Phase: Picking + validating — loading indicator */}
-          {phase === "picking" && (
+          {/* ────── reading ────── */}
+          {phase === "reading" && (
             <div className="flex flex-col items-center py-6">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
               <p className="mt-3 text-xs text-zinc-500">正在校验 Skill 包…</p>
             </div>
           )}
 
-          {/* Phase: Preview — validation passed, show card */}
+          {/* ────── preview ────── */}
           {phase === "preview" && previewSkill && pickedFile && (
             <div className="space-y-4">
               {/* Selected file info */}
@@ -435,9 +389,9 @@ export function SkillPackageImporter({
                 <CheckCircle size={14} className="mt-0.5 shrink-0 text-emerald-600" />
                 <div>
                   <p className="text-xs font-medium text-emerald-800">校验通过</p>
-                  {validation!.warnings.length > 0 && (
+                  {validationResult!.warnings.length > 0 && (
                     <ul className="mt-1 space-y-0.5">
-                      {validation!.warnings.map((w, i) => (
+                      {validationResult!.warnings.map((w, i) => (
                         <li key={i} className="text-[11px] text-amber-700">⚠ {w}</li>
                       ))}
                     </ul>
@@ -563,23 +517,23 @@ export function SkillPackageImporter({
             </div>
           )}
 
-          {/* Phase: Error — validation failed */}
-          {phase === "error" && validation && (
+          {/* ────── error ────── */}
+          {phase === "error" && validationResult && (
             <div className="space-y-3">
               {/* Main error box */}
               <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5">
                 <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-600" />
                 <div>
                   <p className="text-xs font-medium text-red-800">
-                    {dbMessage || "Skill 包校验失败"}
+                    {errorMessage || "Skill 包校验失败"}
                   </p>
                   <ul className="mt-1 space-y-0.5">
-                    {validation.errors.map((err, i) => (
+                    {validationResult.errors.map((err, i) => (
                       <li key={i} className="text-[11px] text-red-700">{err}</li>
                     ))}
                   </ul>
-                  {dbMessage && !dbMessage.includes("已存在") && (
-                    <p className="mt-1 text-[11px] text-red-700">{dbMessage}</p>
+                  {errorMessage && !errorMessage.includes("已存在") && (
+                    <p className="mt-1 text-[11px] text-red-700">{errorMessage}</p>
                   )}
                   {pickedFile && (
                     <p className="mt-1 text-[10px] text-zinc-400">
@@ -590,11 +544,11 @@ export function SkillPackageImporter({
               </div>
 
               {/* Warnings */}
-              {validation.warnings.length > 0 && (
+              {validationResult.warnings.length > 0 && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2">
                   <p className="text-[11px] font-medium text-amber-700">警告</p>
                   <ul className="mt-0.5 space-y-0.5">
-                    {validation.warnings.map((w, i) => (
+                    {validationResult.warnings.map((w, i) => (
                       <li key={i} className="text-[11px] text-amber-600">⚠ {w}</li>
                     ))}
                   </ul>
@@ -621,16 +575,16 @@ export function SkillPackageImporter({
             </div>
           )}
 
-          {/* Phase: Confirming — awaiting IPC */}
-          {phase === "confirming" && (
+          {/* ────── importing ────── */}
+          {phase === "importing" && (
             <div className="flex flex-col items-center py-6">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
               <p className="mt-3 text-xs text-zinc-500">正在导入 Skill…</p>
             </div>
           )}
 
-          {/* Phase: Done — import succeeded */}
-          {phase === "done" && (
+          {/* ────── success ────── */}
+          {phase === "success" && (
             <div className="space-y-3">
               <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
                 <CheckCircle size={14} className="mt-0.5 shrink-0 text-emerald-600" />

@@ -87,6 +87,10 @@ export class SkillRepository {
    * Used by the import flow to persist imported skills.
    */
   async save(skill: SkillDefinition): Promise<SkillDefinition> {
+    // Remove tombstones so a previously deleted skill is restored on re-import.
+    this.db.run("DELETE FROM deleted_skill_ids WHERE skill_id = ?", [skill.id]);
+    this.db.run("DELETE FROM hidden_official_skills WHERE skill_id = ?", [skill.id]);
+
     const now = new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO skills (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled)

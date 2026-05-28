@@ -25,7 +25,7 @@ import { WodenPageShell } from "./components/ui/woden-page-shell";
  *
  * Renderer-only — pure function, no I/O, no IPC.
  */
-function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePattern {
+export function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePattern {
   const cat = (skill.category ?? "").toLowerCase();
   const desc = (skill.description ?? "").toLowerCase();
   const name = (skill.name ?? "").toLowerCase();
@@ -34,9 +34,15 @@ function classifySkillDefinitionPattern(skill: SkillDefinition): SkillRuntimePat
   // ── Category-label fast-path (for AI-generated skills and future drafts) ──
   // When the category field carries a known Chinese pattern label (set by
   // CreateSkillWorkspace for ai-generated drafts), short-circuit classification.
+  // ── Validator categories:
+  //   ai_workflow, file_processing, runtime_tool, data_table, product_doc
   if (cat === "文件处理" || cat === "file_pipeline") return "file_pipeline";
+  if (cat === "file_processing") return "file_pipeline";
   if (cat === "ai 工作流" || cat === "ai_workflow") return "hybrid";
   if (cat === "runtime 工具" || cat === "runtime_tools") return "launcher";
+  if (cat === "runtime_tool") return "launcher";
+  if (cat === "data_table") return "file_pipeline";
+  if (cat === "product_doc") return "file_pipeline";
   // "ai 交互" → falls through to default "interactive" return below
 
   // Launcher signals
@@ -200,6 +206,10 @@ export function SkillsPage() {
         window.workspace.skillProjects.list(),
         window.workspace.skills.detectEnvironment(),
       ]);
+      console.log("[SkillsPage] skillList count:", skillList.length);
+      const imported = skillList.filter(s => s.kind === "imported");
+      console.log("[SkillsPage] imported skills in list:", imported.length);
+      imported.forEach(s => console.log("[SkillsPage] import:", s.id, s.name, s.category));
       setSkills(skillList);
       setProjects(projectList);
       setAvailableTools(envResult.available);

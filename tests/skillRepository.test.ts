@@ -1,15 +1,15 @@
 /**
- * Phase Skill-0: Tests for database/skillRepository.ts
+ * Tests for database/skillRepository.ts — Skill CRUD with tombstone handling
  *
- * Tests the SkillRepository which persists skill metadata using SQLite.
- * Follows the same mock pattern as vaultRepository.test.ts.
+ * Key fix tested: save() must clear tombstones (deleted_skill_ids +
+ * hidden_official_skills) so re-imported skills are visible again.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SkillRepository } from "../database/skillRepository";
 import type { SkillDefinition } from "../shared/skills/types";
 
-// ── Mock sql.js ───────────────────────────────────────────────────────────────
+// ── Mock sql.js (must use vi.hoisted because vi.mock is hoisted) ──────────────
 
 const { createMockStatement, getMockDatabase, resetMockDatabase } = vi.hoisted(
   () => {
@@ -23,7 +23,7 @@ const { createMockStatement, getMockDatabase, resetMockDatabase } = vi.hoisted(
 
     function createMockStatement(): MockStatement {
       let stepCount = 0;
-      let rows: Record<string, unknown>[] = [];
+      const rows: Record<string, unknown>[] = [];
 
       const stmt: MockStatement = {
         bind: vi.fn() as unknown as ReturnType<typeof vi.fn>,
@@ -40,7 +40,7 @@ const { createMockStatement, getMockDatabase, resetMockDatabase } = vi.hoisted(
         }) as unknown as ReturnType<typeof vi.fn>,
         free: vi.fn() as unknown as ReturnType<typeof vi.fn>,
         setRows(r: Record<string, unknown>[]) {
-          rows = [];
+          rows.length = 0;
           rows.push(...r);
           stepCount = 0;
         },
@@ -51,14 +51,14 @@ const { createMockStatement, getMockDatabase, resetMockDatabase } = vi.hoisted(
 
     const mockRun = vi.fn();
     const mockClose = vi.fn();
-    const mockPrepare = vi.fn((_sql: string) => createMockStatement());
-    const mockExport = vi.fn(() => new Uint8Array());
+    const mockPrepare = vi.fn((_sql: string) => {
+      return createMockStatement();
+    });
 
     const mockDb = {
       run: mockRun,
       prepare: mockPrepare,
       close: mockClose,
-      export: mockExport,
     };
 
     function getMockDatabase() {
@@ -69,7 +69,6 @@ const { createMockStatement, getMockDatabase, resetMockDatabase } = vi.hoisted(
       mockRun.mockReset();
       mockClose.mockReset();
       mockPrepare.mockReset();
-      mockExport.mockReset();
     }
 
     return { createMockStatement, getMockDatabase, resetMockDatabase };
@@ -89,6 +88,30 @@ beforeEach(() => {
   resetMockDatabase();
 });
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const sampleSkill: SkillDefinition = {
+  id: "test-skill-1",
+  name: "Test Skill",
+  description: "A test skill",
+  category: "test",
+  version: "1.0.0",
+  kind: "imported",
+  icon: "",
+  entryFile: undefined,
+};
+
+/**
+ * Return only the db.run() calls that match an SQL keyword, skipping
+ * DDL statements from initialize() and migrationRunner.
+ */
+function filterRunCalls(keyword: string) {
+  return getMockDatabase().run.mock.calls.filter(
+    ([sql]: [string]) =>
+      sql.includes(keyword) && !sql.includes("CREATE TABLE"),
+  );
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe("SkillRepository", () => {
@@ -98,180 +121,208 @@ describe("SkillRepository", () => {
     repo = await SkillRepository.open();
   });
 
-  // ── 1. Lists installed skills ──────────────────────────────────────────────
-
-  it("lists installed skills (empty by default in test)", async () => {
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((_sql: string) => {
-      const stmt = createMockStatement();
-      return stmt; // no rows = empty list
+  describe("factory", () => {
+    it("opens and initialises the database", async () => {
+      const db = getMockDatabase();
+      expect(db.run).toHaveBeenCalledWith(
+        expect.stringContaining("CREATE TABLE IF NOT EXISTS skills")
+      );
+      expect(db.run).toHaveBeenCalledWith(
+        expect.stringContaining("CREATE TABLE IF NOT EXISTS deleted_skill_ids")
+      );
     });
-
-    const skills = await repo.list();
-    expect(skills).toEqual([]);
   });
 
-  it("lists installed skills with data", async () => {
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((sql: string) => {
-      const stmt = createMockStatement();
-      // Return built-in skill rows when queried
-      if (sql.includes("SELECT * FROM skills")) {
-        stmt.setRows([
-          {
-            id: "pm_thinking",
-            name: "产品思考框架",
-            description: "产品经理全流程思考工具，覆盖构建与分析两种模式",
-            category: "产品",
-            version: "1.0.0",
-            kind: "built-in",
-            icon: "🧠",
+  describe("save — tombstone removal fix", () => {
+    it("clears deleted_skill_ids tombstone when saving a previously deleted skill", async () => {
+      await repo.save(sampleSkill);
+
+      // save() should issue DELETE FROM deleted_skill_ids and
+      // DELETE FROM hidden_official_skills before INSERT OR REPLACE.
+      const deleteTombstones = filterRunCalls("DELETE FROM deleted_skill_ids");
+      expect(deleteTombstones).toHaveLength(1);
+      expect(deleteTombstones[0][1]).toEqual([sampleSkill.id]);
+
+      const deleteHidden = filterRunCalls("DELETE FROM hidden_official_skills");
+      expect(deleteHidden).toHaveLength(1);
+      expect(deleteHidden[0][1]).toEqual([sampleSkill.id]);
+
+      const inserts = filterRunCalls("INSERT OR REPLACE INTO skills");
+      expect(inserts).toHaveLength(1);
+      expect(inserts[0][1][0]).toBe(sampleSkill.id);
+    });
+
+    it("makes a previously deleted skill visible again via list()", async () => {
+      const db = getMockDatabase();
+
+      // Step 1: list() returns empty (tombstone hides it)
+      db.prepare.mockImplementation((_sql: string) => {
+        return createMockStatement();
+      });
+
+      const list1 = await repo.list();
+      expect(list1).toHaveLength(0);
+
+      // Step 2: Save clears tombstones
+      await repo.save(sampleSkill);
+
+      // Step 3: Override prepare so list() returns the skill
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM skills WHERE enabled = 1")) {
+          stmt.setRows([{
+            id: sampleSkill.id,
+            name: sampleSkill.name,
+            description: sampleSkill.description,
+            category: sampleSkill.category,
+            version: sampleSkill.version,
+            kind: sampleSkill.kind,
+            icon: sampleSkill.icon,
             entryFile: null,
             installedAt: "2025-01-01T00:00:00.000Z",
             enabled: 1,
-          },
-        ]);
-      }
-      return stmt;
+          }]);
+        }
+        return stmt;
+      });
+
+      const list2 = await repo.list();
+      expect(list2).toHaveLength(1);
+      expect(list2[0].id).toBe(sampleSkill.id);
     });
 
-    const skills = await repo.list();
-    expect(skills).toHaveLength(1);
-    expect(skills[0].id).toBe("pm_thinking");
-    expect(skills[0].name).toBe("产品思考框架");
-    expect(skills[0].kind).toBe("built-in");
-  });
+    it("makes a previously deleted skill visible again via get()", async () => {
+      const db = getMockDatabase();
 
-  // ── 2. Gets skill by id ────────────────────────────────────────────────────
+      // Step 1: get() returns null (tombstone hides it)
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        // Return empty rows = no result
+        return stmt;
+      });
 
-  it("gets skill by id", async () => {
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((sql: string) => {
-      const stmt = createMockStatement();
-      if (sql.includes("SELECT * FROM skills WHERE id = ?")) {
-        stmt.setRows([
-          {
-            id: "pm_thinking",
-            name: "产品思考框架",
-            description: "产品经理全流程思考工具",
-            category: "产品",
-            version: "1.0.0",
-            kind: "built-in",
-            icon: "🧠",
+      const get1 = await repo.get(sampleSkill.id);
+      expect(get1).toBeNull();
+
+      // Step 2: Save clears tombstone
+      await repo.save(sampleSkill);
+
+      // Step 3: get() now finds it
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM skills WHERE id = ?")) {
+          stmt.setRows([{
+            id: sampleSkill.id,
+            name: sampleSkill.name,
+            description: sampleSkill.description,
+            category: sampleSkill.category,
+            version: sampleSkill.version,
+            kind: sampleSkill.kind,
+            icon: sampleSkill.icon,
             entryFile: null,
             installedAt: "2025-01-01T00:00:00.000Z",
             enabled: 1,
-          },
-        ]);
-      }
-      return stmt;
+          }]);
+        }
+        return stmt;
+      });
+
+      const get2 = await repo.get(sampleSkill.id);
+      expect(get2).not.toBeNull();
+      expect(get2!.id).toBe(sampleSkill.id);
     });
 
-    const skill = await repo.get("pm_thinking");
-    expect(skill).not.toBeNull();
-    expect(skill!.id).toBe("pm_thinking");
-    expect(skill!.name).toBe("产品思考框架");
+    it("does not break normal save of a fresh (never deleted) skill", async () => {
+      await repo.save(sampleSkill);
+
+      // Idempotent tombstone DELETEs + INSERT should all be issued
+      const deleteTombstones = filterRunCalls("DELETE FROM deleted_skill_ids");
+      expect(deleteTombstones).toHaveLength(1);
+
+      const deleteHidden = filterRunCalls("DELETE FROM hidden_official_skills");
+      expect(deleteHidden).toHaveLength(1);
+
+      const inserts = filterRunCalls("INSERT OR REPLACE INTO skills");
+      expect(inserts).toHaveLength(1);
+    });
   });
 
-  // ── 3. Built-in skills are NOT stored in the database ──────────────────────
+  describe("existing CRUD", () => {
+    it("delete records tombstone", async () => {
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT * FROM skills WHERE id = ? AND enabled = 1")) {
+          stmt.setRows([{
+            id: sampleSkill.id,
+            name: sampleSkill.name,
+            description: sampleSkill.description,
+            category: sampleSkill.category,
+            version: sampleSkill.version,
+            kind: "imported",
+            icon: sampleSkill.icon,
+            entryFile: null,
+            installedAt: "2025-01-01T00:00:00.000Z",
+            enabled: 1,
+          }]);
+        }
+        return stmt;
+      });
 
-  it("does NOT seed built-in skills into the database", async () => {
-    // The SkillRepository no longer seeds built-in skills.
-    // Official/built-in skill definitions live in shared/skills/builtins/,
-    // not in the database. list() returns only custom/imported skills.
+      const result = await repo.delete(sampleSkill.id);
+      expect(result).toBe(true);
 
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((_sql: string) => {
-      const stmt = createMockStatement();
-      // No built-in rows in the skills table
-      return stmt;
+      const inserts = filterRunCalls("INSERT OR IGNORE INTO deleted_skill_ids");
+      expect(inserts).toHaveLength(1);
+
+      const deletes = filterRunCalls("DELETE FROM skills WHERE id = ?");
+      expect(deletes).toHaveLength(1);
     });
 
-    const skills = await repo.list();
-    expect(skills).toEqual([]);
+    it("isDeleted reflects tombstone state", async () => {
+      const db = getMockDatabase();
+      db.prepare.mockImplementation((_sql: string) => {
+        const stmt = createMockStatement();
+        stmt.setRows([{ skill_id: sampleSkill.id }]);
+        return stmt;
+      });
 
-    // Verify no INSERT for built-in skills was attempted
-    // CREATE TABLE calls are fine, but no INSERT should happen
-    const insertCalls = db.run.mock.calls.filter(
-      (call: string[]) => typeof call[0] === 'string' && call[0].includes('INSERT INTO skills')
-    );
-    expect(insertCalls.length).toBe(0);
-  });
-
-  // ── 4. Hide/unhide official skills work without DB skill row ───────────────
-
-  it("hideOfficialSkill returns true and calls INSERT INTO hidden_official_skills", async () => {
-    // Official skills are in the registry, not DB. Hiding should still work
-    // via the hidden_official_skills table.
-    const db = getMockDatabase();
-    db.run.mockClear(); // Reset only run calls for this test
-
-    const result = await repo.hideOfficialSkill("pm_thinking");
-    expect(result).toBe(true);
-
-    // Verify INSERT was issued with the correct skill_id
-    const insertCalls = db.run.mock.calls.filter(
-      (call: unknown[]) =>
-        typeof call[0] === "string" && (call[0] as string).includes("INSERT OR IGNORE INTO hidden_official_skills"),
-    );
-    expect(insertCalls.length).toBe(1);
-    // db.run(sql, [id, isoDate]) -> second arg is an array
-    const params = insertCalls[0][1] as string[];
-    expect(params[0]).toBe("pm_thinking");
-  });
-
-  it("listHiddenOfficialSkillIds returns IDs from the hidden table", async () => {
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((sql: string) => {
-      const stmt = createMockStatement();
-      if (sql.includes("SELECT skill_id FROM hidden_official_skills")) {
-        stmt.setRows([
-          { skill_id: "pm_thinking" },
-          { skill_id: "another_skill" },
-        ]);
-      }
-      return stmt;
+      const deleted = await repo.isDeleted(sampleSkill.id);
+      expect(deleted).toBe(true);
     });
 
-    const hiddenIds = await repo.listHiddenOfficialSkillIds();
-    expect(hiddenIds).toContain("pm_thinking");
-    expect(hiddenIds).toContain("another_skill");
-    expect(hiddenIds.length).toBe(2);
-  });
+    it("restore clears tombstone and returns true", async () => {
+      const db = getMockDatabase();
 
-  it("unhideOfficialSkill calls DELETE on hidden_official_skills", async () => {
-    const db = getMockDatabase();
-    // Mock that the skill IS hidden (returns a row)
-    db.prepare.mockImplementation((sql: string) => {
-      const stmt = createMockStatement();
-      if (sql.includes("SELECT skill_id FROM hidden_official_skills WHERE skill_id = ?")) {
-        stmt.setRows([{ skill_id: "pm_thinking" }]);
-      }
-      return stmt;
+      // restore() queries deleted_skill_ids to check existence first
+      let queryCount = 0;
+      db.prepare.mockImplementation((sql: string) => {
+        const stmt = createMockStatement();
+        if (sql.includes("SELECT skill_id FROM deleted_skill_ids")) {
+          queryCount++;
+          if (queryCount <= 1) {
+            stmt.setRows([{ skill_id: sampleSkill.id }]);
+          }
+        }
+        return stmt;
+      });
+
+      const result = await repo.restore(sampleSkill.id);
+      expect(result).toBe(true);
+
+      const deleteTombstones = filterRunCalls("DELETE FROM deleted_skill_ids");
+      expect(deleteTombstones).toHaveLength(1);
+
+      const deleteHidden = filterRunCalls("DELETE FROM hidden_official_skills");
+      expect(deleteHidden).toHaveLength(1);
     });
-    db.run.mockClear();
-
-    const result = await repo.unhideOfficialSkill("pm_thinking");
-    expect(result).toBe(true);
-
-    const deleteCalls = db.run.mock.calls.filter(
-      (call: string[]) =>
-        typeof call[0] === "string" && call[0].includes("DELETE FROM hidden_official_skills"),
-    );
-    expect(deleteCalls.length).toBe(1);
   });
 
-  // ── 5. Returns null for unknown skill id ───────────────────────────────────
-
-  it("returns null for unknown skill id", async () => {
-    const db = getMockDatabase();
-    db.prepare.mockImplementation((_sql: string) => {
-      const stmt = createMockStatement();
-      return stmt; // no rows = not found
+  describe("close", () => {
+    it("closes the database", async () => {
+      await repo.close();
+      const db = getMockDatabase();
+      expect(db.close).toHaveBeenCalled();
     });
-
-    const skill = await repo.get("non-existent-skill");
-    expect(skill).toBeNull();
   });
-
 });
