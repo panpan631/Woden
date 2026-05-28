@@ -586,4 +586,20 @@ export interface WorkspaceApi {
   openPath(path: string): Promise<string>;
   /** Reveal a file in the OS file manager. Safe: only absolute local paths. */
   showItemInFolder(path: string): Promise<void>;
+
+  // ── Runtime IPC v0 — Controlled Runtime API ────────────────────────────
+  /**
+   * Controlled Runtime API.
+   * Executes only official runtimePattern executors through main/runtime.
+   */
+  executeControlledRuntime(input: {
+    runtimePattern?: string;
+    permissions?: string[];
+    input?: unknown;
+  }): Promise<{
+    success: boolean;
+    output?: unknown;
+    error?: string;
+    logs?: string[];
+  }>;
 }

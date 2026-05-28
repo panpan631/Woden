@@ -37,6 +37,7 @@ import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControll
 import { registerMarkdownToWordHandler } from "./ipc/markdownToWordHandler";
 import { registerToolDownloadHandlers } from "./ipc/toolDownloadHandlers";
 import { handleEnvironmentCheck } from "./ipc/environmentCheckHandler";
+import { registerRuntimeHandlers } from "./ipc/runtimeHandlers";
 
 export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo: VaultRepository): void {
 
@@ -368,4 +369,7 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   registerControlledRuntimeExecutionHandler();
   registerMarkdownToWordHandler();
   registerToolDownloadHandlers();
+
+  // ── Runtime IPC v0 ────────────────────────────────────────────────────
+  registerRuntimeHandlers();
 }

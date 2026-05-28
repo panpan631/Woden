@@ -363,6 +363,19 @@ const workspaceApi: WorkspaceApi = {
   // ── Phase Skill-Script-Output-v0: File operations ──────────────────────
   openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),
   showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
+
+  // ── Runtime IPC v0 — Controlled Runtime API ────────────────────────────
+  /**
+   * Controlled Runtime API.
+   * This is the only supported execution path for Runtime v0.
+   * It accepts runtimePattern declarations only and never executable scripts.
+   */
+  executeControlledRuntime: (input: {
+    runtimePattern?: string;
+    permissions?: string[];
+    input?: unknown;
+  }) =>
+    ipcRenderer.invoke("runtime:executeControlledRuntime", input),
 };
 
 contextBridge.exposeInMainWorld("workspace", workspaceApi);
