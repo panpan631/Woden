@@ -12,7 +12,7 @@ import path from "node:path";
 import { app, ipcMain, dialog } from "electron";
 import fs from "node:fs";
 import { SkillRepository } from "../../database/skillRepository";
-import type { SkillDefinition } from "../../shared/skills/types";
+import type { SkillDefinition, HubSkillDefinition } from "../../shared/skills/types";
 import { builtInSkills } from "../../shared/skills/builtins";
 import { validateSkillPackage } from "../../shared/skillPackageValidator";
 import type { SkillPackageValidationResult } from "../../shared/skillPackageValidator";
@@ -25,6 +25,8 @@ import { checkRequiredTools } from "../services/environmentDetector";
 const SKILL_CHANNELS = {
   LIST: "skill:list",
   GET: "skill:get",
+  /** Phase Skill-Hub-Detail: Get full HubSkillDefinition by id (supports both built-in and imported). */
+  GET_HUB_DEFINITION: "skill:getHubDefinition",
   EXPORT: "skill:export",
   RENAME: "skill:rename",
   DELETE: "skill:delete",
@@ -53,7 +55,7 @@ const SKILL_CATEGORY_CHANNELS = {
  * used by the UI and IPC. HubSkillDefinition carries extra fields like
  * inputSchema, promptTemplate, and outputSchema that the card list does not need.
  */
-function hubToSkillDefinition(hub: SkillDefinition): SkillDefinition {
+function hubToSkillDefinition(hub: HubSkillDefinition): SkillDefinition {
   return {
     id: hub.id,
     name: hub.name,
@@ -63,6 +65,20 @@ function hubToSkillDefinition(hub: SkillDefinition): SkillDefinition {
     kind: hub.kind ?? "built-in",
     icon: hub.icon,
     entryFile: (hub as any).entryFile,
+  };
+}
+
+/**
+ * Upgrade a flat SkillDefinition (e.g. from DB) to HubSkillDefinition shape.
+ * Imported/custom skills stored in DB won't have inputSchema/promptTemplate/outputSchema,
+ * so we leave those fields undefined — the detail UI handles missing optional fields gracefully.
+ */
+function skillDefToHubDefinition(skill: SkillDefinition): HubSkillDefinition {
+  return {
+    ...skill,
+    inputSchema: undefined,
+    promptTemplate: undefined,
+    outputSchema: undefined,
   };
 }
 
@@ -110,6 +126,23 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     if (registrySkill) return hubToSkillDefinition(registrySkill);
 
     return skillRepo.get(id);
+  });
+
+  // ── Get full HubSkillDefinition by id ──────────────────────────────────────
+  // Used by SkillHubDetail page which needs the full definition including
+  // inputSchema, promptTemplate, and outputSchema for pattern classification.
+  // Checks built-in registry first, then falls back to DB.
+  ipcMain.handle(SKILL_CHANNELS.GET_HUB_DEFINITION, async (_event, id: string): Promise<HubSkillDefinition | null> => {
+    // 1. Check built-in registry first — has full HubSkillDefinition with inputSchema etc.
+    const registrySkill = builtInSkills.find((s) => s.id === id);
+    if (registrySkill) return registrySkill;
+
+    // 2. Fall back to DB for custom/imported skills (flat SkillDefinition → upgrade to HubSkillDefinition)
+    const dbSkill = await skillRepo.get(id);
+    if (dbSkill) return skillDefToHubDefinition(dbSkill);
+
+    // 3. Not found in either source
+    return null;
   });
 
   // ── Export skill as .wdskill file ──────────────────────────────────────────

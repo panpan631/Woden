@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Lightbulb, Search } from "lucide-react";
+import { ArrowLeft, Ban, Lightbulb, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord, SkillRuntimeStatus } from "../shared/skills/types";
 import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
+import { deriveLaunchPanelData } from "../shared/skills/launchTypes";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillPackageImporter } from "./components/skills/SkillPackageImporter";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
@@ -15,6 +16,8 @@ import {
   PATTERN_CATEGORY_LABELS,
 } from "./components/skills/SkillPatternCategoryHub";
 import { NewSkillWorkspaceV0 } from "./components/skills/NewSkillWorkspaceV0";
+import { RuntimeLaunchPanel } from "./components/skills/RuntimeLaunchPanel";
+import { RuntimeLaunchConfirmation } from "./components/skills/RuntimeLaunchConfirmation";
 import { WodenEmptyState } from "./components/ui/woden-empty-state";
 import { WodenPageHeader } from "./components/ui/woden-page-header";
 import { WodenPageShell } from "./components/ui/woden-page-shell";
@@ -110,6 +113,40 @@ export function SkillsPage() {
   const [toolsLoading, setToolsLoading] = useState(false);
   const [availableTools, setAvailableTools] = useState<string[]>([]);
   // ── End required-tools state ────────────────────────────────────────────────
+
+  // ── Phase Runtime Launch v0 ─────────────────────────────────────────────────
+  /** Skill currently being launched (null = no launch panel shown) */
+  const [launchSkill, setLaunchSkill] = useState<SkillDefinition | null>(null);
+  /** When true, show the "执行功能尚未开放" confirmation toast */
+  const [showLaunchConfirmation, setShowLaunchConfirmation] = useState(false);
+  /** Skill name for the confirmation toast */
+  const [confirmedSkillName, setConfirmedSkillName] = useState("");
+
+  /** User clicks "打开" on a ready skill → open Launch Panel */
+  const handleLaunchSkill = useCallback((skill: SkillDefinition) => {
+    setLaunchSkill(skill);
+  }, []);
+
+  /** Close the launch panel without confirming */
+  const handleCloseLaunchPanel = useCallback(() => {
+    setLaunchSkill(null);
+  }, []);
+
+  /** User clicks "确认运行" on the launch panel (v0: placeholder only) */
+  const handleConfirmLaunch = useCallback(() => {
+    if (launchSkill) {
+      setConfirmedSkillName(launchSkill.name);
+      setShowLaunchConfirmation(true);
+    }
+    setLaunchSkill(null);
+  }, [launchSkill]);
+
+  /** Dismiss the confirmation toast */
+  const handleDismissConfirmation = useCallback(() => {
+    setShowLaunchConfirmation(false);
+    setConfirmedSkillName("");
+  }, []);
+  // ── End Runtime Launch v0 state ─────────────────────────────────────────────
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -510,6 +547,7 @@ export function SkillsPage() {
                 icon={<Lightbulb size={20} />}
               />
             ) : (
+              <>
               <div className="max-w-4xl space-y-2.5">
                 {filteredSkills.map((skill) => (
                   <SkillCard
@@ -517,6 +555,7 @@ export function SkillsPage() {
                     skill={skill}
                     project={latestProjectBySkill.get(skill.id) ?? null}
                     onOpen={handleOpenSkill}
+                    onLaunch={handleLaunchSkill}
                     isFavorite={favoriteIds.has(skill.id)}
                     onToggleFavorite={handleToggleFavorite}
                     onRemove={handleRemoveSkill}
@@ -524,6 +563,24 @@ export function SkillsPage() {
                   />
                 ))}
               </div>
+
+            {/* ── Runtime Launch Panel (modal) ── */}
+            {launchSkill && (
+              <RuntimeLaunchPanel
+                data={deriveLaunchPanelData(launchSkill)}
+                onCancel={handleCloseLaunchPanel}
+                onConfirm={handleConfirmLaunch}
+              />
+            )}
+
+            {/* ── Runtime Launch v0 confirmation toast ── */}
+            {showLaunchConfirmation && confirmedSkillName && (
+              <RuntimeLaunchConfirmation
+                skillName={confirmedSkillName}
+                onDismiss={handleDismissConfirmation}
+              />
+            )}
+              </>
             )}
           </div>
         </div>

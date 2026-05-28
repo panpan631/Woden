@@ -2,7 +2,10 @@
  * Phase Skill-Hub-v1: Skill Execution IPC Handlers
  *
  * Exposes skill execution pipeline to renderer via `skill:execute` and
- * `skill:getHubDefinition` channels.
+ * related IPC channels.
+ *
+ * Idempotency: registerSkillExecutionHandlers() uses a module-level guard
+ * flag to prevent double-registration of ipcMain.handle channels.
  */
 
 import { ipcMain, shell } from "electron";
@@ -28,24 +31,22 @@ const SKILL_EXECUTION_CHANNELS = {
   CHECK_RUNTIME: "skill:checkRuntime",
   CHECK_PYTHON_DEPS: "skill:checkPythonDeps",
   CHECK_SCRIPT_DRY_RUN: "skill:checkScriptDryRun",
-  GET_HUB_DEFINITION: "skill:getHubDefinition",
   LIST_HUB_SKILLS: "skill:listHubSkills",
   LIST_BUILTIN_SKILLS: "skill:listBuiltinSkills",
 } as const;
 
+let skillExecutionHandlersRegistered = false;
+
 /**
  * Register skill execution IPC handlers.
  * Must be called in main process after AIClient is initialized.
+ * Idempotent: safe to call multiple times; only first invocation registers handlers.
  */
 export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void {
-  // ── Get full HubSkillDefinition by id ───────────────────────────────────
-  ipcMain.handle(
-    SKILL_EXECUTION_CHANNELS.GET_HUB_DEFINITION,
-    (_event, skillId: string): HubSkillDefinition | null => {
-      return builtInSkills.find((s) => s.id === skillId) ?? null;
-    },
-  );
-
+  if (skillExecutionHandlersRegistered) {
+    return;
+  }
+  skillExecutionHandlersRegistered = true;
   // ── List all Hub Skill definitions ──────────────────────────────────────
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.LIST_HUB_SKILLS,

@@ -28,6 +28,11 @@ interface SkillCardProps {
   onRemove?: (skill: SkillDefinition) => void;
   /** Runtime status from environment detection. */
   runtimeStatus?: { status: SkillRuntimeStatus; missing: string[] };
+  /**
+   * Launch callback — replaces "打开" button behavior for ready skills.
+   * When provided, clicking "打开" on a ready skill calls this instead of onOpen.
+   */
+  onLaunch?: (skill: SkillDefinition) => void;
 }
 
 function getSafeCategory(skill: SkillDefinition): string {
@@ -73,7 +78,7 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
   return new Date(dateStr).toLocaleDateString("zh-CN");
 }
 
-export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggleFavorite, onRemove, runtimeStatus }: SkillCardProps) {
+export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggleFavorite, onRemove, runtimeStatus, onLaunch }: SkillCardProps) {
   const [dockLevel, setDockLevel] = useState<DockLevel | null>(null);
   const outerRef = useRef<HTMLDivElement>(null);
 
@@ -127,7 +132,16 @@ export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggle
   }
 
     function handleOpen() {
-    onOpen(skill);
+    // If skill is "ready" and onLaunch is provided, show launch panel instead
+    if (
+      onLaunch &&
+      runtimeStatus &&
+      runtimeStatus.status === "ready"
+    ) {
+      onLaunch(skill);
+    } else {
+      onOpen(skill);
+    }
     setDockLevel(null);
   }
 
