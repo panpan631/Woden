@@ -339,6 +339,47 @@ git status
 - docs/README scanned — no references.
 - package.json **not modified** — no script entries referenced any deleted file.
 
+### Step 2 — SkillDraft / NewSkill prototype cleanup
+
+**Removed:**
+- `renderer/components/new-skill/classificationRulesV0.ts` — Prototype classification rules, not used by current mainline.
+- `renderer/components/new-skill/CreateSkillWorkspace.tsx` — Prototype workspace component, unused.
+- `renderer/components/new-skill/NewSkillWorkspaceV0.tsx` — Prototype workspace component, unused.
+- `renderer/components/skillDraft/index.ts` — Barrel export for skillDraft components, unused by current UI.
+- `renderer/components/skillDraft/SkillDraftCard.tsx` — Prototype component, unused.
+- `renderer/components/skillDraft/SkillDraftFlowBadge.tsx` — Prototype component, unused.
+- `renderer/components/skillDraft/SkillDraftFlowTimeline.tsx` — Prototype component, unused.
+- `renderer/components/skillDraft/SkillDraftIssueList.tsx` — Prototype component, unused.
+- `renderer/components/skillDraft/SkillDraftReviewPanel.tsx` — Prototype component, unused.
+- `renderer/components/skillDraft/SkillDraftSummaryBadge.tsx` — Prototype component, unused.
+- `renderer/utils/skillDraftStore.ts` — Prototype store, unused.
+- `tests/SkillDraftRendererComponents.test.tsx` — Tests for prototype skillDraft components (orphaned).
+- `tests/SkillDraftReviewFlowComponents.test.tsx` — Tests for prototype skillDraft review flow (orphaned).
+
+**Kept:**
+- `renderer/components/skills/NewSkillWorkspaceV0.tsx` — **Active.** Imported and used by `SkillsPage.tsx` (the current mainline Skill creation UI). References `data-testid="new-skill-textarea"` heavily in `tests/SkillsPage.test.tsx`. The prototype path `renderer/components/new-skill/` contained a *different* NewSkillWorkspaceV0 (disconnected), while `renderer/components/skills/NewSkillWorkspaceV0.tsx` is the active implementation that replaced it.
+- `tests/NewSkillWorkspaceV0.test.tsx` — Tests for the **active** `renderer/components/skills/NewSkillWorkspaceV0.tsx`, not the prototype. **Kept.**
+- `tests/SkillsPage.test.tsx` — Tests the current SkillsPage which imports from `renderer/components/skills/NewSkillWorkspaceV0`. Its `new-skill-textarea` test IDs target the active component. **Kept.**
+- All `shared/skillDraft*`, `shared/skillCreation*`, `shared/classificationRulesV0.ts`, `shared/runtime*` files — These are shared type/utility modules. Though they originated from the same prototype era, they are referenced by the active `renderer/components/skills/NewSkillWorkspaceV0.tsx`. **Kept.**
+- All `main/runtime/**`, `main/ipc/**`, `preload/index.ts`, `shared/types.ts`, `renderer/components/skills/SkillPatternRenderer.tsx`, `renderer/components/skills/ExecutionSummaryPanel.tsx` — Not touched per task rules.
+
+**Reason:**
+The prototype directory `renderer/components/new-skill/` contained three files (`classificationRulesV0.ts`, `CreateSkillWorkspace.tsx`, `NewSkillWorkspaceV0.tsx`) that were completely disconnected from the active codebase:
+- No non-prototype source file imported from `renderer/components/new-skill/`.
+- `renderer/components/skills/NewSkillWorkspaceV0.tsx` (the active file) exists at a *different path* and is the one actually used by `SkillsPage.tsx`.
+- The seven files under `renderer/components/skillDraft/` and `renderer/utils/skillDraftStore.ts` had zero imports from any non-prototype source file.
+- Two test files (`SkillDraftRendererComponents.test.tsx`, `SkillDraftReviewFlowComponents.test.tsx`) tested only the prototype components and were deleted with them.
+- `tests/NewSkillWorkspaceV0.test.tsx` and `tests/SkillsPage.test.tsx` reference the *active* path `renderer/components/skills/NewSkillWorkspaceV0` — they were **not** deleted.
+- `vite.config.ts` and `tsconfig.json` had no references to the deleted paths.
+- No `package.json` scripts referenced any deleted file.
+- No `main/`, `preload/`, or `shared/` core files were modified.
+
+**Verification:**
+- Build: `npm run build`
+- Tests: `npm test`
+- Knip: `npx knip`
+- Confirmed no runtime/main/preload/shared core files were modified.
+
 ---
 
 ## Appendix: Quick Reference — File Status Matrix
