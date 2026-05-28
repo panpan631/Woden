@@ -29,7 +29,11 @@ import { getPreviewButtonLabel, getConfirmButtonLabel } from "./classifySkillPat
 import { RuntimeConfirmationPanel } from "./RuntimeConfirmationPanel";
 import { safeConfirmationMock, warningConfirmationMock } from "./runtimeConfirmationMock";
 import { DependencyInstallConfirmationPanel } from "./DependencyInstallConfirmationPanel";
-import { reviewRequiredInstallConfirmationMock, notRequiredInstallConfirmationMock, blockedInstallConfirmationMock } from "./dependencyInstallConfirmationMock";
+import {
+  reviewRequiredInstallConfirmationMock,
+  notRequiredInstallConfirmationMock,
+  blockedInstallConfirmationMock,
+} from "./dependencyInstallConfirmationMock";
 import { RequirementReviewPanel } from "./RequirementReviewPanel";
 import { createEmptyRuntimeRequirementReview } from "../../../shared/runtimeRequirementReview";
 import type { RuntimeRequirementReview } from "../../../shared/runtimeRequirementReview";
@@ -52,6 +56,13 @@ import { RuntimeRequestPlaceholderCard } from "./RuntimeRequestPlaceholderCard";
 import { RuntimeStatusCard } from "./RuntimeStatusCard";
 import { RuntimePipelineStatus } from "./RuntimePipelineStatus";
 import { RuntimeRequestForm, type RuntimeRequestFormValues } from "./RuntimeRequestForm";
+import {
+  RuntimeGateReviewPanel,
+  buildRuntimeGateReviewDraft,
+  createMockGateReviewDraft,
+} from "./RuntimeGateReviewPanel";
+import type { RuntimeRequestDraft } from "../../../shared/runtimeRequestDraft";
+import type { RuntimeGateReviewDraft } from "../../../shared/runtimeGateReviewStatus";
 import { FolderOpen, Save } from "lucide-react";
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -250,7 +261,6 @@ interface FilePipelineSkeletonProps {
  * Rendered as a compact card in the left column. Shares the output filename
  * from the form (simplified — reuses the current values from the parent).
  */
-
 function OutputSaveSettingsCard() {
   return (
     <div className="rounded-lg border border-zinc-200 bg-white">
@@ -296,18 +306,86 @@ function OutputSaveSettingsCard() {
 function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showGateReview, setShowGateReview] = useState(false);
+  const [reviewDraft, setReviewDraft] = useState<RuntimeGateReviewDraft | null>(null);
 
-  const handleSubmit = useCallback((_values: RuntimeRequestFormValues) => {
+  const handleSubmit = useCallback((values: RuntimeRequestFormValues) => {
     setExecuting(true);
     setError(null);
     // Mock: simulate request generation
     setTimeout(() => {
       setExecuting(false);
-      // No actual state transition — this is a preparation-only page.
-      // Future phase: generate Runtime request and update Gate placeholder.
+
+      const skillName = skill.name;
+      const skillCategory = (skill as any).category ?? "文件处理";
+
+      // Create a RuntimeRequestDraft from the form values
+      const requestDraft: RuntimeRequestDraft = {
+        id: `draft-${Date.now()}`,
+        skillId: skill.id,
+        skillName,
+        pattern: "file_pipeline",
+        state: "draft",
+        riskLevel: "safe",
+        summary: values.additionalRequirements || "文件处理请求",
+        inputs: [
+          {
+            id: "in-file",
+            label: "输入文件",
+            type: "file",
+            value: values.inputPath,
+            required: true,
+          },
+        ],
+        outputs: [
+          {
+            id: "out-file",
+            label: "输出文件",
+            type: "file",
+            target: values.outputDir,
+            preview: values.outputFileName || "自动生成",
+          },
+        ],
+        actions: [
+          {
+            id: "act-process",
+            label: "处理文件",
+            category: "generate",
+            description: "读取输入文件并生成输出文件",
+            riskLevel: "safe",
+            enabled: true,
+          },
+        ],
+        requiresConfirmation: false,
+        readOnly: false,
+        confirmationCompleted: false,
+        environmentValidated: false,
+        generatedAt: new Date().toISOString(),
+      };
+
+      const draft = buildRuntimeGateReviewDraft(requestDraft, skillName, skillCategory);
+      setReviewDraft(draft);
+      setShowGateReview(true);
     }, 600);
+  }, [skill]);
+
+  const handleBackFromGate = useCallback(() => {
+    setShowGateReview(false);
+    setReviewDraft(null);
+    setError(null);
   }, []);
 
+  // If Gate Review is active, show it (full-screen overlay within the skill section)
+  if (showGateReview && reviewDraft) {
+    return (
+      <RuntimeGateReviewPanel
+        reviewDraft={reviewDraft}
+        onBack={handleBackFromGate}
+      />
+    );
+  }
+
+  // Default: show the two-column input/workspace layout
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white">
       {/* Identity strip (full width) — NO action buttons */}
