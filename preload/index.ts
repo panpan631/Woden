@@ -38,7 +38,11 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Skill-Package-Import-v0: Open native file picker and read .json/.woden file contents. */
     pickPackageFile: () =>
       ipcRenderer.invoke("skill:pickPackageFile"),
-    /** Phase Skill-Script-v0: Execute a script code block and return output. */
+    /**
+     * Legacy disabled API.
+     * Kept temporarily for renderer compatibility.
+     * Main process always rejects this call.
+     */
     executeScript: (code: string, language: "python" | "powershell" | "bat") =>
       ipcRenderer.invoke("skill:executeScript", { code, language }),
     /** Phase Skill-Script-Preflight-v0: Check if the required runtime exists. */
@@ -47,7 +51,11 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Python-Dep-Check-v0: Check Python dependencies before execution. */
     checkPythonDeps: (code: string) =>
       ipcRenderer.invoke("skill:checkPythonDeps", code),
-    /** Phase Python-Dep-Install-v0: Install missing Python dependencies with user confirmation. */
+    /**
+     * Legacy disabled API.
+     * Kept temporarily for renderer compatibility.
+     * Main process always rejects this call.
+     */
     installPythonDependencies: (packages: string[]) =>
       ipcRenderer.invoke("skill:installPythonDependencies", packages),
     /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */

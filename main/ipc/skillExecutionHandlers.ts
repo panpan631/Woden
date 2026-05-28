@@ -135,6 +135,9 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     shell.showItemInFolder(filePath);
   });
 
+  // Legacy preflight only.
+  // This must not grant execution authority.
+  // Do not use this as a path back into arbitrary script execution.
   // ── Phase Skill-Script-Preflight-v0: Preflight runtime check ────────────
 
   const execFileAsync = promisify(execFile);
@@ -232,6 +235,9 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     },
   );
 
+  // Legacy preflight only.
+  // This must not grant execution authority.
+  // Do not use this as a path back into arbitrary script execution.
   // ── Phase Python-Dep-Check-v0: Check Python dependencies ────────────────
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.CHECK_PYTHON_DEPS,
@@ -267,65 +273,26 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     },
   );
 
-  // ── Phase Python-Dep-Install-v0: Install Python dependencies ────────────
-
+  // ── Runtime Authority Lockdown v0 ──────────────────────────────────────
+  // Dependency installation is disabled until a dedicated Permission Runtime
+  // and user-confirmed Dependency Install Flow exist.
   const INSTALL_CHANNEL = "skill:installPythonDependencies";
 
   ipcMain.handle(
     INSTALL_CHANNEL,
-    async (_event, packages: string[]): Promise<PythonDepInstallResult> => {
-      // Validate: packages must be non-empty array
-      if (!Array.isArray(packages) || packages.length === 0) {
-        return { success: false, output: "", error: "包列表为空" };
-      }
-
-      // Safety: reject invalid package names (npm-like/pip-safe pattern)
-      const PACKAGE_PATTERN = /^[a-zA-Z0-9_.-]+$/;
-      const invalid = packages.filter((pkg) => !PACKAGE_PATTERN.test(pkg));
-      if (invalid.length > 0) {
-        return {
-          success: false,
-          output: "",
-          error: `包含无效的包名: ${invalid.join(", ")}。包名只能包含字母、数字、下划线、点和连字符。`,
-        };
-      }
-
-      // Safety: reject URLs or paths disguised as packages
-      const urlPattern = /^(https?|ftp|file):\/\//i;
-      const pathPattern = /^[/\\]|[a-zA-Z]:[/\\]/;
-      const hasUrl = packages.some((pkg) => urlPattern.test(pkg));
-      const hasPath = packages.some((pkg) => pathPattern.test(pkg));
-      if (hasUrl || hasPath) {
-        return { success: false, output: "", error: "不支持 URL 或路径作为包名" };
-      }
-
-      // Safety: reject -r requirements.txt flag disguised as package
-      if (packages.some((pkg) => pkg.startsWith("-"))) {
-        return { success: false, output: "", error: "不允许使用 pip 参数" };
-      }
-
-      try {
-        // Build command: python -m pip install PACKAGE1 PACKAGE2 ...
-        const args = ["-m", "pip", "install", ...packages];
-        const { stdout, stderr } = await execFileAsync("python", args, {
-          timeout: 120_000, // 120 seconds
-          maxBuffer: 10 * 1024 * 1024, // 10MB output buffer
-        });
-
-        const output = (stdout + stderr).trim();
-        return { success: true, output };
-      } catch (err: any) {
-        const output = err.stdout || err.stderr || "";
-        const errorMsg = err.message || String(err);
-        return {
-          success: false,
-          output: output,
-          error: `安装失败: ${errorMsg}`,
-        };
-      }
+    async (): Promise<PythonDepInstallResult> => {
+      return {
+        success: false,
+        output: "",
+        error:
+          "Python dependency installation is disabled. Dependency installation requires a future controlled permission flow.",
+      };
     },
   );
 
+  // Legacy preflight only.
+  // This must not grant execution authority.
+  // Do not use this as a path back into arbitrary script execution.
   // ── Phase Script-Dry-Run-v1: Dry-run validation for scripts ────────────
   // Features:
   // - Path extraction: detects absolute Windows paths from Python string literals
@@ -477,107 +444,23 @@ export function registerSkillExecutionHandlers(vaultRepo: VaultRepository): void
     },
   );
 
-  // ── Phase Skill-Script-v0: Execute a script code block ──────────────────
-  // Phase Runtime-Error-Classification-v0: On failure, classify error text
-  // and attach structured errorClassification to the ScriptResult.
+  // ── Runtime Authority Lockdown v0 ──────────────────────────────────────
+  // Legacy script execution is intentionally disabled.
+  //
+  // Woden Controlled Runtime rule:
+  // - Skill JSON may declare runtimePattern
+  // - Skill JSON must NOT carry executable scripts
+  // - User/imported Skills must NOT execute arbitrary Python/PowerShell/BAT
+  // - Real execution must go through official Runtime Executors only
   ipcMain.handle(
     SKILL_EXECUTION_CHANNELS.EXECUTE_SCRIPT,
-    async (_event, params: { code: string; language: "python" | "powershell" | "bat" }): Promise<ScriptResult> => {
-      // Validate language allowlist
-      const ALLOWED_LANGUAGES = ["python", "powershell", "bat"] as const;
-      if (!ALLOWED_LANGUAGES.includes(params.language)) {
-        return { success: false, output: "", error: `不支持的脚本语言: ${params.language}` };
-      }
-
-      // Reject empty code
-      if (!params.code || params.code.trim().length === 0) {
-        return { success: false, output: "", error: "脚本代码为空" };
-      }
-
-      // Map language to file extension
-      const EXTENSIONS: Record<string, string> = {
-        python: "py",
-        powershell: "ps1",
-        bat: "bat",
+    async (): Promise<ScriptResult> => {
+      return {
+        success: false,
+        output: "",
+        error:
+          "Legacy script execution is disabled. Use official runtimePattern executors only.",
       };
-
-      const ext = EXTENSIONS[params.language];
-      const timestamp = Date.now();
-      const fileName = `woden_skill_${timestamp}.${ext}`;
-
-      // Write temp file
-      const tempDir = os.tmpdir();
-      const tempFilePath = path.join(tempDir, fileName);
-
-      let tempFileCreated = false;
-
-      try {
-        fs.writeFileSync(tempFilePath, params.code, "utf-8");
-        tempFileCreated = true;
-
-        // Determine working directory
-        let workingDir: string | undefined;
-        try {
-          const projectFolder = app.getPath("documents");
-          workingDir = projectFolder || tempDir;
-        } catch {
-          workingDir = tempDir;
-        }
-
-        // Use toolRunner runTool with type: "script" and target = temp file path
-        const deps = createElectronToolRunnerDeps();
-        const scriptTool: import("../../shared/types").WorkspaceTool = {
-          id: `__skill_script_${timestamp}`,
-          name: fileName,
-          type: "script",
-          target: tempFilePath,
-          createdAt: new Date().toISOString(),
-        };
-
-        // Run with timeout
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("执行超时 (30秒)")), 30_000)
-        );
-
-        const result = await Promise.race([
-          runTool(scriptTool, workingDir, deps),
-          timeoutPromise,
-        ]);
-
-        if (result.success) {
-          return { success: true, output: result.output };
-        } else {
-          // Phase Runtime-Error-Classification-v0: On failure, classify the error
-          // Extract error text: priority = stderr from result.output > error.message
-          const errorText = result.output || "";
-          const classification = classifyScriptError(errorText);
-          return {
-            success: false,
-            output: "",
-            error: result.output,
-            errorClassification: classification,
-          };
-        }
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        // Phase Runtime-Error-Classification-v0: Classify the thrown error
-        const classification = classifyScriptError(errorMsg);
-        return {
-          success: false,
-          output: "",
-          error: errorMsg,
-          errorClassification: classification,
-        };
-      } finally {
-        // Clean up temp file
-        if (tempFileCreated) {
-          try {
-            fs.unlinkSync(tempFilePath);
-          } catch {
-            // Ignore cleanup errors
-          }
-        }
-      }
     },
   );
 }

@@ -332,13 +332,20 @@ export interface SkillApi {
   delete(id: string): Promise<boolean>;
   /** Phase Skill-Hub-v1: Execute a built-in skill by id with form values. Phase Vault-Skill: accepts optional vaultNoteIds. */
   execute(skillId: string, formValues: Record<string, string>, vaultNoteIds?: string[]): Promise<import("./skills/types").SkillExecuteResult>;
-  /** Phase Skill-Script-v0: Execute a script code block and return output. Extended with errorClassification. */
+  /**
+   * @deprecated Runtime Authority Lockdown v0.
+   * Legacy script execution is disabled in main process.
+   * Do not use for new Runtime work.
+   */
   executeScript(code: string, language: ScriptLanguage): Promise<ScriptResult>;
   /** Phase Skill-Script-Preflight-v0: Check whether the required runtime exists before executing a script. */
   checkRuntime(language: ScriptLanguage): Promise<ScriptPreflightResult>;
   /** Phase Python-Dep-Check-v0: Check Python third-party dependencies before execution. */
   checkPythonDeps(code: string): Promise<PythonDepCheckResult>;
-  /** Phase Python-Dep-Install-v0: Install missing Python dependencies with user confirmation. */
+  /**
+   * @deprecated Runtime Authority Lockdown v0.
+   * Dependency installation is disabled until controlled permission flow exists.
+   */
   installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
   /** Phase Script-Dry-Run-v1: Dry-run validation (path check + write-risk warning) for Python scripts. */
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
