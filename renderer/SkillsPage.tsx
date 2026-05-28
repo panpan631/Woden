@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Lightbulb, Search } from "lucide-react";
-import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
+import type { SkillDefinition, SkillProjectRecord, SkillRuntimeStatus } from "../shared/skills/types";
 import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
 import { SkillCard } from "./components/skills/SkillCard";
 import { SkillPackageImporter } from "./components/skills/SkillPackageImporter";
@@ -100,6 +100,10 @@ export function SkillsPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   // When set, reopens the existing draft Skill workspace (Step 1 reopen).
   const [reopeningDraftSkill, setReopeningDraftSkill] = useState<SkillDefinition | null>(null);
+  // ── Phase Required-Tools Detection ──────────────────────────────────────────
+  const [toolsLoading, setToolsLoading] = useState(false);
+  const [availableTools, setAvailableTools] = useState<string[]>([]);
+  // ── End required-tools state ────────────────────────────────────────────────
 
   const latestProjectBySkill = useMemo(() => {
     const map = new Map<string, SkillProjectRecord>();
@@ -131,6 +135,57 @@ export function SkillsPage() {
     return list;
   }, [skills, searchQuery, latestProjectBySkill, activePatternCategory]);
 
+  /**
+   * Compute SkillRuntimeStatus for a SkillDefinition based on available tools.
+   *
+   * Rules:
+   *   - built-in / ai-generated with no requiredTools   → undefined (no badge)
+   *   - imported with no requiredTools                   → "unwired"
+   *   - All requiredTools available                      → "ready"
+   *   - Some requiredTools missing                       → "missing_tools" with missing list
+   *   - Blocked by risk restriction                      → "blocked" (currently unused; reserved)
+   */
+  function computeSkillRuntimeStatus(
+    skill: SkillDefinition,
+    availTools: string[],
+  ): { status: SkillRuntimeStatus; missing: string[] } | undefined {
+    // Blocked status — reserved for future validation/risk restriction system
+    if ((skill as SkillDefinition & { _runtimeBlocked?: boolean })._runtimeBlocked) {
+      return { status: "blocked" as SkillRuntimeStatus, missing: [] };
+    }
+
+    const reqTools = (skill as SkillDefinition & { requiredTools?: string[] }).requiredTools;
+
+    // No requiredTools at all
+    if (!reqTools || reqTools.length === 0) {
+      // Imported skills without requiredTools are "unwired" — not yet configured
+      if (skill.kind === "imported") {
+        return { status: "unwired" as SkillRuntimeStatus, missing: [] };
+      }
+      // Built-in or ai-generated skills don't need tools → no badge
+      return undefined;
+    }
+
+    // Has requiredTools — check availability
+    const availSet = new Set(availTools);
+    const missing = reqTools.filter((t) => !availSet.has(t.toLowerCase()));
+
+    if (missing.length === 0) {
+      return { status: "ready" as SkillRuntimeStatus, missing: [] };
+    }
+
+    return { status: "missing_tools" as SkillRuntimeStatus, missing };
+  }
+
+  /** Memoized runtime-status map: skillId → { status, missing } */
+  const runtimeStatusMap = useMemo(() => {
+    const map = new Map<string, { status: SkillRuntimeStatus; missing: string[] } | undefined>();
+    for (const skill of skills) {
+      map.set(skill.id, computeSkillRuntimeStatus(skill, availableTools));
+    }
+    return map;
+  }, [skills, availableTools]);
+
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const currentSkill = activeProject
     ? skills.find((skill) => skill.id === activeProject.skillId) ?? null
@@ -138,17 +193,21 @@ export function SkillsPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setToolsLoading(true);
     try {
-      const [skillList, projectList] = await Promise.all([
+      const [skillList, projectList, envResult] = await Promise.all([
         window.workspace.skills.list(),
         window.workspace.skillProjects.list(),
+        window.workspace.skills.detectEnvironment(),
       ]);
       setSkills(skillList);
       setProjects(projectList);
+      setAvailableTools(envResult.available);
     } catch (error) {
       console.error("Failed to load skills page data:", error);
     } finally {
       setLoading(false);
+      setToolsLoading(false);
     }
   }, []);
 
@@ -451,6 +510,7 @@ export function SkillsPage() {
                     isFavorite={favoriteIds.has(skill.id)}
                     onToggleFavorite={handleToggleFavorite}
                     onRemove={handleRemoveSkill}
+                    runtimeStatus={runtimeStatusMap.get(skill.id) ?? undefined}
                   />
                 ))}
               </div>

@@ -360,6 +360,25 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
     return handleEnvironmentCheck();
   });
 
+  // ── Phase Required-Tools Detection ──────────────────────────────────────
+  // Read-only detection of required tools for Skills.
+  // No installation, no execution, no filesystem mutation.
+  ipcMain.handle(
+    "skill:checkRequiredTools",
+    async (_event: Electron.IpcMainInvokeEvent, requiredTools: string[]) => {
+      const { checkRequiredTools } = await import("./services/environmentDetector.js");
+      return checkRequiredTools(requiredTools);
+    },
+  );
+
+  ipcMain.handle(
+    "skill:detectEnvironment",
+    async () => {
+      const { detectEnvironment } = await import("./services/environmentDetector.js");
+      return detectEnvironment();
+    },
+  );
+
   // ── Register extracted module handlers ─────────────────────────────────
   registerVaultHandlers(vaultRepo);
   registerFileParseHandlers();

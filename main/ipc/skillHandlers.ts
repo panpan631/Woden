@@ -18,6 +18,7 @@ import { validateSkillPackage } from "../../shared/skillPackageValidator";
 import type { SkillPackageValidationResult } from "../../shared/skillPackageValidator";
 import * as skillCategoryRepository from "../../database/skillCategoryRepository";
 import type { SkillCategory } from "../../database/skillCategoryRepository";
+import { checkRequiredTools } from "../services/environmentDetector";
 
 // ── IPC Channel Names ─────────────────────────────────────────────────────────
 
@@ -268,6 +269,17 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
       return { content, fileName, filePath };
     },
   );
+
+  // ── Check Required Tools (Phase Required-Tools Detection) ───────────────────
+  ipcMain.handle("skill:checkRequiredTools", async (_event, requiredTools: string[]) => {
+    return checkRequiredTools(requiredTools);
+  });
+
+  // ── Detect All Environment Tools ──────────────────────────────────────────
+  ipcMain.handle("skill:detectEnvironment", async () => {
+    const { detectEnvironment } = await import("../services/environmentDetector.js");
+    return detectEnvironment();
+  });
 
   // ── Skill Categories ──────────────────────────────────────────────────────
   ipcMain.handle(SKILL_CATEGORY_CHANNELS.LIST, async (): Promise<SkillCategory[]> => {

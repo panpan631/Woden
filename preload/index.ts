@@ -79,6 +79,12 @@ const workspaceApi: WorkspaceApi = {
     /** Get the Woden download directory path. */
     getDownloadDir: () =>
       ipcRenderer.invoke("tool:getDownloadDir"),
+    /** Phase Required-Tools Detection: Check whether specific required tools are available. Read-only. */
+    checkRequiredTools: (requiredTools: string[]) =>
+      ipcRenderer.invoke("skill:checkRequiredTools", requiredTools),
+    /** Phase Required-Tools Detection: Detect all known environment tools. Read-only. */
+    detectEnvironment: () =>
+      ipcRenderer.invoke("skill:detectEnvironment"),
   },
   skillCategories: {
     list: () => ipcRenderer.invoke("skillCategory:list"),

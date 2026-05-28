@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   WorkspaceToolType,
   WorkspaceTool,
   WorkspaceInput,
@@ -374,6 +374,10 @@ export interface SkillApi {
   onDownloadEvent(callback: (event: { toolName: string; type: string; progress?: { percent: number; bytes: number; total: number }; filePath?: string; fileName?: string; error?: string }) => void): () => void;
   /** Get the Woden download directory path. */
   getDownloadDir(): Promise<string>;
+  /** Phase Required-Tools Detection: Check whether specific required tools are available on this machine. Read-only. */
+  checkRequiredTools(requiredTools: string[]): Promise<import("./skills/types").RequiredToolsCheckResult>;
+  /** Phase Required-Tools Detection: Detect all known environment tools. Read-only. */
+  detectEnvironment(): Promise<import("../main/services/environmentDetector").EnvironmentDetectionResult>;
 }
 
 export interface SkillCategoryApi {

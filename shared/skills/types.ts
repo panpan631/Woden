@@ -18,6 +18,11 @@ export interface SkillDefinition {
   kind: 'built-in' | 'imported' | 'ai-generated'
   icon: string
   entryFile?: string
+  /**
+   * Runtime tools required by this Skill (e.g. "python", "pandoc", "node").
+   * Populated from package metadata at import time.
+   */
+  requiredTools?: string[]
 }
 
 // ── Skill Project ──────────────────────────────────────────────────────────────
@@ -220,3 +225,41 @@ export interface PromptWorkflowResult {
   finalCombinedPrompt: string
   reusableBlock: string
 }
+
+// ── Phase Required-Tools Detection ──────────────────────────────────────────
+
+/**
+ * Runtime status for a Skill.
+ *
+ * ready        = all requiredTools available locally
+ * missing_tools = one or more requiredTools are missing
+ * unwired      = imported but not yet connected/configured (no requiredTools field)
+ * blocked      = validation/risk restriction blocks execution
+ */
+export type SkillRuntimeStatus =
+  | "ready"
+  | "missing_tools"
+  | "unwired"
+  | "blocked";
+
+/**
+ * Result of a required-tools check for a single Skill.
+ */
+export interface RequiredToolsCheckResult {
+  ready: boolean
+  missing: string[]
+  available: string[]
+  /**
+   * Overall runtime status derived from the check.
+   * "ready"              → all required tools present
+   * "missing_tools"      → some required tools missing
+   * "unwired" / "blocked"→ not determined by tool check alone
+   */
+  status: SkillRuntimeStatus
+}
+
+/**
+ * Known tools that can be detected by the main process.
+ */
+export const KNOWN_TOOLS = ["python", "pandoc", "node"] as const;
+export type KnownTool = typeof KNOWN_TOOLS[number];

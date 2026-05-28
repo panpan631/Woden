@@ -11,10 +11,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { SkillDefinition, SkillProjectRecord } from "../../../shared/skills/types";
+import type { SkillDefinition, SkillProjectRecord, SkillRuntimeStatus } from "../../../shared/skills/types";
 import { WodenCategoryBadge } from "../ui/woden-badge";
 import { WodenCard } from "../ui/woden-card";
 import { SkillCapabilityIcon } from "./skillIconSystem";
+import { SkillRuntimeStatusBadge } from "./SkillRuntimeStatusBadge";
 
 type DockLevel = "base" | "manage" | "reference" | "delete_confirm";
 
@@ -25,6 +26,8 @@ interface SkillCardProps {
   isFavorite?: boolean;
   onToggleFavorite?: (skill: SkillDefinition) => void;
   onRemove?: (skill: SkillDefinition) => void;
+  /** Runtime status from environment detection. */
+  runtimeStatus?: { status: SkillRuntimeStatus; missing: string[] };
 }
 
 function getSafeCategory(skill: SkillDefinition): string {
@@ -70,7 +73,7 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
   return new Date(dateStr).toLocaleDateString("zh-CN");
 }
 
-export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggleFavorite, onRemove }: SkillCardProps) {
+export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggleFavorite, onRemove, runtimeStatus }: SkillCardProps) {
   const [dockLevel, setDockLevel] = useState<DockLevel | null>(null);
   const outerRef = useRef<HTMLDivElement>(null);
 
@@ -215,7 +218,15 @@ export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggle
             <p className="mt-1 line-clamp-1 text-xs leading-5 text-zinc-500">
               {skill.description}
             </p>
-            <p className="mt-1 text-[11px] text-zinc-400">{lastUsed}</p>
+            <div className="mt-1 flex items-center gap-2">
+              <p className="text-[11px] text-zinc-400">{lastUsed}</p>
+              {runtimeStatus && (
+                <SkillRuntimeStatusBadge
+                  status={runtimeStatus.status}
+                  missing={runtimeStatus.missing}
+                />
+              )}
+            </div>
           </div>
 
           {/* ── Right side: favorite star + "..." or Action Dock ── */}
