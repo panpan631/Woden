@@ -1,12 +1,14 @@
-# Skill Edit/Reopen v0  Step 2 Implementation
+# Cleanup Batch - Task Progress
 
-## Tasks
-- [x] Analyze current codebase (SkillsPage.tsx, NewSkillWorkspaceV0.tsx, tests)
-- [ ] Modify NewSkillWorkspaceV0.tsx  add reopeningDraftSkill/onDraftUpdated props, edit/regenerate/save flow
-- [ ] Modify SkillsPage.tsx  pass reopeningDraftSkill + onDraftUpdated, update existing skill on save
-- [ ] Update NewSkillWorkspaceV0.test.tsx  add edit/regenerate/save flow tests
-- [ ] Update SkillsPage.test.tsx  add save flow tests
-- [ ] Run tests: npx vitest run tests/NewSkillWorkspaceV0.test.tsx
-- [ ] Run tests: npx vitest run tests/SkillsPage.test.tsx
-- [ ] Run all tests: npx vitest run
-- [ ] Run build: npm run build
+- [x] Explore project structure
+- [x] Verify unused builtin skill files (no imports anywhere)
+- [x] Verify unused root helper scripts (no references anywhere)
+- [x] Verify unused dependency pptxgenjs (no imports in any .ts file)
+- [x] Verify package.json scripts usage for affected files
+- [ ] Present planned deletions list
+- [ ] Delete confirmed safe files
+- [ ] Remove pptxgenjs from package.json
+- [ ] Run: npm run build
+- [ ] Run: npm test
+- [ ] Run: npx knip
+- [ ] Report results
