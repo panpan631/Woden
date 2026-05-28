@@ -316,6 +316,41 @@ git status
 
 ## Cleanup Progress
 
+### Step 4 — Ordinary UI island cleanup
+
+**Removed:**
+- `renderer/components/app/AppNoticeBanner.tsx` — Disconnected app-level notice banner. Knip unused, zero imports from any source or test file, no route mount, no non-orphan test reference. Pure UI island.
+- `renderer/components/CrashLogViewer.tsx` — Disconnected crash log viewer component. Knip unused, zero imports across codebase, no route mount, no test imports.
+- `renderer/components/skills/CategoryManagementPanel.tsx` — Disconnected skill category management panel. Knip unused, zero imports from any source or test file. Not part of the active SkillsPage/SkillHubDetail UI flow.
+- `renderer/components/skills/SkillBulkActionBar.tsx` — Disconnected bulk action bar for skills. Knip unused, zero imports, no route mount, no test reference.
+- `renderer/components/ui/woden-action-bar.tsx` — Disconnected UI action bar component. Knip unused, zero imports from any renderer component, no test file reference.
+- `renderer/components/WorkspaceContextPanel.tsx` — Disconnected workspace context panel. Knip unused, zero imports in any source file, no test file, no route mount.
+
+**Kept:**
+- None in this step — all non-Vault/AI candidates were true orphans.
+
+**Needs later decision:**
+- `renderer/components/ai/workspace/VaultReferencePicker.tsx` — AI workspace Vault reference picker. Knip unused currently but related to the planned AI workspace + Vault integration features.
+- `renderer/components/ai/workspace/search/searchTypes.ts` — AI workspace search type definitions. Knip unused currently but related to planned AI workspace search feature.
+- `renderer/components/skills/VaultContextSelector.tsx` — Skill Vault context selector. Knip unused currently but related to the planned Vault integration.
+
+**Reason:**
+All 6 deleted files were confirmed as disconnected ordinary UI island components with:
+- Knip unused flag
+- Zero imports from any source file (`main/`, `preload/`, `renderer/`, `shared/`)
+- Zero imports from any test file
+- No route mount in `App.tsx` or any page component
+- No non-orphan test dependency conflict
+- Not part of the active Skill Import, Runtime Gate, Execution Summary, or visible Skill UI flow
+
+The 3 kept files are all Vault/AI workspace related — planned features that should be revisited once those integrations are activated.
+
+**Verification:**
+- Build: `npm run build` — passed.
+- Knip unused file count: 20 → 14 (6 fewer).
+- No `main/`, `preload/`, or `shared/` runtime core files were modified.
+- No `package.json` modifications.
+
 ### Step 3 — Runtime mock / placeholder cleanup
 
 **Removed:**
