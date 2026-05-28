@@ -356,6 +356,12 @@ export interface SkillApi {
   hide(id: string): Promise<boolean>;
   /** List IDs of hidden official skills for frontend filtering. */
   listHiddenIds(): Promise<string[]>;
+  /** Phase Skill-Package-Import-v0: Open native file picker for .json/.woden files and read contents. Returns raw text. */
+  pickPackageFile(): Promise<{ canceled: true } | { canceled: false; filePath: string; content: string; fileName: string }>;
+  /** Phase Skill-Package-Import-v0: Validate a Skill package JSON without saving (for preview). Returns validation result + dbStatus for duplicate check. */
+  validatePackage(pkgJson: unknown): Promise<import("./skillPackageValidator").SkillPackageValidationResult & { dbStatus?: "ok" | "duplicate" | "skip" }>;
+  /** Phase Skill-Package-Import-v0: Validate and import a Skill package (JSON). No execution, no auto-install. */
+  importPackage(pkgJson: unknown): Promise<import("./skillPackageValidator").SkillPackageValidationResult & { dbResult?: "saved" | "duplicate" | "error"; dbError?: string }>;
   /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process. */
   environmentCheck(): Promise<import("./skills/types").EnvironmentCheckResult>;
   /** Tool download: Open a download page in the user's default browser. */

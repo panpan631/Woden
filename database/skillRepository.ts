@@ -82,6 +82,31 @@ export class SkillRepository {
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
+  /**
+   * Save (insert or update) a skill definition to the database.
+   * Used by the import flow to persist imported skills.
+   */
+  async save(skill: SkillDefinition): Promise<SkillDefinition> {
+    const now = new Date().toISOString();
+    this.db.run(
+      `INSERT OR REPLACE INTO skills (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        skill.id,
+        skill.name,
+        skill.description ?? "",
+        skill.category ?? "",
+        skill.version ?? "1.0.0",
+        skill.kind ?? "imported",
+        skill.icon ?? "",
+        skill.entryFile ?? null,
+        now,
+      ],
+    );
+    await this.persist();
+    return skill;
+  }
+
   async list(): Promise<SkillDefinition[]> {
     // Exclude any skill whose id appears in deleted_skill_ids (unified tombstone
     // for both custom and built-in skills).

@@ -73,6 +73,8 @@ export interface SkillPatternCategoryHubProps {
   /** Called when user clicks a skill chip to open that Skill directly. */
   onOpenSkill?: (skill: SkillDefinition) => void;
   onCreateSkill: () => void;
+  /** Phase Skill-Package-Import-v0: Open the import Skill package modal */
+  onImportSkill?: () => void;
 }
 
 /**
@@ -92,6 +94,7 @@ export function SkillPatternCategoryHub({
   onSelectCategory,
   onOpenSkill,
   onCreateSkill,
+  onImportSkill,
 }: SkillPatternCategoryHubProps) {
   /** Hub-level global search query. Empty = no filtering. */
   const [hubSearch, setHubSearch] = useState("");
@@ -153,6 +156,15 @@ export function SkillPatternCategoryHub({
             className="inline-flex h-8 shrink-0 items-center rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
           >
             + 新建 Skill
+          </button>
+
+          {/* Phase Skill-Package-Import-v0: import Skill package button */}
+          <button
+            type="button"
+            onClick={onImportSkill}
+            className="inline-flex h-8 shrink-0 items-center rounded-lg border border-dashed border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-400 hover:text-zinc-800"
+          >
+            导入 Skill 包
           </button>
         </div>
 

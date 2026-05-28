@@ -5,7 +5,7 @@
  *  - Create `schema_version` table when absent
  *  - Seed version=1 for pre-existing databases (baseline assumption)
  *  - Apply only pending migrations in ascending order
- *  - Log progress and failures to console
+ *  - Log only when migrations are applied or fail (silent when up-to-date)
  */
 
 import type { Database } from "sql.js";
@@ -78,9 +78,6 @@ export function runMigrations(db: Database): MigrationResult {
 
   // 2. Seed baseline for existing databases
   if (current === -1 || current === 0) {
-    console.log(
-      "[migrations] No version record – treating as baseline (version 1)",
-    );
     setVersion(db, 1);
     current = 1;
   }
@@ -91,9 +88,6 @@ export function runMigrations(db: Database): MigrationResult {
     : 0;
 
   if (current >= latestMigration) {
-    console.log(
-      `[migrations] Already at version ${current} (latest ${latestMigration}) – nothing to apply`,
-    );
     return { currentVersion: current, targetVersion: current, applied: [], skipped: 0 };
   }
 

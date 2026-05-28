@@ -3,6 +3,7 @@ import { ArrowLeft, Lightbulb, Search } from "lucide-react";
 import type { SkillDefinition, SkillProjectRecord } from "../shared/skills/types";
 import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
 import { SkillCard } from "./components/skills/SkillCard";
+import { SkillPackageImporter } from "./components/skills/SkillPackageImporter";
 import { SkillProjectPicker } from "./components/skills/SkillProjectPicker";
 import { SkillTabBar } from "./components/skills/SkillTabBar";
 import { SkillTabContentViewer } from "./components/skills/SkillTabContentViewer";
@@ -95,6 +96,8 @@ export function SkillsPage() {
     useState<SkillRuntimePattern | null>(null);
   // true → Create Skill Workspace (AI capability intake)
   const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
+  // Phase Skill-Package-Import-v0: import modal visibility
+  const [showImportModal, setShowImportModal] = useState(false);
   // When set, reopens the existing draft Skill workspace (Step 1 reopen).
   const [reopeningDraftSkill, setReopeningDraftSkill] = useState<SkillDefinition | null>(null);
 
@@ -282,15 +285,22 @@ export function SkillsPage() {
     setShowCreateWorkspace(true);
   }
 
-  // ── Reopen draft Skill workspace (Step 1 reopen) ─────────────────────
+  // ── Reopen draft Skill workspace (Step 1 reopen → Step 2 edit/regenerate/save) ─────
   if (reopeningDraftSkill) {
     const draftInput = reopeningDraftSkill.description ?? "";
     return (
       <NewSkillWorkspaceV0
         reopenDraftUserInput={draftInput}
+        reopeningSkill={reopeningDraftSkill}
         onClose={() => setReopeningDraftSkill(null)}
         onDraftConfirmed={(skill: SkillDefinition, _draft) => {
           setSkills((prev) => [...prev, skill]);
+        }}
+        onDraftUpdated={(updatedSkill: SkillDefinition, _draft) => {
+          // Update the existing draft Skill card in the list (no duplicate created)
+          setSkills((prev) =>
+            prev.map((s) => (s.id === updatedSkill.id ? updatedSkill : s)),
+          );
         }}
       />
     );
@@ -329,7 +339,18 @@ export function SkillsPage() {
           onSelectCategory={setActivePatternCategory}
           onOpenSkill={handleOpenSkill}
           onCreateSkill={handleCreateSkill}
+          onImportSkill={() => setShowImportModal(true)}
         />
+
+        {showImportModal && (
+          <SkillPackageImporter
+            onImported={() => {
+              void loadData();
+              setShowImportModal(false);
+            }}
+            onClose={() => setShowImportModal(false)}
+          />
+        )}
 
         {pickerSkill && (
           <SkillProjectPicker

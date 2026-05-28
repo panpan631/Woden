@@ -39,6 +39,9 @@ import {
   Shield,
   Cpu,
   Eye,
+  Save,
+  RotateCcw,
+  Edit,
 } from "lucide-react";
 import type { SkillDefinition } from "../../../shared/skills/types";
 import { classifySafetyIntake } from "../../../shared/runtimeSafetyIntake";
@@ -77,11 +80,22 @@ export interface NewSkillWorkspaceV0Props {
    */
   onDraftConfirmed: (skill: SkillDefinition, draft: SkillDraft) => void;
   /**
+   * Called when the user saves an updated draft (edit → regenerate → save).
+   * The caller updates the existing SkillDefinition in local state.
+   * This avoids creating a duplicate draft Skill.
+   */
+  onDraftUpdated?: (skill: SkillDefinition, draft: SkillDraft) => void;
+  /**
    * When provided, the workspace opens with this input text pre-filled
    * and immediately shows the integrated review (reopen of an existing draft).
    * No editing persistence — just restores the original workspace state.
    */
   reopenDraftUserInput?: string;
+  /**
+   * When provided along with reopenDraftUserInput, identifies the existing
+   * draft Skill to update on save rather than creating a new one.
+   */
+  reopeningSkill?: SkillDefinition;
 }
 
 // ── View states ──────────────────────────────────────────────────────────────
@@ -402,7 +416,13 @@ function buildSummaryCards(result: IntegratedReviewResult): SummaryCard[] {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUserInput }: NewSkillWorkspaceV0Props) {
+export function NewSkillWorkspaceV0({
+  onClose,
+  onDraftConfirmed,
+  onDraftUpdated,
+  reopenDraftUserInput,
+  reopeningSkill,
+}: NewSkillWorkspaceV0Props) {
   const [userInput, setUserInput] = useState(reopenDraftUserInput ?? "");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(reopenDraftUserInput ? "review" : "input");
@@ -411,6 +431,10 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
     skillName: string;
     category: string;
   } | null>(null);
+
+  // ── Edit mode for reopened draft ────────────────────────────────
+  const [editMode, setEditMode] = useState(false);
+  const isReopening = Boolean(reopenDraftUserInput && reopeningSkill);
 
   // ── Integrated review result (computed once on generate) ─────────
   const [integratedResult, setIntegratedResult] = useState<IntegratedReviewResult | null>(
@@ -454,6 +478,78 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
     setIntegratedResult(result);
     setViewMode("review");
   }, [userInput]);
+
+  // ── Handle regenerate (edit mode) ───────────────────────────────
+  const handleRegenerate = useCallback(() => {
+    const trimmed = userInput.trim();
+    if (!trimmed) return;
+
+    const result = buildIntegratedReview(trimmed);
+    setIntegratedResult(result);
+    setViewMode("review");
+    setEditMode(false);
+  }, [userInput]);
+
+  // ── Handle enter edit mode (reopened draft) ──────────────────────
+  const handleStartEdit = useCallback(() => {
+    setEditMode(true);
+    // Focus the textarea
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  }, []);
+
+  // ── Handle save updated draft ────────────────────────────────────
+  const handleSaveDraft = useCallback(() => {
+    const result = integratedResult;
+    if (!result || !reopeningSkill) return;
+
+    const updatedSkill: SkillDefinition = {
+      ...reopeningSkill,
+      name: result.skillName,
+      description: userInput.trim(),
+      category: result.skillCategory,
+    };
+
+    const classification = classifyRequest(userInput.trim());
+    const rawCapabilityType = classification.category === "needs_clarification"
+      ? "unknown"
+      : classification.category;
+    const capabilityType: "viewer" | "ai_workflow" | "data_processing" =
+      rawCapabilityType === "file_processing" ? "viewer" :
+      rawCapabilityType === "data_table" ? "data_processing" :
+      rawCapabilityType === "ai_workflow" ? "ai_workflow" :
+      "viewer";
+
+    const draftLike: SkillDraft = {
+      id: `sd_${Date.now().toString(16)}`,
+      sourceIntentUserGoal: userInput.trim(),
+      proposedSkillName: result.skillName,
+      domain: "",
+      capabilityCategory: capabilityType,
+      capabilityType: rawCapabilityType,
+      riskType: result.riskType as any,
+      authorityBoundary: "local_read_only",
+      approvalState: "pending_review",
+      inputTypes: result.inputTypes,
+      outputTypes: result.outputTypes,
+      allowedActions: result.requiredCapabilities,
+      forbiddenActions: result.forbiddenActions,
+      isReadOnly: result.riskType === "read_only",
+      requiresUserConfirmation: result.riskType !== "read_only",
+      requiresPreview: result.riskType === "new_output" || result.riskType === "overwrite_modify",
+      missingInfo: result.missingInfo,
+      reviewStatus: "draft",
+    };
+
+    setCompletedInfo({
+      skillName: result.skillName,
+      category: result.skillCategory,
+    });
+    setViewMode("completed");
+
+    onDraftUpdated?.(updatedSkill, draftLike);
+  }, [integratedResult, userInput, reopeningSkill, onDraftUpdated]);
 
   // ── Handle clarification answer ───────────────────────────────────
   const handleClarificationAnswer = useCallback((answer: string) => {
@@ -527,6 +623,7 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
     setViewMode("input");
     setSafetyResult(null);
     setIntegratedResult(null);
+    setEditMode(false);
   }, []);
 
   // ── Handle chip click ─────────────────────────────────────────────
@@ -535,17 +632,22 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
     setViewMode("input");
     setSafetyResult(null);
     setIntegratedResult(null);
+    setEditMode(true);
   }, []);
 
   // ── Input change handler ──────────────────────────────────────────
   const handleInputChange = useCallback((value: string) => {
     setUserInput(value);
-    if (viewMode !== "input" && viewMode !== "clarification") {
-      setViewMode("input");
-      setSafetyResult(null);
-      setIntegratedResult(null);
+    // In reopen edit mode, keep the current view — don't auto-reset to input
+    // so the "重新生成" button and integrated review stay visible.
+    if (!isReopening || !editMode) {
+      if (viewMode !== "input" && viewMode !== "clarification") {
+        setViewMode("input");
+        setSafetyResult(null);
+        setIntegratedResult(null);
+      }
     }
-  }, [viewMode]);
+  }, [viewMode, isReopening, editMode]);
 
   // ── Render: Safety Blocked ────────────────────────────────────────
   if (viewMode === "safety_blocked" && safetyResult) {
@@ -669,7 +771,9 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
         <div className="shrink-0 border-b border-zinc-200 px-6 pb-3 pt-4">
           <div className="flex items-center gap-2">
             <CheckCircle size={14} className="shrink-0 text-green-500" />
-            <h1 className="text-sm font-semibold text-zinc-900">草稿已确认</h1>
+            <h1 className="text-sm font-semibold text-zinc-900">
+              {isReopening ? "修改已保存" : "草稿已确认"}
+            </h1>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-8">
@@ -677,7 +781,9 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
             {/* ═══ Compact completion card ═══ */}
             <div className="rounded-2xl border border-green-200 bg-green-50 p-6 text-center">
               <CheckCircle size={40} className="mx-auto mb-3 text-green-400" />
-              <h2 className="mb-1 text-base font-semibold text-green-900">Skill 草稿已添加</h2>
+              <h2 className="mb-1 text-base font-semibold text-green-900">
+                {isReopening ? "Skill 草稿已更新" : "Skill 草稿已添加"}
+              </h2>
               <p className="mb-2 text-sm text-green-700">
                 <span className="font-medium">{completedInfo.skillName}</span>（{completedInfo.category}）
               </p>
@@ -695,13 +801,15 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
                 >
                   返回技能中心
                 </button>
-                <button
-                  type="button"
-                  onClick={handleContinueEditing}
-                  className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-                >
-                  继续创建
-                </button>
+                {!isReopening && (
+                  <button
+                    type="button"
+                    onClick={handleContinueEditing}
+                    className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+                  >
+                    继续创建
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -731,10 +839,14 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
         </button>
         <div className="flex items-center gap-2">
           <Lightbulb size={14} className="shrink-0 text-zinc-500" />
-          <h1 className="text-sm font-semibold text-zinc-900">新建 Skill</h1>
+          <h1 className="text-sm font-semibold text-zinc-900">
+            {isReopening ? "编辑 Skill 草稿" : "新建 Skill"}
+          </h1>
         </div>
         <p className="mt-0.5 text-xs text-zinc-500">
-          用自然语言描述你想要的能力，Woden 会先整理成 Skill 草稿。
+          {isReopening
+            ? "修改需求描述，重新生成整理结果，然后保存更新。"
+            : "用自然语言描述你想要的能力，Woden 会先整理成 Skill 草稿。"}
         </p>
       </div>
 
@@ -781,37 +893,70 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
                   "· Markdown 转 Word",
                 ].join("\n")}
                 rows={6}
-                className="resize-none rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-300 focus:bg-white focus:ring-1 focus:ring-zinc-200"
+                readOnly={isReopening && !editMode}
+                className={`resize-none rounded-xl border ${
+                  isReopening && !editMode
+                    ? "border-zinc-100 bg-zinc-50 text-zinc-500 cursor-default"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-900"
+                } p-3 text-sm outline-none transition placeholder:text-zinc-400 focus:border-zinc-300 focus:bg-white focus:ring-1 focus:ring-zinc-200`}
               />
 
-              {/* ── Example chips ── */}
-              <div className="mt-3">
-                <p className="mb-1.5 text-[11px] text-zinc-400">快速示例：</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {EXAMPLE_CHIPS.map((chip) => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={() => handleChipClick(chip.text)}
-                      className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] text-zinc-600 transition-colors hover:bg-zinc-50"
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
+              {/* ── Example chips (only when not reopened or in edit mode) ── */}
+              {(!isReopening || editMode) && (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] text-zinc-400">快速示例：</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EXAMPLE_CHIPS.map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => handleChipClick(chip.text)}
+                        className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] text-zinc-600 transition-colors hover:bg-zinc-50"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* ── Primary button ── */}
               <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={handleGenerateDraft}
-                  disabled={!userInput.trim() || viewMode === "completed"}
-                  aria-label="生成 Skill 草稿"
-                  className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  生成 Skill 草稿
-                </button>
+                {isReopening && viewMode === "review" && !editMode ? (
+                  /* ── Reopen draft action: 继续修改 ── */
+                  <button
+                    type="button"
+                    onClick={handleStartEdit}
+                    data-testid="continue-edit-btn"
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+                  >
+                    <Edit size={14} />
+                    继续修改
+                  </button>
+                ) : isReopening && viewMode === "review" && editMode ? (
+                  /* ── Edit mode: 重新生成 ── */
+                  <button
+                    type="button"
+                    onClick={handleRegenerate}
+                    disabled={!userInput.trim()}
+                    data-testid="regenerate-btn"
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <RotateCcw size={14} />
+                    重新生成
+                  </button>
+                ) : (
+                  /* ── Normal: 生成 Skill 草稿 ── */
+                  <button
+                    type="button"
+                    onClick={handleGenerateDraft}
+                    disabled={!userInput.trim() || viewMode === "completed"}
+                    aria-label="生成 Skill 草稿"
+                    className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    生成 Skill 草稿
+                  </button>
+                )}
               </div>
 
               {/* ── Safety note inside left panel ── */}
@@ -973,22 +1118,49 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
 
                   {/* ═══ Primary action buttons ═══ */}
                   <div className="grid grid-cols-2 gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleConfirmDraft}
-                      disabled={!integratedResult.canProceed}
-                      aria-label="确认并加入技能中心"
-                      className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      确认并加入技能中心
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleContinueEditing}
-                      className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
-                    >
-                      继续修改
-                    </button>
+                    {isReopening ? (
+                      /* ── Reopen draft actions: 保存修改 + 返回技能中心 ── */
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleSaveDraft}
+                          disabled={!integratedResult.canProceed}
+                          data-testid="save-draft-update-btn"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Save size={14} />
+                          保存修改
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onClose}
+                          data-testid="back-to-skill-center-btn"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+                        >
+                          返回技能中心
+                        </button>
+                      </>
+                    ) : (
+                      /* ── Normal draft actions ── */
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleConfirmDraft}
+                          disabled={!integratedResult.canProceed}
+                          aria-label="确认并加入技能中心"
+                          className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          确认并加入技能中心
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleContinueEditing}
+                          className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+                        >
+                          继续修改
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : userInput.trim() && viewMode === "input" ? (
@@ -997,7 +1169,9 @@ export function NewSkillWorkspaceV0({ onClose, onDraftConfirmed, reopenDraftUser
                   <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white">
                     <Lightbulb size={14} className="text-zinc-400" />
                   </div>
-                  <p className="text-xs text-zinc-500">点击「生成 Skill 草稿」</p>
+                  <p className="text-xs text-zinc-500">
+                    {isReopening ? "点击「重新生成」" : "点击「生成 Skill 草稿」"}
+                  </p>
                   <p className="text-xs text-zinc-400">Woden 会在这里展示完整的整理结果</p>
                 </div>
               ) : (

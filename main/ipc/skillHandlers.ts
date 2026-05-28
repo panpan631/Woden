@@ -14,6 +14,8 @@ import fs from "node:fs";
 import { SkillRepository } from "../../database/skillRepository";
 import type { SkillDefinition } from "../../shared/skills/types";
 import { builtInSkills } from "../../shared/skills/builtins";
+import { validateSkillPackage } from "../../shared/skillPackageValidator";
+import type { SkillPackageValidationResult } from "../../shared/skillPackageValidator";
 import * as skillCategoryRepository from "../../database/skillCategoryRepository";
 import type { SkillCategory } from "../../database/skillCategoryRepository";
 
@@ -28,6 +30,12 @@ const SKILL_CHANNELS = {
   SET_CATEGORY: "skill:setCategory",
   HIDE: "skill:hide",
   LIST_HIDDEN_IDS: "skill:listHiddenIds",
+  /** Phase Skill-Package-Import-v0: Validate a Skill package without saving (for preview) */
+  VALIDATE_PACKAGE: "skill:validatePackage",
+  /** Phase Skill-Package-Import-v0: Validate and import a Skill package */
+  IMPORT_SKILL_PACKAGE: "skill:importPackage",
+  /** Phase Skill-Package-Import-v0: Open native file picker and read .json/.woden file contents */
+  PICK_PACKAGE_FILE: "skill:pickPackageFile",
 } as const;
 
 const SKILL_CATEGORY_CHANNELS = {
@@ -153,6 +161,105 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
   ipcMain.handle(SKILL_CHANNELS.LIST_HIDDEN_IDS, async (): Promise<string[]> => {
     return skillRepo.listHiddenOfficialSkillIds();
   });
+
+  // ── Validate Skill Package (preview) ────────────────────────────────────────
+  // Phase Skill-Package-Import-v0: Validates a skill package JSON WITHOUT saving.
+  // Used by the renderer to show an import preview before the user confirms.
+  ipcMain.handle(SKILL_CHANNELS.VALIDATE_PACKAGE, async (_event, pkgJson: unknown): Promise<SkillPackageValidationResult & { dbStatus?: "ok" | "duplicate" | "skip" }> => {
+    const validation = validateSkillPackage(pkgJson);
+    if (!validation.ok) {
+      return validation;
+    }
+
+    const normalized = validation.normalizedSkill!;
+
+    // Check for duplicate skillId without saving
+    const existing = await skillRepo.get(normalized.id);
+    if (existing) {
+      return {
+        ok: false,
+        errors: [`Skill "${normalized.name}" 已存在 (id: ${normalized.id})。如需重新导入，请先删除现有 Skill。`],
+        warnings: validation.warnings,
+        dbStatus: "duplicate",
+      };
+    }
+
+    return { ...validation, dbStatus: "ok" };
+  });
+
+  // ── Import Skill Package ────────────────────────────────────────────────────
+  // Phase Skill-Package-Import-v0: Validates a skill package JSON and persists
+  // the imported skill to the database. No execution, no auto-install.
+  ipcMain.handle(SKILL_CHANNELS.IMPORT_SKILL_PACKAGE, async (_event, pkgJson: unknown): Promise<SkillPackageValidationResult & { dbResult?: "saved" | "duplicate" | "error"; dbError?: string }> => {
+    // 1. Validate the package
+    const validation = validateSkillPackage(pkgJson);
+    if (!validation.ok) {
+      return { ...validation, dbResult: undefined };
+    }
+
+    const normalized = validation.normalizedSkill!;
+
+    // 2. Check for duplicate skillId
+    const existing = await skillRepo.get(normalized.id);
+    if (existing) {
+      return {
+        ...validation,
+        errors: [`Skill "${normalized.name}" 已存在 (id: ${normalized.id})。如需重新导入，请先删除现有 Skill。`],
+        ok: false,
+        dbResult: "duplicate",
+      };
+    }
+
+    // 3. Persist the imported skill to DB
+    try {
+      const importedSkill: SkillDefinition = {
+        id: normalized.id,
+        name: normalized.name,
+        description: normalized.description,
+        category: normalized.category,
+        version: normalized.version,
+        kind: "imported",
+        icon: "📦",
+        entryFile: undefined,
+      };
+      await skillRepo.save(importedSkill);
+      return { ...validation, dbResult: "saved" };
+    } catch (err) {
+      return {
+        ...validation,
+        errors: [`导入失败: ${String(err)}`],
+        ok: false,
+        dbResult: "error",
+        dbError: String(err),
+      };
+    }
+  });
+
+  // ── Pick Skill Package File ────────────────────────────────────────────────
+  // Phase Skill-Package-Import-v0: Opens native file dialog for .json / .woden
+  // files, reads the selected file contents, and returns them to the renderer.
+  ipcMain.handle(
+    SKILL_CHANNELS.PICK_PACKAGE_FILE,
+    async (): Promise<{ content: string; fileName: string; filePath: string } | { canceled: true }> => {
+      const result = await dialog.showOpenDialog({
+        title: "导入 Skill 包",
+        properties: ["openFile"],
+        filters: [
+          { name: "Skill 包文件", extensions: ["json", "woden"] },
+          { name: "所有文件", extensions: ["*"] },
+        ],
+      });
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+
+      const filePath = result.filePaths[0];
+      const fileName = path.basename(filePath);
+      const content = fs.readFileSync(filePath, "utf-8");
+      return { content, fileName, filePath };
+    },
+  );
 
   // ── Skill Categories ──────────────────────────────────────────────────────
   ipcMain.handle(SKILL_CATEGORY_CHANNELS.LIST, async (): Promise<SkillCategory[]> => {

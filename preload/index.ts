@@ -29,6 +29,15 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("skill:hide", id),
     listHiddenIds: () =>
       ipcRenderer.invoke("skill:listHiddenIds"),
+    /** Phase Skill-Package-Import-v0: Validate a Skill package without saving (for preview). */
+    validatePackage: (pkgJson: unknown) =>
+      ipcRenderer.invoke("skill:validatePackage", pkgJson),
+    /** Phase Skill-Package-Import-v0: Validate and import a Skill package. */
+    importPackage: (pkgJson: unknown) =>
+      ipcRenderer.invoke("skill:importPackage", pkgJson),
+    /** Phase Skill-Package-Import-v0: Open native file picker and read .json/.woden file contents. */
+    pickPackageFile: () =>
+      ipcRenderer.invoke("skill:pickPackageFile"),
     /** Phase Skill-Script-v0: Execute a script code block and return output. */
     executeScript: (code: string, language: "python" | "powershell" | "bat") =>
       ipcRenderer.invoke("skill:executeScript", { code, language }),
