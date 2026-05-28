@@ -314,6 +314,33 @@ git status
 
 ---
 
+## Cleanup Progress
+
+### Step 1 — Low-risk helper scripts
+
+**Removed:**
+- `create_context_pack.js` — No source/script/doc references. Early dev context-pack helper.
+- `scripts/diagnose-icon.cjs` — No source/script/doc references. Old Electron icon diagnostic script.
+- `scripts/generate-icon.cjs` — No source/script/doc references. Old icon generation script.
+- `scripts/runtime-result-smoke.cjs` — No source/script/doc references. Ad-hoc runtime smoke test.
+
+**Kept:**
+- `create_context_pack.cmd` — Not in scope for this step (`.cmd` variant was not a target).
+- `create_context_pack.ps1` — Not in scope for this step (`.ps1` variant was not a target).
+- `scripts/devSkillCreationSimulation.ts` — Referenced by `package.json` script `dev:skill-creation-sim`. Keep.
+- `scripts/prepare-electron-builder-win-cache.cjs` — Referenced by `package.json` build scripts. Keep.
+- `_fix_dup.ps1`, `_fix_types.ps1`, `_run_test.cmd`, `report_stats.ps1` — Not in scope for Step 1.
+- Root status/docs files — Not in scope for Step 1.
+- All runtime, renderer, shared, preload, test, Skill import, ScriptPreview, SkillResultRenderer files — Not in scope per task rules.
+
+**Verification:**
+- Source references scanned across all file types — zero matches for any deleted file.
+- package.json scripts checked — no references to deleted files.
+- docs/README scanned — no references.
+- package.json **not modified** — no script entries referenced any deleted file.
+
+---
+
 ## Appendix: Quick Reference — File Status Matrix
 
 | File | Status | Section |
