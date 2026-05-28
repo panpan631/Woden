@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   WorkspaceToolType,
   WorkspaceTool,
   WorkspaceInput,
@@ -45,7 +45,7 @@ export interface VaultSearchOptions {
   limit?: number;
 }
 
-// ── Result types ──────────────────────────────────────────────────────────────
+// 鈹€鈹€ Result types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface LaunchResult {
   success: boolean;
@@ -80,7 +80,7 @@ export interface ScriptResult {
   errorClassification?: ScriptErrorClassification;
 }
 
-// ── AI / chat types ───────────────────────────────────────────────────────────
+// 鈹€鈹€ AI / chat types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface AiSettings {
   apiKey: string;
@@ -99,7 +99,7 @@ export interface WorkspaceArchive {
   exportedAt: string;
 }
 
-// ── Context builder types ─────────────────────────────────────────────────────
+// 鈹€鈹€ Context builder types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface BuildContextOptions {
   /** Maximum estimated token count. Default 4000. Use 0 for no limit. */
@@ -119,20 +119,20 @@ export interface BuiltContext {
   sections: { name: string; chars: number }[];
 }
 
-// ── Tool target validation ────────────────────────────────────────────────────
+// 鈹€鈹€ Tool target validation 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface ToolTargetValidationResult {
   /** Whether the tool can be added (false = hard error, blocks add button). */
   canAdd: boolean;
-  /** Hard error message in Chinese — shown in red. */
+  /** Hard error message in Chinese 鈥?shown in red. */
   errorMessage?: string;
-  /** Soft warning in Chinese — canAdd is still true, shown in yellow. */
+  /** Soft warning in Chinese 鈥?canAdd is still true, shown in yellow. */
   warningMessage?: string;
   /** For .lnk shortcuts: the resolved executable path. */
   resolvedPath?: string;
   /** Suggested display name to auto-fill into the name field. */
   suggestedName?: string;
-  /** Human-readable detection line, e.g. "快捷方式有效，目标为 chrome.exe". */
+  /** Human-readable detection line, e.g. "蹇嵎鏂瑰紡鏈夋晥锛岀洰鏍囦负 chrome.exe". */
   detectionInfo?: string;
 }
 
@@ -148,10 +148,10 @@ export interface ToolTestResult {
   message: string;
 }
 
-// ── Installed App types ──────────────────────────────────────────────────────
+// 鈹€鈹€ Installed App types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface InstalledApp {
-  /** Display name – extracted from shortcut name or file stem. */
+  /** Display name 鈥?extracted from shortcut name or file stem. */
   name: string;
   /** Full absolute path to the executable (resolved for .lnk). */
   path: string;
@@ -161,7 +161,7 @@ export interface InstalledApp {
   isShortcut: boolean;
 }
 
-// ── Token Usage Types (Phase 2-D-2) ──────────────────────────────────────────
+// 鈹€鈹€ Token Usage Types (Phase 2-D-2) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
  * Token usage for a single assistant message.
@@ -185,7 +185,7 @@ export interface ConversationUsageSummary {
   totalCostUsd: number;
 }
 
-// ── Conversation Search Types (Phase AI-Chat-Enhanced Sprint 2) ───────────
+// 鈹€鈹€ Conversation Search Types (Phase AI-Chat-Enhanced Sprint 2) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface ConversationSearchResult {
   conversationId: string;
@@ -197,7 +197,7 @@ export interface ConversationSearchResult {
   matchCount: number;
 }
 
-// ── Conversation Persistence Types (Phase 2-D-1, extended Phase 2-D-2) ────────
+// 鈹€鈹€ Conversation Persistence Types (Phase 2-D-1, extended Phase 2-D-2) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface AIConversationRepository {
   open(): Promise<void>;
@@ -229,7 +229,7 @@ export interface AIConversationRepository {
   touchConversation(id: string): Promise<void>;
 }
 
-// ── Update types (Phase 3-B) ─────────────────────────────────────────────────
+// 鈹€鈹€ Update types (Phase 3-B) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface UpdateInfo {
   currentVersion: string;
@@ -243,7 +243,7 @@ export interface UpdateApi {
   openDownloadPage(url: string): Promise<void>;
 }
 
-// ── Crash Log types (Phase 3-C) ──────────────────────────────────────────────
+// 鈹€鈹€ Crash Log types (Phase 3-C) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface CrashLogEntry {
   id: string;
@@ -262,7 +262,7 @@ export interface CrashLogApi {
   getFilePath(): Promise<string>;
 }
 
-// ── Script Preflight Check types (Phase Skill-Script-Preflight-v0) ──────────
+// 鈹€鈹€ Script Preflight Check types (Phase Skill-Script-Preflight-v0) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export type ScriptLanguage = "python" | "powershell" | "bat";
 
@@ -277,7 +277,7 @@ export interface ScriptPreflightResult {
   error?: string;
 }
 
-// ── Python Dependency Check types (Phase Python-Dep-Check-v0) ──────────────
+// 鈹€鈹€ Python Dependency Check types (Phase Python-Dep-Check-v0) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface PythonDepCheckResult {
   /** Whether all detected third-party packages are installed. */
@@ -290,7 +290,7 @@ export interface PythonDepCheckResult {
   error?: string;
 }
 
-// ── Python Dependency Install types (Phase Python-Dep-Install-v0) ──────────
+// 鈹€鈹€ Python Dependency Install types (Phase Python-Dep-Install-v0) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface PythonDepInstallResult {
   success: boolean;
@@ -298,7 +298,7 @@ export interface PythonDepInstallResult {
   error?: string;
 }
 
-// ── Script Dry-Run Validation v1 (Phase Script-Dry-Run-v1) ─────────────────
+// 鈹€鈹€ Script Dry-Run Validation v1 (Phase Script-Dry-Run-v1) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
  * Result of a dry-run validation for a Python script.
@@ -322,7 +322,7 @@ export interface ScriptDryRunResult {
   error?: string;
 }
 
-// ── Skill Hub API (Phase Skill-0 → Skill-2) ─────────────────────────────────
+// 鈹€鈹€ Skill Hub API (Phase Skill-0 鈫?Skill-2) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface SkillApi {
   list(): Promise<import("./skills/types").SkillDefinition[]>;
@@ -358,8 +358,10 @@ export interface SkillApi {
   listHiddenIds(): Promise<string[]>;
   /** Phase Skill-Package-Import-v0: Open native file picker for .json/.woden files and read contents. Returns raw text. */
   pickPackageFile(): Promise<{ canceled: true } | { canceled: false; filePath: string; content: string; fileName: string }>;
+  /** Phase Skill-Package-Import-v0-fix: Read a package file by absolute path (drag and drop). Returns utf-8 text content via main process fs. */
+  readPackageFile(filePath: string): Promise<string>;
+  /** Phase Skill-Package-Import-v0-fix: Read a package file by absolute path (drag-and-drop). Returns utf-8 text content via main process fs. */
   /** Phase Skill-Package-Import-v0: Validate a Skill package JSON without saving (for preview). Returns validation result + dbStatus for duplicate check. */
-  validatePackage(pkgJson: unknown): Promise<import("./skillPackageValidator").SkillPackageValidationResult & { dbStatus?: "ok" | "duplicate" | "skip" }>;
   /** Phase Skill-Package-Import-v0: Validate and import a Skill package (JSON). No execution, no auto-install. */
   importPackage(pkgJson: unknown): Promise<import("./skillPackageValidator").SkillPackageValidationResult & { dbResult?: "saved" | "duplicate" | "error"; dbError?: string }>;
   /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process. */
@@ -381,7 +383,7 @@ export interface SkillCategoryApi {
   delete(id: string): Promise<boolean>;
 }
 
-// ── Skill Project API (Phase Skill-2: Multi-tab persistence) ────────────────
+// 鈹€鈹€ Skill Project API (Phase Skill-2: Multi-tab persistence) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface SkillProjectApi {
   list(skillId?: string): Promise<import("./skills/types").SkillProjectRecord[]>;
@@ -404,9 +406,9 @@ export interface SkillProjectApi {
   markCompleted(id: string): Promise<import("./skills/types").SkillProjectRecord | null>;
 }
 
-// ── IPC API surface ───────────────────────────────────────────────────────────
+// 鈹€鈹€ IPC API surface 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
-// ── AI Conversation API (Phase 2-D-1) ────────────────────────────────────────
+// 鈹€鈹€ AI Conversation API (Phase 2-D-1) 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface AiConversationApi {
   list(workspaceId: number | null): Promise<AIConversation[]>;
@@ -525,7 +527,7 @@ export interface WorkspaceApi {
   // Installed apps search
   /** Search installed applications by keyword. Returns all if keyword is empty. */
   searchInstalledApps(keyword: string): Promise<InstalledApp[]>;
-  /** Force‑rebuild the installed apps cache by re‑scanning all locations. */
+  /** Force鈥憆ebuild the installed apps cache by re鈥憇canning all locations. */
   refreshInstalledAppsCache(): Promise<InstalledApp[]>;
 
   // AI settings
@@ -561,14 +563,14 @@ export interface WorkspaceApi {
   /** Phase Vault-Skill: Batch-fetch vault items by IDs */
   vaultGetBatch(ids: string[]): Promise<VaultItem[]>;
 
-  // ── Phase Runtime-Environment-Precheck-v0: Read-only environment precheck ──
+  // 鈹€鈹€ Phase Runtime-Environment-Precheck-v0: Read-only environment precheck 鈹€鈹€
   /** Request a read-only environment precheck. Main performs safe version checks only.
    *  No install, no filesystem mutation, no script execution. */
   requestRuntimeEnvironmentPrecheck(
     request: import("./runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckRequest,
   ): Promise<import("./runtimeEnvironmentPrecheck").RuntimeEnvironmentPrecheckResult>;
 
-  // ── Phase Skill-Script-Output-v0: File operations for detected output files ──
+  // 鈹€鈹€ Phase Skill-Script-Output-v0: File operations for detected output files 鈹€鈹€
   /** Open a file path using the OS default application. Safe: only absolute local paths. */
   openPath(path: string): Promise<string>;
   /** Reveal a file in the OS file manager. Safe: only absolute local paths. */

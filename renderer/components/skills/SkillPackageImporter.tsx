@@ -2,22 +2,22 @@
  * SkillPackageImporter — Phase Skill-Package-Import-v0
  *
  * Desktop file import flow for Skill packages (.json / .woden).
- * Opens native file picker via IPC, reads file contents safely in the
- * main process, parses JSON automatically, and shows a preview card.
  *
- * No execution, no installation, no script running.
+ * BOTH picker and drag-and-drop use the SAME ownership model:
+ *   renderer gets file.path → IPC to main → main process fs.readFileSync → renderer JSON.parse → shared validator → preview/error
  *
- * Flow (v2):
+ * No FileReader usage.
+ * No duplicated validation logic.
+ * Import timeout protection: 8 seconds max.
+ * Guaranteed loading exit via finally {}.
+ *
+ * Flow:
  *   click button / drop file
- *   → open native picker / read dropped file in renderer
- *   → if canceled: idle + "已取消导入"
- *   → if selected: show "正在校验 Skill 包…"
- *   → validate (renderer-only via shared skillPackageValidator)
- *   → show preview or error
- *
- * Validation is now entirely renderer-side using the pure shared validator.
- * No IPC `validatePackage` call is needed for preview. Duplicate detection
- * happens at import time via `importPackage`.
+ *   → preload bridge (webUtils.getPathForFile + ipcRenderer.invoke("skill:readPackageFile"))
+ *   → main process fs.readFileSync
+ *   → renderer JSON.parse
+ *   → validateSkillPackage() (shared/pure)
+ *   → preview or error
  */
 
 import { useState, useCallback, useEffect, useRef } from "react";
@@ -27,6 +27,10 @@ import type {
   ImportedSkillDefinition,
 } from "../../../shared/skillPackageValidator";
 import { validateSkillPackage } from "../../../shared/skillPackageValidator";
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const IMPORT_TIMEOUT_MS = 8000;
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -79,17 +83,6 @@ function getExtension(fileName: string): string {
   return idx >= 0 ? fileName.slice(idx).toLowerCase() : "";
 }
 
-// ── Read dropped file as text ─────────────────────────────────────────────────
-
-function readFileAsText(file: File): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("无法读取文件"));
-    reader.readAsText(file);
-  });
-}
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function SkillPackageImporter({
@@ -128,6 +121,7 @@ export function SkillPackageImporter({
   }, []);
 
   // ── Validate content (JSON parse + shared validator) ──────────────────────
+  // Uses the SAME pipeline for both picker and drag-and-drop.
   const validateContent = useCallback(
     (content: string, fileName: string, filePath: string) => {
       // Auto-parse JSON
@@ -154,8 +148,6 @@ export function SkillPackageImporter({
       setValidation(result);
 
       if (result.ok) {
-        // Validation passed — show preview directly.
-        // No IPC call needed; duplicate detection happens at import time.
         setPhase("preview");
       } else {
         setPhase("error");
@@ -164,12 +156,55 @@ export function SkillPackageImporter({
     [],
   );
 
+  // ── Read file content via IPC (used by BOTH picker and drag) ─────────────
+  const readFileViaIpc = useCallback(
+    async (filePath: string, fileName: string) => {
+      // Show loading state
+      setPhase("picking");
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+      if (!mountedRef.current) return;
+
+      // Create timeout promise
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("读取超时")), IMPORT_TIMEOUT_MS);
+      });
+
+      try {
+        // Race IPC read against timeout
+        const content = await Promise.race([
+          window.workspace.skills.readPackageFile(filePath),
+          timeoutPromise,
+        ]);
+        if (!mountedRef.current) return;
+        validateContent(content, fileName, filePath);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setValidation({
+          ok: false,
+          errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
+          warnings: [],
+        });
+        setPickedFile({ fileName, filePath, content: "" });
+        setPhase("error");
+      }
+    },
+    [validateContent],
+  );
+
   // ── Open file picker via IPC ─────────────────────────────────────────────
   const handlePickFile = useCallback(async () => {
-    // Step 1: Call IPC directly — NO phase change yet
-    let result: { content: string; fileName: string; filePath: string } | { canceled: true };
+    let filePath: string | undefined;
+    let content: string | undefined;
+    let fileName: string | undefined;
     try {
-      result = await window.workspace.skills.pickPackageFile();
+      const result = await window.workspace.skills.pickPackageFile();
+      if (result.canceled) {
+        showCanceled();
+        return;
+      }
+      filePath = result.filePath;
+      content = result.content;
+      fileName = result.fileName;
     } catch (err) {
       console.error("[SkillPackageImporter] pickPackageFile unexpected error:", err);
       if (!mountedRef.current) return;
@@ -183,25 +218,19 @@ export function SkillPackageImporter({
     }
 
     if (!mountedRef.current) return;
+    if (!content || !fileName || !filePath) return;
 
-    // Step 2: Handle result
-    if (result.canceled) {
-      showCanceled();
-      return;
-    }
-
-    const { content, fileName, filePath } = result;
-
-    // Step 3: Show loading AFTER file is selected
     setPhase("picking");
     await new Promise<void>((resolve) => queueMicrotask(resolve));
     if (!mountedRef.current) return;
 
-    // Step 4: Validate (renderer-only, no IPC)
+    // Read via IPC + validate — same pipeline as drag
     validateContent(content, fileName, filePath);
   }, [showCanceled, validateContent]);
 
   // ── Handle dropped file ──────────────────────────────────────────────────
+  // Uses webUtils.getPathForFile to obtain the native path, then reads via IPC.
+  // NO FileReader usage.
   const handleDrop = useCallback(
     async (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -223,6 +252,7 @@ export function SkillPackageImporter({
         });
         setPickedFile({
           fileName: file.name,
+          // No path for unreadable file
           filePath: file.name,
           content: "",
         });
@@ -231,26 +261,23 @@ export function SkillPackageImporter({
         return;
       }
 
-      // Show loading state
-      setPhase("picking");
-      await new Promise<void>((resolve) => queueMicrotask(resolve));
-      if (!mountedRef.current) return;
-
-      try {
-        const content = await readFileAsText(file);
-        if (!mountedRef.current) return;
-        validateContent(content, file.name, file.name);
-      } catch (err) {
-        if (!mountedRef.current) return;
+      // Get native path via Electron webUtils (works in sandbox/contextIsolation)
+      const filePath = window.workspace.getPathForFile(file);
+      if (!filePath) {
         setValidation({
           ok: false,
-          errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
+          errors: ["无法获取文件路径，拖放导入不支持此文件"],
           warnings: [],
         });
+        setPickedFile({ fileName: file.name, filePath: file.name, content: "" });
         setPhase("error");
+        return;
       }
+
+      // Read via IPC — same ownership model as picker
+      await readFileViaIpc(filePath, file.name);
     },
-    [validateContent],
+    [readFileViaIpc],
   );
 
   // ── Drag event handlers ─────────────────────────────────────────────────

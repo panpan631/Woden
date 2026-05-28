@@ -44,13 +44,17 @@ function createValidPackage(overrides: Record<string, unknown> = {}) {
 
 const mockPickPackageFile = vi.fn();
 const mockImportPackage = vi.fn();
+const mockReadPackageFile = vi.fn();
+const mockGetPathForFile = vi.fn();
 
 function setupMocks() {
   Object.defineProperty(window, "workspace", {
     value: {
+      getPathForFile: mockGetPathForFile,
       skills: {
         pickPackageFile: mockPickPackageFile,
         importPackage: mockImportPackage,
+        readPackageFile: mockReadPackageFile,
       },
     },
     writable: true,
@@ -426,11 +430,14 @@ describe("SkillPackageImporter", () => {
   // ── 10. Drag/drop valid file shows preview ───────────────────────────────
   it("shows preview when a valid .woden file is dragged and dropped", async () => {
     const skill = createValidPackage();
+    const fileContent = JSON.stringify(skill);
+    mockGetPathForFile.mockReturnValue("C:\\Users\\Test\\Desktop\\my-skill.woden");
+    mockReadPackageFile.mockResolvedValue(fileContent);
 
     render(<SkillPackageImporter onImported={vi.fn()} onClose={vi.fn()} />);
 
     // Create a mock .woden file
-    const file = createMockFile(JSON.stringify(skill), "my-skill.woden");
+    const file = createMockFile(fileContent, "my-skill.woden");
 
     // Dispatch drop event on the drop zone
     const dropZone = getDropZone();
@@ -481,10 +488,13 @@ describe("SkillPackageImporter", () => {
   // ── 12. Drag/drop .json file also shows preview ─────────────────────────
   it("shows preview when a valid .json file is dragged and dropped", async () => {
     const skill = createValidPackage();
+    const fileContent = JSON.stringify(skill);
+    mockGetPathForFile.mockReturnValue("C:\\Users\\Test\\Desktop\\skill-package.json");
+    mockReadPackageFile.mockResolvedValue(fileContent);
 
     render(<SkillPackageImporter onImported={vi.fn()} onClose={vi.fn()} />);
 
-    const file = createMockFile(JSON.stringify(skill), "skill-package.json");
+    const file = createMockFile(fileContent, "skill-package.json");
 
     const dropZone = getDropZone();
     expect(dropZone).not.toBeNull();
@@ -501,6 +511,9 @@ describe("SkillPackageImporter", () => {
 
   // ── 13. Drag/drop invalid JSON shows format error ───────────────────────
   it("shows format error when dropped file has invalid JSON content", async () => {
+    mockGetPathForFile.mockReturnValue("C:\\Users\\Test\\Desktop\\bad.json");
+    mockReadPackageFile.mockResolvedValue("not valid json {{{");
+
     render(<SkillPackageImporter onImported={vi.fn()} onClose={vi.fn()} />);
 
     const file = createMockFile("not valid json {{{", "bad.json");
@@ -517,6 +530,9 @@ describe("SkillPackageImporter", () => {
   // ── 14. Confirm import from drag/drop adds imported/unwired Skill ───────
   it("imports skill after drag/drop and confirmation", async () => {
     const skill = createValidPackage();
+    const fileContent = JSON.stringify(skill);
+    mockGetPathForFile.mockReturnValue("C:\\Users\\Test\\Desktop\\my-skill.woden");
+    mockReadPackageFile.mockResolvedValue(fileContent);
     mockImportPackage.mockResolvedValue({
       ok: true,
       errors: [],
@@ -529,7 +545,7 @@ describe("SkillPackageImporter", () => {
     render(<SkillPackageImporter onImported={onImported} onClose={vi.fn()} />);
 
     // Drop a valid file
-    const file = createMockFile(JSON.stringify(skill), "my-skill.woden");
+    const file = createMockFile(fileContent, "my-skill.woden");
     const dropZone = getDropZone();
     expect(dropZone).not.toBeNull();
     fireEvent.drop(dropZone!, createDropEvent([file]));
@@ -559,6 +575,9 @@ describe("SkillPackageImporter", () => {
   // ── 15. No execution occurs during drag/drop flow ───────────────────────
   it("does not execute anything during drag/drop import flow", async () => {
     const skill = createValidPackage();
+    const fileContent = JSON.stringify(skill);
+    mockGetPathForFile.mockReturnValue("C:\\Users\\Test\\Desktop\\my-skill.woden");
+    mockReadPackageFile.mockResolvedValue(fileContent);
     mockImportPackage.mockResolvedValue({
       ok: true,
       errors: [],
@@ -570,7 +589,7 @@ describe("SkillPackageImporter", () => {
     render(<SkillPackageImporter onImported={vi.fn()} onClose={vi.fn()} />);
 
     // Drop and confirm
-    const file = createMockFile(JSON.stringify(skill), "my-skill.woden");
+    const file = createMockFile(fileContent, "my-skill.woden");
     const dropZone = getDropZone();
     expect(dropZone).not.toBeNull();
     fireEvent.drop(dropZone!, createDropEvent([file]));

@@ -235,6 +235,14 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
     }
   });
 
+  // ── Read Package File (drag-and-drop path) ─────────────────────────────────
+  // Phase Skill-Package-Import-v0-fix: Read a file by absolute path from the
+  // renderer (obtained via webUtils.getPathForFile from a dropped File).
+  // Returns utf-8 text content. Uses same fs.readFileSync as PICK_PACKAGE_FILE.
+  ipcMain.handle("skill:readPackageFile", async (_event, filePath: string): Promise<string> => {
+    return fs.readFileSync(filePath, "utf-8");
+  });
+
   // ── Pick Skill Package File ────────────────────────────────────────────────
   // Phase Skill-Package-Import-v0: Opens native file dialog for .json / .woden
   // files, reads the selected file contents, and returns them to the renderer.
