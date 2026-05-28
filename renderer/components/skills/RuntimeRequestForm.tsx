@@ -84,7 +84,7 @@ export function RuntimeRequestForm({
   return (
     <div className="rounded-lg border border-zinc-200 bg-white">
       {/* Header */}
-      <div className="border-b border-zinc-100 px-3 py-2">
+      <div className="border-b border-zinc-100 px-3 py-2" data-testid="runtime-request-form-header">
         <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
           Runtime 请求
         </span>

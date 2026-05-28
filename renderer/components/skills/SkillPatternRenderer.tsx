@@ -15,7 +15,7 @@
  * Visual: Woden Skill Center style — white/zinc/slate neutral palette.
  * Clean two-column workspace layout with soft cards and subtle shadows.
  */
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { HubSkillDefinition } from "../../../shared/skills/types";
 import type { SkillRuntimePattern } from "../../../shared/skillRuntimePattern";
 import { type SkillFormValues } from "./GenericSkillForm";
@@ -62,8 +62,8 @@ import {
   createMockGateReviewDraft,
 } from "./RuntimeGateReviewPanel";
 import type { RuntimeRequestDraft } from "../../../shared/runtimeRequestDraft";
-import type { RuntimeGateReviewDraft } from "../../../shared/runtimeGateReviewStatus";
-import { FolderOpen, Save } from "lucide-react";
+import type { RuntimeGateReviewDraft, RequiredTool } from "../../../shared/runtimeGateReviewStatus";
+import { AlertTriangle, FileUp, FolderOpen, Save } from "lucide-react";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -303,13 +303,45 @@ function OutputSaveSettingsCard() {
   );
 }
 
+/**
+ * Skill detail mode for the File Pipeline skeleton.
+ *
+ * - "edit":       User fills Runtime inputs (input file, output dir, etc.)
+ * - "gate":       RuntimeGateReviewPanel is shown
+ * - "placeholder": Placeholder message after confirm
+ */
+type SkillDetailMode = "edit" | "gate" | "placeholder";
+
 function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
+  const [mode, setMode] = useState<SkillDetailMode>("edit");
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showGateReview, setShowGateReview] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [reviewDraft, setReviewDraft] = useState<RuntimeGateReviewDraft | null>(null);
 
+  // Determine if the skill has output — used to decide if output dir is required
+  const skillHasOutput = useMemo(() => {
+    // Check if skill has outputSchema or is a file_pipeline pattern
+    return pattern === "file_pipeline" || pattern === "hybrid";
+  }, [pattern]);
+
   const handleSubmit = useCallback((values: RuntimeRequestFormValues) => {
+    // ── Validate required inputs ──────────────────────────────────────
+    setValidationError(null);
+
+    // input file is required
+    if (!values.inputPath || values.inputPath.trim() === "") {
+      setValidationError("请选择输入文件");
+      return; // do not open Gate Review
+    }
+
+    // output directory is required if the skill writes output
+    if (skillHasOutput && (!values.outputDir || values.outputDir.trim() === "")) {
+      setValidationError("请选择输出目录");
+      return; // do not open Gate Review
+    }
+
+    // ── Build drafts ──────────────────────────────────────────────────
     setExecuting(true);
     setError(null);
     // Mock: simulate request generation
@@ -318,6 +350,21 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
 
       const skillName = skill.name;
       const skillCategory = (skill as any).category ?? "文件处理";
+
+      // Determine if tools are available/missing from skill definition
+      const requiredToolNames = (skill as any).requiredTools as string[] | undefined;
+      const hasToolsDefined = requiredToolNames && requiredToolNames.length > 0;
+
+      // Build available/missing tools info
+      const tools: RequiredTool[] = hasToolsDefined
+        ? requiredToolNames!.map((name) => ({
+            name,
+            label: name.charAt(0).toUpperCase() + name.slice(1),
+            status: "unknown" as const,
+          }))
+        : [];
+
+      const hasMissingTools = tools.some((t) => t.status === "missing");
 
       // Create a RuntimeRequestDraft from the form values
       const requestDraft: RuntimeRequestDraft = {
@@ -342,7 +389,7 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
             id: "out-file",
             label: "输出文件",
             type: "file",
-            target: values.outputDir,
+            target: values.outputDir || "",
             preview: values.outputFileName || "自动生成",
           },
         ],
@@ -363,29 +410,104 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
         generatedAt: new Date().toISOString(),
       };
 
-      const draft = buildRuntimeGateReviewDraft(requestDraft, skillName, skillCategory);
+      const draft = buildRuntimeGateReviewDraft(requestDraft, skillName, skillCategory, {
+        tools: tools.length > 0 ? tools : undefined,
+      });
       setReviewDraft(draft);
-      setShowGateReview(true);
+      setMode("gate");
     }, 600);
-  }, [skill]);
+  }, [skill, skillHasOutput]);
 
   const handleBackFromGate = useCallback(() => {
-    setShowGateReview(false);
+    setMode("edit");
     setReviewDraft(null);
     setError(null);
+    setValidationError(null);
   }, []);
 
-  // If Gate Review is active, show it (full-screen overlay within the skill section)
-  if (showGateReview && reviewDraft) {
+  const handleConfirmFromGate = useCallback(() => {
+    // For v0: show placeholder only — no execution
+    setMode("placeholder");
+  }, []);
+
+  // ── Gate Review mode ──────────────────────────────────────────────────
+  if (mode === "gate" && reviewDraft) {
     return (
       <RuntimeGateReviewPanel
         reviewDraft={reviewDraft}
         onBack={handleBackFromGate}
+        onConfirm={handleConfirmFromGate}
       />
     );
   }
 
-  // Default: show the two-column input/workspace layout
+  // ── Placeholder mode (after confirm) ──────────────────────────────────
+  if (mode === "placeholder") {
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-white">
+        {/* Identity strip */}
+        <div className="shrink-0 border-b border-zinc-100 px-4 py-3">
+          <SkillIdentityHeader skill={skill} pattern={pattern} hideActions />
+        </div>
+
+        {/* 2-column workspace */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left: Input configuration (read-only summary) */}
+          <div className="w-[400px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-100 p-4">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              输入配置
+            </span>
+            {reviewDraft && (
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+                <div className="space-y-2 text-xs">
+                  {reviewDraft.requestDraft.inputs.map((inp) => (
+                    <div key={inp.id} className="flex items-center gap-2">
+                      <FileUp size={13} className="shrink-0 text-zinc-400" />
+                      <span className="text-zinc-600">{inp.label}：</span>
+                      <span className="font-mono text-zinc-800 truncate">{inp.value || "(未设置)"}</span>
+                    </div>
+                  ))}
+                  {reviewDraft.requestDraft.outputs.map((out) => (
+                    <div key={out.id} className="flex items-center gap-2">
+                      <Save size={13} className="shrink-0 text-zinc-400" />
+                      <span className="text-zinc-600">{out.label}：</span>
+                      <span className="font-mono text-zinc-800 truncate">{out.target || "(未设置)"}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Placeholder message */}
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 py-16 text-center">
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-500">
+                <AlertTriangle size={20} />
+              </div>
+              <p className="text-sm font-medium text-zinc-800">
+                执行功能尚未开放，下一阶段接入受控执行。
+              </p>
+              <p className="mt-2 text-xs text-zinc-500 leading-relaxed max-w-sm">
+                Gate Review 已确认。当前版本仅提供确认层，实际执行将在下一阶段（v1）中接入 Runtime。
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={handleBackFromGate}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+                >
+                  返回修改
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Default "edit" mode: show the two-column input/workspace layout ─────
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white">
       {/* Identity strip (full width) — NO action buttons */}
@@ -400,6 +522,14 @@ function FilePipelineSkeleton({ skill, pattern }: FilePipelineSkeletonProps) {
           <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
             输入配置
           </span>
+
+          {/* Validation error banner */}
+          {validationError && (
+            <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <AlertTriangle size={12} />
+              {validationError}
+            </div>
+          )}
 
           {/* Combined Runtime Request form — input, output, submit */}
           <RuntimeRequestForm

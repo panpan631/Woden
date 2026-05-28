@@ -44,6 +44,8 @@ export interface RuntimeGateReviewPanelProps {
   reviewDraft: RuntimeGateReviewDraft;
   /** Called when user clicks "返回修改" */
   onBack: () => void;
+  /** Called when user clicks "确认运行" (placeholder for v0) */
+  onConfirm?: () => void;
 }
 
 // ── Icons ───────────────────────────────────────────────────────────────────
@@ -168,7 +170,7 @@ function InputSummarySection({ draft }: { draft: RuntimeRequestDraft }) {
         {/* Additional requirements */}
         {draft.summary && (
           <div className="flex items-start gap-2">
-            <FileText size={13} className="shrink-0 mt-0.5 text-zinc-400" />
+            <FileText size={13} className="mt-0.5 shrink-0 text-zinc-400" />
             <span className="text-zinc-600">附加要求：</span>
             <span className="text-zinc-800">{draft.summary}</span>
           </div>
@@ -265,7 +267,7 @@ function RequiredToolsSection({
         ))}
         {hasMissing && (
           <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700 leading-relaxed">
-            缺少工具，暂不能继续。请先安装缺少的工具。
+            缺少工具，暂不能运行
           </div>
         )}
       </div>
@@ -297,46 +299,6 @@ function PermissionsPreviewSection({
         ))}
       </div>
     </SectionCard>
-  );
-}
-
-// ── Confirm Placeholder Modal ───────────────────────────────────────────────
-
-function ConfirmPlaceholderModal({
-  onClose,
-}: {
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="w-[420px] rounded-xl border border-zinc-200 bg-white shadow-lg">
-        <div className="border-b border-zinc-100 px-4 py-3">
-          <span className="text-xs font-semibold text-zinc-700">
-            Runtime Gate 确认
-          </span>
-        </div>
-        <div className="px-4 py-6 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-500">
-            <AlertTriangle size={20} />
-          </div>
-          <p className="text-sm font-medium text-zinc-800">
-            执行功能尚未开放，下一阶段接入受控执行。
-          </p>
-          <p className="mt-2 text-xs text-zinc-500 leading-relaxed">
-            当前版本仅提供 Gate Review 确认层。实际执行将在下一阶段（v1）中接入 Runtime。
-          </p>
-        </div>
-        <div className="flex justify-end border-t border-zinc-100 px-4 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg bg-zinc-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800"
-          >
-            知道了
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -448,15 +410,22 @@ export function buildRuntimeGateReviewDraft(
 export function RuntimeGateReviewPanel({
   reviewDraft,
   onBack,
+  onConfirm,
 }: RuntimeGateReviewPanelProps) {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [isBlockedTools, setIsBlockedTools] = useState(
+
+  const isBlockedTools = useMemo(
     () => reviewDraft.requiredTools.some((t) => t.status === "missing"),
+    [reviewDraft.requiredTools],
   );
 
   const handleConfirm = useCallback(() => {
-    setShowConfirmModal(true);
-  }, []);
+    if (onConfirm) {
+      onConfirm();
+    } else {
+      setShowConfirmModal(true);
+    }
+  }, [onConfirm]);
 
   const handleCloseModal = useCallback(() => {
     setShowConfirmModal(false);
@@ -533,16 +502,44 @@ export function RuntimeGateReviewPanel({
 
         {/* Missing tools bar */}
         {isBlockedTools && (
-          <div className="flex items-center gap-2 border-t border-amber-200 bg-amber-50 px-4 py-2 text-[11px] text-amber-700">
+          <div className="flex items-center gap-2 border-t border-amber-200 bg-amber-50 px-4 py-2 text-[11px] text-amber-700" data-testid="gate-review-missing-tools-bar">
             <AlertTriangle size={12} />
-            缺少工具，暂不能继续
+            缺少工具，暂不能运行
           </div>
         )}
       </div>
 
-      {/* Confirm placeholder modal */}
+      {/* Confirm placeholder modal (fallback when onConfirm not provided) */}
       {showConfirmModal && (
-        <ConfirmPlaceholderModal onClose={handleCloseModal} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+          <div className="w-[420px] rounded-xl border border-zinc-200 bg-white shadow-lg">
+            <div className="border-b border-zinc-100 px-4 py-3">
+              <span className="text-xs font-semibold text-zinc-700">
+                Runtime Gate 确认
+              </span>
+            </div>
+            <div className="px-4 py-6 text-center">
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-500">
+                <AlertTriangle size={20} />
+              </div>
+              <p className="text-sm font-medium text-zinc-800">
+                执行功能尚未开放，下一阶段接入受控执行。
+              </p>
+              <p className="mt-2 text-xs text-zinc-500 leading-relaxed">
+                当前版本仅提供 Gate Review 确认层。实际执行将在下一阶段（v1）中接入 Runtime。
+              </p>
+            </div>
+            <div className="flex justify-end border-t border-zinc-100 px-4 py-3">
+              <button
+                type="button"
+                onClick={onCloseModal}
+                className="rounded-lg bg-zinc-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800"
+              >
+                知道了
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
