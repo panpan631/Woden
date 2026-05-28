@@ -141,55 +141,43 @@ export class SkillRepository {
   /**
    * Delete a skill by id.
    *
-   * Unified approach — always records the skill id in deleted_skill_ids so that
-   * list() and get() transparently filter it out regardless of kind.
-   *
-   * - Custom/user skills: also removed from the `skills` table entirely.
-   * - Built-in/static skills: cannot be removed from the registry at runtime,
-   *   so their ID is inserted into both deleted_skill_ids and the legacy
-   *   hidden_official_skills tombstone table for backward compatibility.
-   *   The registry loader filters these out when building the visible list.
+   * - Imported/custom skills (kind !== "built-in"): physically removed from the
+   *   `skills` table entirely; any existing tombstones are also cleared so that
+   *   re-importing the same skill id later behaves like a fresh import.
+   * - Built-in/static skills (kind === "built-in") or skills not found in DB:
+   *   cannot be removed from the registry at runtime, so their ID is recorded in
+   *   both deleted_skill_ids and the legacy hidden_official_skills tombstone
+   *   table for backward compatibility. The registry loader filters these out
+   *   when building the visible list.
    *
    * Returns true if the skill was successfully deleted or hidden.
    */
   async delete(id: string): Promise<boolean> {
-    // 1. Check if the skill exists and determine its kind BEFORE tombstoning,
-    //    because get() now filters by deleted_skill_ids.
-    const existing = await this.query<SkillRow>(
+    const existingRows = this.query<SkillRow>(
       "SELECT * FROM skills WHERE id = ? AND enabled = 1",
       [id],
     );
-    const row = existing.length > 0 ? existing[0] : null;
+    const row = existingRows.length > 0 ? existingRows[0] : null;
 
-    // 2. Always record in the unified tombstone table
+    if (row && row.kind !== "built-in") {
+      // Imported/custom skill: physically delete from DB, clear any tombstones.
+      // Re-importing the same id later will behave like a fresh import.
+      this.db.run("DELETE FROM skills WHERE id = ?", [id]);
+      this.db.run("DELETE FROM deleted_skill_ids WHERE skill_id = ?", [id]);
+      this.db.run("DELETE FROM hidden_official_skills WHERE skill_id = ?", [id]);
+      await this.persist();
+      return true;
+    }
+
+    // Built-in skill or skill not found in custom DB: record tombstone only.
     this.db.run(
       "INSERT OR IGNORE INTO deleted_skill_ids (skill_id, deleted_at) VALUES (?, ?)",
       [id, new Date().toISOString()],
     );
-
-    if (row && row.kind === "built-in") {
-      // Built-in skills cannot be removed from the registry file;
-      // record a legacy tombstone so existing registry loaders also filter it.
-      this.db.run(
-        "INSERT OR IGNORE INTO hidden_official_skills (skill_id, hidden_at) VALUES (?, ?)",
-        [id, new Date().toISOString()],
-      );
-    }
-
-    if (row && row.kind !== "built-in") {
-      // Custom/user skill: delete from database entirely
-      this.db.run("DELETE FROM skills WHERE id = ?", [id]);
-    }
-
-    if (!row) {
-      // Skill was never in the DB (e.g. a built-in that has no corresponding row).
-      // Record legacy tombstone for backward compatibility.
-      this.db.run(
-        "INSERT OR IGNORE INTO hidden_official_skills (skill_id, hidden_at) VALUES (?, ?)",
-        [id, new Date().toISOString()],
-      );
-    }
-
+    this.db.run(
+      "INSERT OR IGNORE INTO hidden_official_skills (skill_id, hidden_at) VALUES (?, ?)",
+      [id, new Date().toISOString()],
+    );
     await this.persist();
     return true;
   }
