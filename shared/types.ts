@@ -349,7 +349,11 @@ export interface SkillApi {
   installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
   /** Phase Script-Dry-Run-v1: Dry-run validation (path check + write-risk warning) for Python scripts. */
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
-  /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. Main validates and returns a controlled result. No real file operations in v0. */
+  /**
+   * @deprecated Runtime Mainline Cleanup.
+   * Legacy controlled runtime path is disabled.
+   * Use executeControlledRuntime instead.
+   */
   requestControlledRuntimeExecution(request: import("./controlledRuntimeExecution").ControlledRuntimeExecutionRequest): Promise<import("./controlledRuntimeExecution").ControlledRuntimeExecutionResult>;
   /** Markdown to Word v0: Convert a .md file to .docx using Node.js docx package (read_only + new_output, no shell, no overwrite). */
   executeMarkdownToWord(request: import("./markdownToWordTypes").MarkdownToWordRequest): Promise<import("./markdownToWordTypes").MarkdownToWordResult>;

@@ -61,9 +61,23 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
     checkScriptDryRun: (code: string) =>
       ipcRenderer.invoke("skill:checkScriptDryRun", code),
-          /** Phase Controlled-Runtime-Execution-v0: Submit a controlled Runtime execution request. */
-          requestControlledRuntimeExecution: (request: import("../shared/controlledRuntimeExecution").ControlledRuntimeExecutionRequest) =>
-          ipcRenderer.invoke("skill:requestControlledRuntimeExecution", request),
+          /**
+           * @deprecated Legacy controlled runtime path.
+           * Disabled during Runtime Mainline Cleanup.
+           * Use window.workspace.executeControlledRuntime instead.
+           */
+          requestControlledRuntimeExecution: async () => ({
+            requestId: "__deprecated__",
+            state: "blocked" as const,
+            summary: [
+              {
+                action: "legacy_controlled_runtime",
+                status: "failed" as const,
+                message:
+                  "Legacy controlled runtime execution is disabled. Use executeControlledRuntime instead.",
+              },
+            ],
+          }),
     /** Markdown to Word v0: Convert a .md file to .docx using Node.js (read_only + new_output). */
     executeMarkdownToWord: (request: import("../shared/markdownToWordTypes").MarkdownToWordRequest) =>
       ipcRenderer.invoke("skill:executeMarkdownToWord", request),

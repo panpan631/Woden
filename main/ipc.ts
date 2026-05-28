@@ -33,7 +33,9 @@ import { registerFileParseHandlers } from "./ipc/fileParseHandlers";
 import { registerChatExportHandlers } from "./ipc/chatExportHandlers";
 import { validatePrecheckRequest, performRuntimeEnvironmentPrecheck } from "./ipc/runtimeEnvironmentPrecheckHandler";
 import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnvironmentPrecheck";
-import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
+// Legacy controlled runtime IPC is intentionally not registered.
+// New runtime execution must go through runtime:executeControlledRuntime.
+// import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
 import { registerMarkdownToWordHandler } from "./ipc/markdownToWordHandler";
 import { registerToolDownloadHandlers } from "./ipc/toolDownloadHandlers";
 import { handleEnvironmentCheck } from "./ipc/environmentCheckHandler";
@@ -366,7 +368,9 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   registerFileParseHandlers();
   registerChatExportHandlers();
   registerAiHandlers(vaultRepo);
-  registerControlledRuntimeExecutionHandler();
+  // Legacy controlled runtime IPC is intentionally not registered.
+  // New runtime execution must go through runtime:executeControlledRuntime.
+  // registerControlledRuntimeExecutionHandler();
   registerMarkdownToWordHandler();
   registerToolDownloadHandlers();
 
