@@ -21,7 +21,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { X, AlertCircle, CheckCircle, Package, FileUp, FileText, Upload, FileX } from "lucide-react";
+import { X, AlertCircle, CheckCircle, Package, FileUp, FileText, Upload } from "lucide-react";
 import type {
   SkillPackageValidationResult,
   ImportedSkillDefinition,
@@ -74,13 +74,27 @@ const RUNTIME_PATTERN_LABELS: Record<string, string> = {
   unsupported: "不支持的",
 };
 
-// ── Supported extensions ──────────────────────────────────────────────────────
+// ── Helper: withTimeout ───────────────────────────────────────────────────────
 
-const SUPPORTED_EXTENSIONS = [".json", ".woden"] as const;
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms);
 
-function getExtension(fileName: string): string {
-  const idx = fileName.lastIndexOf(".");
-  return idx >= 0 ? fileName.slice(idx).toLowerCase() : "";
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -110,7 +124,7 @@ export function SkillPackageImporter({
   }, []);
 
   // ── Show transient "已取消导入" message ──────────────────────────────────
-  const showCanceled = useCallback(() => {
+  const resetToIdleOrCanceled = useCallback(() => {
     setPhase("idle");
     setShowCanceledMessage(true);
     canceledTimerRef.current = setTimeout(() => {
@@ -120,113 +134,79 @@ export function SkillPackageImporter({
     }, 2500);
   }, []);
 
-  // ── Validate content (JSON parse + shared validator) ──────────────────────
-  // Uses the SAME pipeline for both picker and drag-and-drop.
-  const validateContent = useCallback(
-    (content: string, fileName: string, filePath: string) => {
-      // Auto-parse JSON
-      let parsed: unknown;
+  // ── Process package content (unified for picker + drop) ──────────────────
+  const processPackageContent = useCallback(
+    async (params: { content: string; fileName: string; filePath: string }) => {
+      setPhase("picking");
+
       try {
-        parsed = JSON.parse(content);
-      } catch {
+        await Promise.resolve();
+
+        const parsed = JSON.parse(params.content);
+        const result = validateSkillPackage(parsed);
+
+        setPickedFile({
+          fileName: params.fileName,
+          filePath: params.filePath,
+          content: params.content,
+        });
+
+        setValidation(result);
+
+        if (result.ok) {
+          setPhase("preview");
+        } else {
+          setPhase("error");
+        }
+      } catch (err) {
+        setPickedFile({
+          fileName: params.fileName,
+          filePath: params.filePath,
+          content: params.content ?? "",
+        });
+
         setValidation({
           ok: false,
-          errors: [`"${fileName}" — 不是有效的 JSON，解析失败`],
+          errors: [
+            err instanceof SyntaxError
+              ? `"${params.fileName}" 不是有效的 JSON，解析失败`
+              : `Skill 包校验失败: ${err instanceof Error ? err.message : String(err)}`,
+          ],
           warnings: [],
         });
-        setPickedFile({ fileName, filePath, content });
-        setPhase("error");
-        return;
-      }
 
-      setPickedFile({ fileName, filePath, content });
-
-      // Validate using the shared renderer-safe validator (no IPC needed)
-      const result = validateSkillPackage(parsed);
-
-      if (!mountedRef.current) return;
-      setValidation(result);
-
-      if (result.ok) {
-        setPhase("preview");
-      } else {
         setPhase("error");
       }
     },
     [],
   );
 
-  // ── Read file content via IPC (used by BOTH picker and drag) ─────────────
-  const readFileViaIpc = useCallback(
-    async (filePath: string, fileName: string) => {
-      // Show loading state
-      setPhase("picking");
-      await new Promise<void>((resolve) => queueMicrotask(resolve));
-      if (!mountedRef.current) return;
-
-      // Create timeout promise
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("读取超时")), IMPORT_TIMEOUT_MS);
-      });
-
-      try {
-        // Race IPC read against timeout
-        const content = await Promise.race([
-          window.workspace.skills.readPackageFile(filePath),
-          timeoutPromise,
-        ]);
-        if (!mountedRef.current) return;
-        validateContent(content, fileName, filePath);
-      } catch (err) {
-        if (!mountedRef.current) return;
-        setValidation({
-          ok: false,
-          errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
-          warnings: [],
-        });
-        setPickedFile({ fileName, filePath, content: "" });
-        setPhase("error");
-      }
-    },
-    [validateContent],
-  );
-
   // ── Open file picker via IPC ─────────────────────────────────────────────
   const handlePickFile = useCallback(async () => {
-    let filePath: string | undefined;
-    let content: string | undefined;
-    let fileName: string | undefined;
+    setPhase("picking");
+
     try {
       const result = await window.workspace.skills.pickPackageFile();
+
       if (result.canceled) {
-        showCanceled();
+        resetToIdleOrCanceled();
         return;
       }
-      filePath = result.filePath;
-      content = result.content;
-      fileName = result.fileName;
+
+      await processPackageContent({
+        content: result.content,
+        fileName: result.fileName,
+        filePath: result.filePath,
+      });
     } catch (err) {
-      console.error("[SkillPackageImporter] pickPackageFile unexpected error:", err);
-      if (!mountedRef.current) return;
       setValidation({
         ok: false,
         errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
         warnings: [],
       });
       setPhase("error");
-      return;
     }
-
-    if (!mountedRef.current) return;
-    if (!content || !fileName || !filePath) return;
-
-    setPhase("picking");
-    await new Promise<void>((resolve) => queueMicrotask(resolve));
-    if (!mountedRef.current) return;
-
-    // Read via IPC + validate — same pipeline as drag
-    validateContent(content, fileName, filePath);
-  }, [showCanceled, validateContent]);
+  }, [resetToIdleOrCanceled, processPackageContent]);
 
   // ── Handle dropped file ──────────────────────────────────────────────────
   // Uses webUtils.getPathForFile to obtain the native path, then reads via IPC.
@@ -241,43 +221,44 @@ export function SkillPackageImporter({
       if (!files || files.length === 0) return;
 
       const file = files[0];
-      const ext = getExtension(file.name);
 
-      // Reject unsupported file types
-      if (!SUPPORTED_EXTENSIONS.includes(ext as typeof SUPPORTED_EXTENSIONS[number])) {
-        setValidation({
-          ok: false,
-          errors: ["仅支持 .json 和 .woden 格式"],
-          warnings: [],
+      setPhase("picking");
+
+      try {
+        const filePath = window.workspace.getPathForFile(file);
+
+        if (!filePath) {
+          throw new Error("无法获取文件路径，拖放导入不支持此文件");
+        }
+
+        const content = await withTimeout(
+          window.workspace.skills.readPackageFile(filePath),
+          IMPORT_TIMEOUT_MS,
+          "读取文件超时"
+        );
+
+        await processPackageContent({
+          content,
+          fileName: file.name,
+          filePath,
         });
+      } catch (err) {
         setPickedFile({
           fileName: file.name,
-          // No path for unreadable file
           filePath: file.name,
           content: "",
         });
-        setDbMessage("");
-        setPhase("error");
-        return;
-      }
 
-      // Get native path via Electron webUtils (works in sandbox/contextIsolation)
-      const filePath = window.workspace.getPathForFile(file);
-      if (!filePath) {
         setValidation({
           ok: false,
-          errors: ["无法获取文件路径，拖放导入不支持此文件"],
+          errors: [`读取文件失败: ${err instanceof Error ? err.message : String(err)}`],
           warnings: [],
         });
-        setPickedFile({ fileName: file.name, filePath: file.name, content: "" });
-        setPhase("error");
-        return;
-      }
 
-      // Read via IPC — same ownership model as picker
-      await readFileViaIpc(filePath, file.name);
+        setPhase("error");
+      }
     },
-    [readFileViaIpc],
+    [processPackageContent],
   );
 
   // ── Drag event handlers ─────────────────────────────────────────────────
