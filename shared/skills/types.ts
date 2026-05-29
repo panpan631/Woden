@@ -23,6 +23,12 @@ export interface SkillDefinition {
    * Populated from package metadata at import time.
    */
   requiredTools?: string[]
+  /** UI flow pattern: interactive | file_pipeline | hybrid | launcher */
+  runtimePattern?: string
+  /** Official Controlled Runtime executor ID */
+  runtimeExecutor?: "environment_check" | "markdown_to_word"
+  /** Permissions the skill needs to operate */
+  requiredPermissions?: string[]
 }
 
 // ── Skill Project ──────────────────────────────────────────────────────────────

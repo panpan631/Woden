@@ -138,12 +138,14 @@ export function SkillsPage() {
   const handleConfirmLaunch = useCallback(async () => {
     if (!launchSkill) return;
 
-    const runtimePattern = launchSkill.runtimePattern;
+    // UI runtimePattern is a renderer flow pattern.
+    // runtimeExecutor is the Controlled Runtime executor ID sent to main/runtime.
+    const runtimeExecutor = launchSkill.runtimeExecutor;
     setLaunchSkill(null);
 
-    if (!runtimePattern) {
+    if (!runtimeExecutor) {
       setConfirmedSkillName(launchSkill.name);
-      setLaunchConfirmationMessage("Missing runtimePattern. This Skill cannot run through Controlled Runtime.");
+      setLaunchConfirmationMessage("Missing runtimeExecutor. This Skill cannot run through Controlled Runtime.");
       setShowLaunchConfirmation(true);
       return;
     }
@@ -164,7 +166,9 @@ export function SkillsPage() {
     // Renderer sends only runtimePattern and declared permissions.
     // Renderer does not execute scripts, subprocesses, or file writes.
     const result = await window.workspace.executeControlledRuntime({
-      runtimePattern,
+      // UI runtimePattern is a renderer flow pattern.
+      // runtimeExecutor is the Controlled Runtime executor ID sent to main/runtime.
+      runtimePattern: runtimeExecutor,
       permissions: launchSkill.requiredPermissions ?? [],
       input: {
         skillId: launchSkill.id,

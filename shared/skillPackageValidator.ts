@@ -20,14 +20,29 @@ const KNOWN_CATEGORIES = [
 
 export type KnownCategory = (typeof KNOWN_CATEGORIES)[number];
 
+/**
+ * UI flow patterns only.
+ * runtimePattern is no longer used for legacy import patterns or executor IDs.
+ */
 const KNOWN_RUNTIME_PATTERNS = [
-  "new_output",
-  "ai_workflow",
-  "inspection",
-  "unsupported",
+  "interactive",
+  "file_pipeline",
+  "hybrid",
+  "launcher",
 ] as const;
 
 export type KnownRuntimePattern = (typeof KNOWN_RUNTIME_PATTERNS)[number];
+
+/**
+ * Official Controlled Runtime executor IDs.
+ * runtimeExecutor identifies which executor main/runtime should dispatch to.
+ */
+const KNOWN_EXECUTOR_IDS = [
+  "environment_check",
+  "markdown_to_word",
+] as const;
+
+export type KnownExecutorId = (typeof KNOWN_EXECUTOR_IDS)[number];
 
 const DANGEROUS_FORBIDDEN_ACTIONS = [
   "delete_files",
@@ -45,6 +60,7 @@ export interface SkillPackageJson {
   author: string;
   version: string;
   runtimePattern: string;
+  runtimeExecutor?: string;
   requiredTools?: string[];
   requiredPermissions?: string[];
   forbiddenActions?: string[];
@@ -70,8 +86,10 @@ export interface ImportedSkillDefinition {
   version: string;
   /** Author name */
   author: string;
-  /** Runtime execution pattern */
+  /** Runtime execution pattern (UI flow pattern only) */
   runtimePattern: KnownRuntimePattern;
+  /** Official Controlled Runtime executor ID (required for runtime_tool category) */
+  runtimeExecutor?: KnownExecutorId;
   /** Tools required by this skill (detection only, NOT auto-install) */
   requiredTools: string[];
   /** Permissions the skill needs to operate */
@@ -114,7 +132,9 @@ export interface SkillPackageValidationResult {
  * - schemaVersion must be "1.0"
  * - name is required
  * - category must be a known value
- * - runtimePattern must be a known value
+ * - runtimePattern must be a known UI flow pattern value
+ * - runtimeExecutor (if provided) must be a known executor ID
+ * - runtimeExecutor is required when category === "runtime_tool"
  * - forbiddenActions must include dangerous defaults: delete_files, run_unreviewed_script
  * - imported Skill is marked imported / 未接执行 (via status and kind)
  * - imported Skill cannot bypass Runtime Gate
@@ -157,11 +177,36 @@ export function validateSkillPackage(pkg: unknown): SkillPackageValidationResult
     );
   }
 
-  // ── runtimePattern must be known ────────────────────────────────────────
+  // ── runtimePattern must be known UI flow pattern ───────────────────────
   if (!raw.runtimePattern || !KNOWN_RUNTIME_PATTERNS.includes(raw.runtimePattern as KnownRuntimePattern)) {
     errors.push(
       `runtimePattern 必须是已知值: ${KNOWN_RUNTIME_PATTERNS.join(", ")}，实际值: "${String(raw.runtimePattern ?? "(missing)")}"`,
     );
+  }
+
+  // ── runtimeExecutor validation ──────────────────────────────────────────
+  const runtimeExecutorRaw = raw.runtimeExecutor;
+  const category = raw.category as string | undefined;
+
+  if (runtimeExecutorRaw !== undefined && runtimeExecutorRaw !== null && runtimeExecutorRaw !== "") {
+    // If provided, must be a known executor ID
+    if (!KNOWN_EXECUTOR_IDS.includes(runtimeExecutorRaw as KnownExecutorId)) {
+      errors.push(
+        `runtimeExecutor 必须是已知值: ${KNOWN_EXECUTOR_IDS.join(", ")}，实际值: "${String(runtimeExecutorRaw)}"`,
+      );
+    }
+  }
+
+  // runtimeExecutor is required when category === "runtime_tool"
+  if (category === "runtime_tool") {
+    const hasExecutor =
+      runtimeExecutorRaw !== undefined &&
+      runtimeExecutorRaw !== null &&
+      runtimeExecutorRaw !== "" &&
+      KNOWN_EXECUTOR_IDS.includes(runtimeExecutorRaw as KnownExecutorId);
+    if (!hasExecutor) {
+      errors.push("runtime_tool 类型 Skill 必须提供 runtimeExecutor");
+    }
   }
 
   // ── forbiddenActions must include dangerous defaults ────────────────────
@@ -252,17 +297,21 @@ export function validateSkillPackage(pkg: unknown): SkillPackageValidationResult
   const skillId = String(raw.skillId).trim();
   const name = String(raw.name).trim();
   const description = typeof raw.description === "string" ? raw.description.trim() : "";
-  const category = raw.category as KnownCategory;
+  const categoryVal = raw.category as KnownCategory;
   const runtimePattern = raw.runtimePattern as KnownRuntimePattern;
+  const runtimeExecutor = runtimeExecutorRaw !== undefined && runtimeExecutorRaw !== null && runtimeExecutorRaw !== ""
+    ? (runtimeExecutorRaw as KnownExecutorId)
+    : undefined;
 
   const normalizedSkill: ImportedSkillDefinition = {
     id: skillId,
     name,
     description,
-    category,
+    category: categoryVal,
     version,
     author,
     runtimePattern,
+    runtimeExecutor,
     requiredTools,
     requiredPermissions,
     forbiddenActions: resolvedForbiddenActions,
