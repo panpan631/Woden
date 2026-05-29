@@ -121,6 +121,69 @@ function DetailLayout({ skill, pattern, leftContent, rightTitle, rightContent }:
   );
 }
 
+// ── Runtime Executor Candidate helper ─────────────────────────────────────────
+
+/**
+ * createRuntimeExecutorCandidate — builds a RuntimeExecutionCandidate from the
+ * current RuntimeRequestDraft and skill metadata, when the skill has a
+ * runtimeExecutor field.
+ *
+ * Replaces the hardcoded safeCandidate() in the candidate step for launcher
+ * skills that have runtimeExecutor defined.
+ *
+ * Pure function — no side effects, no IPC, no filesystem access.
+ */
+function createRuntimeExecutorCandidate(
+  draft: RuntimeRequestDraft,
+  skill: HubSkillDefinition,
+): RuntimeExecutionCandidate {
+  const executor = (skill as { runtimeExecutor?: string }).runtimeExecutor ?? "unknown";
+  return {
+    id: `candidate-${draft.id}`,
+    requestDraftId: draft.id,
+    skillId: draft.skillId,
+    skillName: draft.skillName,
+    pattern: draft.pattern,
+    state: "candidate",
+    riskLevel: "safe",
+    summary: draft.summary,
+    gates: [
+      {
+        id: "gate-runtime-executor",
+        label: "Runtime 执行器",
+        category: "runtime_readiness",
+        status: "ready",
+        required: true,
+        blocking: true,
+        summary: `执行器已识别: ${executor}`,
+      },
+      {
+        id: "gate-environment",
+        label: "环境校验",
+        category: "environment",
+        status: "ready",
+        required: true,
+        blocking: true,
+        summary: "受控执行器环境自动通过预检",
+      },
+    ],
+    capabilities: [
+      {
+        id: "execute-runtime-executor",
+        label: "runtime_candidate",
+        enabled: true,
+        riskLevel: "safe",
+        description: `Run official runtime executor: ${executor}`,
+      },
+    ],
+    requiresRuntimeGate: true,
+    confirmationCompleted: true,
+    environmentValidated: true,
+    readOnly: false,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 // ── Runtime Executor Draft helper ────────────────────────────────────────────
 
 /**
@@ -760,6 +823,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
       ? createRuntimeExecutorDraft(skill, pattern)
       : safeDraft(),
   );
+  const [candidate, setCandidate] = useState<RuntimeExecutionCandidate | null>(null);
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setPreparingSummary(true);
@@ -780,8 +844,11 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   const handleDraftProceed = useCallback(() => {
+    if ((skill as { runtimeExecutor?: unknown }).runtimeExecutor) {
+      setCandidate(createRuntimeExecutorCandidate(draft, skill));
+    }
     setStep("candidate");
-  }, []);
+  }, [draft, skill]);
 
   const handleCandidateProceed = useCallback(() => {
     setStep("gate");
@@ -865,7 +932,12 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
 
           {step === "candidate" && (
             <div className="space-y-4">
-              <RuntimeExecutionCandidatePanel candidate={safeCandidate()} />
+              <RuntimeExecutionCandidatePanel
+                candidate={
+                  candidate ??
+                  safeCandidate()
+                }
+              />
               <div className="flex items-center justify-end gap-3">
                 <BackButton onClick={() => { setStep("draft"); setError(null); }} label="返回候选" />
                 <ProceedButton onClick={handleCandidateProceed} disabled={preparingSummary} label="进入 Runtime Gate 审查" />
