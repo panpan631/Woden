@@ -10,6 +10,10 @@ export class EnvironmentCheckExecutor implements RuntimeExecutor {
   async execute(
     _plan: RuntimePlan,
   ): Promise<RuntimeExecutionResult> {
+    console.log(
+      "[EnvironmentCheckExecutor.execute]",
+      JSON.stringify(_plan, null, 2)
+    );
     return {
       success: true,
       output: {

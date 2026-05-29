@@ -297,10 +297,21 @@ export function SkillsPage() {
         window.workspace.skillProjects.list(),
         window.workspace.skills.detectEnvironment(),
       ]);
-      console.log("[SkillsPage] skillList count:", skillList.length);
       const imported = skillList.filter(s => s.kind === "imported");
-      console.log("[SkillsPage] imported skills in list:", imported.length);
-      imported.forEach(s => console.log("[SkillsPage] import:", s.id, s.name, s.category));
+      imported.forEach(s =>
+        console.log(
+          "[SkillsPage import full]",
+          {
+            id: s.id,
+            name: s.name,
+            category: s.category,
+            runtimeExecutor: s.runtimeExecutor,
+            runtimePattern: s.runtimePattern,
+            requiredTools: s.requiredTools,
+            requiredPermissions: s.requiredPermissions,
+          }
+        )
+      );
       setSkills(skillList);
       setProjects(projectList);
       setAvailableTools(envResult.available);
