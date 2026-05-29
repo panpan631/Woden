@@ -52,8 +52,10 @@ export interface ControlledRuntimeHandoffProps {
  * Builds a ControlledRuntimeExecutionRequest from a confirmed RuntimeGateReview.
  *
  * This is a pure function — no side effects, no IPC, no filesystem.
+ *
+ * Exported for testing.
  */
-function buildRequestFromGate(
+export function buildRequestFromGate(
   gateReview: RuntimeGateReview,
 ): ControlledRuntimeExecutionRequest {
   // Derive allowed/forbidden actions based on gate decision and risk level
@@ -86,11 +88,22 @@ function buildRequestFromGate(
           ? "sensitive"
           : "high_risk";
 
+  // Stable derived protocol reference IDs for Phase 2 chain enforcement
+  // These are protocol references only — they document the review/confirmation
+  // chain without fabricating that a real install or review has occurred.
+  const requirementReviewId =
+    `requirement-review-${gateReview.id}`;
+
+  const installConfirmationId =
+    `install-confirmation-${gateReview.id}`;
+
   return {
     id: `controlled-exec-${gateReview.id}-${Date.now()}`,
     skillId: gateReview.skillId,
     skillName: gateReview.skillName,
     pattern: gateReview.pattern as ControlledRuntimeExecutionRequest["pattern"],
+    requirementReviewId,
+    installConfirmationId,
     gateReviewId: gateReview.id,
     requestDraftId: gateReview.candidateId.replace("candidate", "draft"),
     candidateId: gateReview.candidateId,
