@@ -25,6 +25,10 @@ interface SkillRow {
   entryFile: string | null;
   installedAt: string;
   enabled: number;
+  runtimePattern?: string | null;
+  runtimeExecutor?: string | null;
+  requiredTools?: string | null;
+  requiredPermissions?: string | null;
 }
 
 interface RepositoryOptions {
@@ -47,7 +51,19 @@ function getSqlRuntime(wasmPath?: string): Promise<SqlJsStatic> {
   return sqlRuntime as Promise<SqlJsStatic>;
 }
 
-function rowToSkillDefinition(row: SkillRow): SkillDefinition {
+/** @internal Exported for unit testing */
+export function parseJsonArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** @internal Exported for unit testing */
+export function rowToSkillDefinition(row: SkillRow): SkillDefinition {
   return {
     id: row.id,
     name: row.name,
@@ -57,6 +73,10 @@ function rowToSkillDefinition(row: SkillRow): SkillDefinition {
     kind: row.kind as SkillDefinition["kind"],
     icon: row.icon,
     entryFile: row.entryFile ?? undefined,
+    runtimePattern: row.runtimePattern ?? undefined,
+    runtimeExecutor: (row.runtimeExecutor ?? undefined) as SkillDefinition["runtimeExecutor"] | undefined,
+    requiredTools: parseJsonArray(row.requiredTools),
+    requiredPermissions: parseJsonArray(row.requiredPermissions),
   };
 }
 
@@ -93,8 +113,8 @@ export class SkillRepository {
 
     const now = new Date().toISOString();
     this.db.run(
-      `INSERT OR REPLACE INTO skills (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT OR REPLACE INTO skills (id, name, description, category, version, kind, icon, entryFile, installedAt, enabled, runtimePattern, runtimeExecutor, requiredTools, requiredPermissions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       [
         skill.id,
         skill.name,
@@ -105,6 +125,10 @@ export class SkillRepository {
         skill.icon ?? "",
         skill.entryFile ?? null,
         now,
+        skill.runtimePattern ?? null,
+        skill.runtimeExecutor ?? null,
+        JSON.stringify(skill.requiredTools ?? []),
+        JSON.stringify(skill.requiredPermissions ?? []),
       ],
     );
     await this.persist();

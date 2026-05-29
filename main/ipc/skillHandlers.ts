@@ -65,6 +65,10 @@ function hubToSkillDefinition(hub: HubSkillDefinition): SkillDefinition {
     kind: hub.kind ?? "built-in",
     icon: hub.icon,
     entryFile: (hub as any).entryFile,
+    runtimePattern: hub.runtimePattern,
+    runtimeExecutor: hub.runtimeExecutor,
+    requiredTools: hub.requiredTools,
+    requiredPermissions: hub.requiredPermissions,
   };
 }
 
@@ -269,6 +273,10 @@ export function registerSkillHandlers(skillRepo: SkillRepository): void {
         kind: "imported",
         icon: "📦",
         entryFile: undefined,
+        runtimePattern: normalized.runtimePattern,
+        runtimeExecutor: normalized.runtimeExecutor,
+        requiredTools: normalized.requiredTools,
+        requiredPermissions: normalized.requiredPermissions,
       };
       console.log("[importPackage] saving to DB:", JSON.stringify(importedSkill));
       await skillRepo.save(importedSkill);

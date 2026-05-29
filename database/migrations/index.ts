@@ -9,6 +9,7 @@
  */
 import type { Database } from "sql.js";
 import * as m001 from "./001_initial";
+import * as m002 from "./002_skill_runtime_metadata";
 
 export interface Migration {
   id: number;
@@ -18,4 +19,5 @@ export interface Migration {
 
 export const migrations: Migration[] = [
   { id: m001.id, name: m001.name, up: m001.up },
+  { id: m002.id, name: m002.name, up: m002.up },
 ];
