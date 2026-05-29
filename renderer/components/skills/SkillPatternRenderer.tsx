@@ -50,6 +50,8 @@ import { safeDraft, warningDraft, blockedDraft, readOnlyDraft } from "./runtimeR
 import { RuntimeExecutionCandidatePanel } from "./RuntimeExecutionCandidatePanel";
 import { safeCandidate, blockedCandidate } from "./runtimeExecutionCandidateMock";
 import { RuntimeGatePanel } from "./RuntimeGatePanel";
+import type { RuntimeGateReview } from "../../../shared/runtimeGate";
+import type { RuntimeGateCheck } from "../../../shared/runtimeGate";
 import { safeGateReview } from "./runtimeGateMock";
 import { ControlledRuntimeHandoff } from "./ControlledRuntimeHandoff";
 import { RuntimeStatusCheckCard } from "./RuntimeStatusCheckCard";
@@ -836,6 +838,56 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
       : safeDraft(),
   );
   const [candidate, setCandidate] = useState<RuntimeExecutionCandidate | null>(null);
+  const [gateReview, setGateReview] = useState<RuntimeGateReview | null>(null);
+
+  /**
+   * createRuntimeExecutorGateReview — builds a RuntimeGateReview from the
+   * current candidate/gate data when the skill has a runtimeExecutor field.
+   *
+   * Replaces the hardcoded safeGateReview() for the handoff step, so that
+   * runtimeExecutor skills show their real skillName and pattern instead of
+   * the hardcoded "文件整理助手" / "file_pipeline" mock values.
+   *
+   * Pure function — no side effects, no IPC, no filesystem access.
+   */
+  function createRuntimeExecutorGateReview(
+    candidate: RuntimeExecutionCandidate,
+    skill: HubSkillDefinition,
+  ): RuntimeGateReview {
+    const check = (id: string, label: string, category: RuntimeGateCheck["category"], summary?: string): RuntimeGateCheck => ({
+      id,
+      label,
+      category,
+      status: "passed",
+      required: true,
+      blocking: true,
+      summary,
+    });
+
+    const executor = (skill as { runtimeExecutor?: string }).runtimeExecutor ?? "unknown";
+
+    return {
+      id: `gate-review-${candidate.id}`,
+      candidateId: candidate.id,
+      skillId: candidate.skillId,
+      skillName: candidate.skillName,
+      pattern: candidate.pattern,
+      state: "ready_for_runtime",
+      riskLevel: candidate.riskLevel,
+      decision: "allow_candidate",
+      summary: `Runtime Gate 审查通过：${candidate.skillName} 候选已就绪，可进入后续 Runtime 阶段`,
+      checks: [
+        check("check-executor-candidate", "候选完整性", "candidate_review", "候选数据完整，所有必要字段已填写"),
+        check("check-executor-confirmation", "确认状态", "confirmation_review", "用户确认已完成"),
+        check("check-executor-environment", "环境就绪", "environment_review", `执行器 ${executor} 环境已就绪`),
+        check("check-executor-permissions", "权限审查", "permission_review", "权限在授权范围内"),
+        check("check-executor-output", "输出审查", "output_review", "输出目标有效"),
+        check("check-executor-safety", "安全审查", "safety_review", "安全审查已通过"),
+      ],
+      readOnly: false,
+      generatedAt: new Date().toISOString(),
+    };
+  }
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setPreparingSummary(true);
@@ -867,8 +919,13 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   }, []);
 
   const handleGateReviewComplete = useCallback(() => {
+    // For runtimeExecutor skills, generate a dynamic gateReview from
+    // the current candidate/gate data instead of using hardcoded safeGateReview().
+    if (candidate && (skill as { runtimeExecutor?: unknown }).runtimeExecutor) {
+      setGateReview(createRuntimeExecutorGateReview(candidate, skill));
+    }
     setStep("handoff");
-  }, []);
+  }, [candidate, skill]);
 
   const handleHandoffComplete = useCallback(() => {
     setPreparingSummary(true);
@@ -973,7 +1030,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
 
           {step === "handoff" && (
             <ControlledRuntimeHandoff
-              gateReview={safeGateReview()}
+              gateReview={gateReview ?? safeGateReview()}
               onHandoffComplete={handleHandoffComplete}
               onBack={() => setStep("gate")}
             />

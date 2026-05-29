@@ -29,6 +29,8 @@ const environmentCheck: HubSkillDefinition = {
   version: "1.0.0",
   kind: "built-in",
   icon: "monitor",
+  runtimePattern: "launcher",
+  runtimeExecutor: "environment_check",
   inputSchema: {
     fields: [
       {
