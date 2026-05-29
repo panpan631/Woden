@@ -146,6 +146,13 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
 
       {/* Content — renders pattern-specific UI skeleton */}
       <div className="flex-1 overflow-hidden">
+        {console.log(
+          "[SkillHubDetail]",
+          skill.id,
+          skill.name,
+          skill.runtimeExecutor,
+          skill.runtimePattern
+        )}
         <SkillPatternRenderer
           skill={skill}
           pattern={pattern}

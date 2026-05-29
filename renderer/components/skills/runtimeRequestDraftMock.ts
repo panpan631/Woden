@@ -20,6 +20,7 @@ import type {
  * Uses test-compatible values: /docs/input, result.docx, /docs/output/result.docx
  */
 export function safeDraft(): RuntimeRequestDraft {
+  console.log("[safeDraft] called");
   const inputs: RuntimeRequestDraftInput[] = [
     {
       id: "in-folder",

@@ -199,6 +199,11 @@ function createRuntimeExecutorDraft(
   skill: HubSkillDefinition,
   pattern: SkillRuntimePattern,
 ): RuntimeRequestDraft {
+  console.log(
+    "[createRuntimeExecutorDraft]",
+    skill.id,
+    skill.runtimeExecutor
+  );
   const executor = (skill as { runtimeExecutor?: string }).runtimeExecutor ?? "unknown";
   return {
     id: `draft-${skill.id}`,
@@ -814,6 +819,13 @@ interface LauncherSkeletonProps {
 }
 
 function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
+  console.log(
+    "[LauncherSkeleton]",
+    skill.id,
+    skill.name,
+    skill.runtimeExecutor,
+    skill.runtimePattern
+  );
   const [step, setStep] = useState<SkillFlowStep>("input");
   const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1007,6 +1019,13 @@ export function SkillPatternRenderer({ skill, pattern, onSaveResult }: SkillPatt
     case "hybrid":
       return <HybridSkeleton skill={skill} pattern={pattern} />;
     case "launcher":
+      console.log(
+        "[SkillPatternRenderer]",
+        skill.id,
+        skill.name,
+        skill.runtimeExecutor,
+        skill.runtimePattern
+      );
       return <LauncherSkeleton skill={skill} pattern={pattern} />;
     default:
       return <InteractiveSkeleton skill={skill} pattern="interactive" onSaveResult={onSaveResult} />;
