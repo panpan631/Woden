@@ -132,11 +132,17 @@ export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggle
   }
 
     function handleOpen() {
-    // If skill is "ready" and onLaunch is provided, show launch panel instead
+    // Imported Controlled Runtime skills may be "unwired" in the old status system
+    // but still have a valid runtimeExecutor. runtimeExecutor should route to
+    // RuntimeLaunchPanel so execution goes through executeControlledRuntime.
+    const hasRuntimeExecutor = Boolean((skill as { runtimeExecutor?: unknown }).runtimeExecutor);
+
     if (
       onLaunch &&
-      runtimeStatus &&
-      runtimeStatus.status === "ready"
+      (
+        hasRuntimeExecutor ||
+        (runtimeStatus && runtimeStatus.status === "ready")
+      )
     ) {
       onLaunch(skill);
     } else {
