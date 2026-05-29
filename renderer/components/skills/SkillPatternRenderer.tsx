@@ -121,6 +121,50 @@ function DetailLayout({ skill, pattern, leftContent, rightTitle, rightContent }:
   );
 }
 
+// ── Runtime Executor Draft helper ────────────────────────────────────────────
+
+/**
+ * createRuntimeExecutorDraft — builds a RuntimeRequestDraft from the current
+ * skill metadata when the skill has a runtimeExecutor field.
+ *
+ * Replaces the hardcoded safeDraft() for launcher skills that are imported
+ * runtimeExecutor skills (e.g. environment_check, markdown_to_word).
+ *
+ * Pure function — no side effects, no IPC, no filesystem access.
+ */
+function createRuntimeExecutorDraft(
+  skill: HubSkillDefinition,
+  pattern: SkillRuntimePattern,
+): RuntimeRequestDraft {
+  const executor = (skill as { runtimeExecutor?: string }).runtimeExecutor ?? "unknown";
+  return {
+    id: `draft-${skill.id}`,
+    skillId: skill.id,
+    skillName: skill.name,
+    pattern,
+    state: "draft",
+    riskLevel: "safe",
+    summary: skill.description || `Controlled Runtime request for ${skill.name}`,
+    inputs: [],
+    outputs: [],
+    actions: [
+      {
+        id: "execute-runtime-executor",
+        label: "Execute controlled runtime executor",
+        description: `Run official runtime executor: ${executor}`,
+        category: "runtime_candidate",
+        riskLevel: "safe",
+        enabled: true,
+      },
+    ],
+    requiresConfirmation: false,
+    readOnly: false,
+    confirmationCompleted: false,
+    environmentValidated: false,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 // ── Empty state placeholder ─────────────────────────────────────────────────
 
 function EmptyRightPlaceholder({ text, subtext }: { text: string; subtext: string }) {
@@ -711,7 +755,11 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
   const [preparingSummary, setPreparingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewPayload, setPreviewPayload] = useState<ReturnType<typeof createPreviewPayloadFromSkill> | null>(null);
-  const [draft, setDraft] = useState(safeDraft());
+  const [draft, setDraft] = useState(() =>
+    (skill as { runtimeExecutor?: unknown }).runtimeExecutor
+      ? createRuntimeExecutorDraft(skill, pattern)
+      : safeDraft(),
+  );
 
   const handleSubmit = useCallback((_values: SkillFormValues) => {
     setPreparingSummary(true);
