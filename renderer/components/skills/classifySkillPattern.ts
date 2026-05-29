@@ -35,6 +35,20 @@ export function classifyHubSkill(skill: HubSkillDefinition): SkillRuntimePattern
   const cat = (skill.category ?? "").toLowerCase();
   const desc = (skill.description ?? "").toLowerCase();
 
+  // ── Explicit runtime metadata (imported skills) ──────────────
+  // These fields are set by the package importer and must take
+  // priority over any heuristic fallback.
+  const runtimePattern = String((skill as { runtimePattern?: unknown }).runtimePattern ?? "").toLowerCase();
+  const runtimeExecutor = String((skill as { runtimeExecutor?: unknown }).runtimeExecutor ?? "").toLowerCase();
+
+  if (
+    runtimeExecutor ||
+    cat === "runtime_tool" ||
+    runtimePattern === "launcher"
+  ) {
+    return "launcher";
+  }
+
   // ── Heuristic: category/description keywords ────────────────
   let capabilityType: string | undefined;
   if (
