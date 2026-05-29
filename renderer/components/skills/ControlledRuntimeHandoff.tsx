@@ -7,7 +7,7 @@
  * This component:
  * - Builds a ControlledRuntimeExecutionRequest from confirmed Gate state
  * - Requires explicit user button click to submit
- * - Calls preload API (window.workspace.skills.requestControlledRuntimeExecution)
+ * - Calls preload API (window.workspace.executeControlledRuntime)
  * - Renders the result summary
  * - NEVER accesses filesystem/process directly
  * - NEVER executes anything directly
@@ -44,6 +44,16 @@ export interface ControlledRuntimeHandoffProps {
   onHandoffComplete?: () => void;
   /** Called when user wants to go back to gate */
   onBack?: () => void;
+  /**
+   * Optional runtime executor ID override.
+   * When set, this value is sent as runtimePattern to executeControlledRuntime
+   * instead of the UI pattern from gateReview.pattern (which is a renderer
+   * flow classification like "launcher", "file_pipeline", etc.).
+   *
+   * This is needed because runtimePlanBuilder expects executor IDs such as
+   * "environment_check" rather than UI flow patterns.
+   */
+  runtimeExecutor?: string;
 }
 
 // ── Helper: build execution request from gate review ─────────────────────────
@@ -51,7 +61,7 @@ export interface ControlledRuntimeHandoffProps {
 /**
  * Builds a ControlledRuntimeExecutionRequest from a confirmed RuntimeGateReview.
  *
- * This is a pure function — no side effects, no IPC, no filesystem.
+ * Pure function — no side effects, no IPC, no filesystem.
  *
  * Exported for testing.
  */
@@ -89,8 +99,6 @@ export function buildRequestFromGate(
           : "high_risk";
 
   // Stable derived protocol reference IDs for Phase 2 chain enforcement
-  // These are protocol references only — they document the review/confirmation
-  // chain without fabricating that a real install or review has occurred.
   const requirementReviewId =
     `requirement-review-${gateReview.id}`;
 
@@ -324,12 +332,15 @@ export function ControlledRuntimeHandoff({
   gateReview,
   onHandoffComplete,
   onBack,
+  runtimeExecutor,
 }: ControlledRuntimeHandoffProps) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ControlledRuntimeExecutionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Build request from gate
+  // Build request from gate — the request.pattern stays as the UI flow pattern
+  // (e.g. "launcher"). The actual executor ID is sent separately in the API
+  // call payload via runtimeExecutor.
   const request = buildRequestFromGate(gateReview);
 
   // Validate request first
@@ -348,8 +359,31 @@ export function ControlledRuntimeHandoff({
         return;
       }
 
-      // Call preload API — the only IPC boundary call in this component
-      const api = (window as any).workspace?.skills?.requestControlledRuntimeExecution;
+      // Map request to executeControlledRuntime input format.
+      // Use runtimeExecutor as the runtimePattern when provided, so that
+      // runtimePlanBuilder receives the correct executor ID (e.g.
+      // "environment_check") instead of a UI flow pattern ("launcher").
+      const runtimePattern = runtimeExecutor ?? request.pattern;
+
+      // Filter allowedActions to only include valid RuntimePermission values.
+      // buildRequestFromGate produces UI-level action names (e.g. "launch_process",
+      // "read_files", "write_files") that are NOT the same as the runtime engine's
+      // RuntimePermission type ("read_input_file", "write_new_output_file").
+      // Passing UI action names to buildRuntimePlan causes false permission denials.
+      const validRuntimePermissions = ["read_input_file", "write_new_output_file"];
+      const runtimePermissions = request.allowedActions.filter(
+        (action) => validRuntimePermissions.includes(action),
+      );
+
+      const runtimeInput = {
+        runtimePattern,
+        permissions: runtimePermissions,
+        input: request.inputs,
+      };
+
+      // Call the new executeControlledRuntime API via preload bridge.
+      // The legacy requestControlledRuntimeExecution is disabled.
+      const api = (window as any).workspace?.executeControlledRuntime;
       if (!api) {
         // Fallback for environments where preload is not available (e.g. tests)
         setResult({
@@ -369,7 +403,21 @@ export function ControlledRuntimeHandoff({
         return;
       }
 
-      const execResult: ControlledRuntimeExecutionResult = await api(request);
+      const rawResult = await api(runtimeInput);
+      // Adapt the raw result back to ControlledRuntimeExecutionResult shape
+      const execResult: ControlledRuntimeExecutionResult = {
+        requestId: request.id,
+        state: rawResult.success ? "succeeded" : "failed",
+        summary: [
+          {
+            action: "受控 Runtime 执行",
+            status: rawResult.success ? "succeeded" : "failed",
+            message: rawResult.success ? "Runtime 计划已执行" : (rawResult.error ?? "执行失败"),
+          },
+        ],
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+      };
       setResult(execResult);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "请求失败";
@@ -378,7 +426,7 @@ export function ControlledRuntimeHandoff({
     } finally {
       setSubmitting(false);
     }
-  }, [request]);
+  }, [request, runtimeExecutor]);
 
   // ── Result state — show result panel ──────────────────────────────────────
 

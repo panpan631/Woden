@@ -1033,6 +1033,7 @@ function LauncherSkeleton({ skill, pattern }: LauncherSkeletonProps) {
               gateReview={gateReview ?? safeGateReview()}
               onHandoffComplete={handleHandoffComplete}
               onBack={() => setStep("gate")}
+              runtimeExecutor={(skill as { runtimeExecutor?: string }).runtimeExecutor}
             />
           )}
 
