@@ -23,6 +23,10 @@ import { SkillPatternRenderer } from "./SkillPatternRenderer";
 
 export interface SkillHubDetailProps {
   skillId: string;
+  /** Optional pre-loaded skill object. If provided, used as source of truth
+   *  instead of fetching via skillId. Preserves runtimeExecutor/runtimePattern
+   *  from the caller's SkillDefinition. */
+  skill?: HubSkillDefinition;
   onBack: () => void;
   /** Called when user wants to save result to Workspace conversation */
   onSaveResult?: (skillName: string, content: string) => void;
@@ -30,10 +34,10 @@ export interface SkillHubDetailProps {
   onSaveToVault?: (skillName: string, category: string, content: string, inputSummary: string) => void;
 }
 
-export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }: SkillHubDetailProps) {
-  const [skill, setSkill] = useState<HubSkillDefinition | null>(null);
-  const [pattern, setPattern] = useState<SkillRuntimePattern | null>(null);
-  const [loading, setLoading] = useState(true);
+export function SkillHubDetail({ skillId, skill: skillProp, onBack, onSaveResult, onSaveToVault }: SkillHubDetailProps) {
+  const [skill, setSkill] = useState<HubSkillDefinition | null>(skillProp ?? null);
+  const [pattern, setPattern] = useState<SkillRuntimePattern | null>(skillProp ? classifyHubSkill(skillProp) : null);
+  const [loading, setLoading] = useState(!skillProp);
   const [loadError, setLoadError] = useState<string | null>(null);
   /** Track if component is still mounted to prevent state updates after unmount */
   const mountedRef = useRef(true);
@@ -46,8 +50,12 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
     };
   }, []);
 
-  // ── Load skill definition ─────────────────────────────────────────────
+  // ── Load skill definition (only when skill prop is not provided) ────────
   useEffect(() => {
+    if (skillProp) {
+      // Full skill object provided — no need to fetch
+      return;
+    }
     async function load() {
       setLoading(true);
       setLoadError(null);
@@ -68,7 +76,7 @@ export function SkillHubDetail({ skillId, onBack, onSaveResult, onSaveToVault }:
       }
     }
     void load();
-  }, [skillId]);
+  }, [skillId, skillProp]);
 
   // ── Handle saving result ─────────────────────────────────────────────────
   const handleSaveResult = useCallback(

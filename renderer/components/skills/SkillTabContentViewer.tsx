@@ -84,6 +84,7 @@ export function SkillTabContentViewer({
 
   return (
     <SkillHubDetail
+      skill={skill}
       skillId={skill.id}
       onBack={onBackToList}
     />
