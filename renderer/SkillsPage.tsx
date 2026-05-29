@@ -117,10 +117,12 @@ export function SkillsPage() {
   // ── Phase Runtime Launch v0 ─────────────────────────────────────────────────
   /** Skill currently being launched (null = no launch panel shown) */
   const [launchSkill, setLaunchSkill] = useState<SkillDefinition | null>(null);
-  /** When true, show the "执行功能尚未开放" confirmation toast */
+  /** When true, show the confirmation toast */
   const [showLaunchConfirmation, setShowLaunchConfirmation] = useState(false);
   /** Skill name for the confirmation toast */
   const [confirmedSkillName, setConfirmedSkillName] = useState("");
+  /** Result/status message for the confirmation toast */
+  const [launchConfirmationMessage, setLaunchConfirmationMessage] = useState<string | undefined>();
 
   /** User clicks "打开" on a ready skill → open Launch Panel */
   const handleLaunchSkill = useCallback((skill: SkillDefinition) => {
@@ -132,19 +134,67 @@ export function SkillsPage() {
     setLaunchSkill(null);
   }, []);
 
-  /** User clicks "确认运行" on the launch panel (v0: placeholder only) */
-  const handleConfirmLaunch = useCallback(() => {
-    if (launchSkill) {
-      setConfirmedSkillName(launchSkill.name);
-      setShowLaunchConfirmation(true);
-    }
+  /** User clicks "确认运行" on the launch panel → execute via Controlled Runtime IPC */
+  const handleConfirmLaunch = useCallback(async () => {
+    if (!launchSkill) return;
+
+    const runtimePattern = launchSkill.runtimePattern;
     setLaunchSkill(null);
+
+    if (!runtimePattern) {
+      setConfirmedSkillName(launchSkill.name);
+      setLaunchConfirmationMessage("Missing runtimePattern. This Skill cannot run through Controlled Runtime.");
+      setShowLaunchConfirmation(true);
+      return;
+    }
+
+    if (!window.workspace?.executeControlledRuntime) {
+      setConfirmedSkillName(launchSkill.name);
+      setLaunchConfirmationMessage("Controlled Runtime API is unavailable.");
+      setShowLaunchConfirmation(true);
+      return;
+    }
+
+    setConfirmedSkillName(launchSkill.name);
+    setLaunchConfirmationMessage("正在执行…");
+    setShowLaunchConfirmation(true);
+
+    // Controlled Runtime boundary:
+    // RuntimeLaunchPanel confirmation is required before this call.
+    // Renderer sends only runtimePattern and declared permissions.
+    // Renderer does not execute scripts, subprocesses, or file writes.
+    const result = await window.workspace.executeControlledRuntime({
+      runtimePattern,
+      permissions: launchSkill.requiredPermissions ?? [],
+      input: {
+        skillId: launchSkill.id,
+        skillName: launchSkill.name,
+      },
+    });
+
+    if (result.success) {
+      let msg = "Controlled Runtime executed successfully.";
+      if (result.output !== undefined) {
+        try {
+          const preview = JSON.stringify(result.output).slice(0, 200);
+          msg += ` Output: ${preview}`;
+        } catch {
+          // non-serializable output, ignore
+        }
+      }
+      setLaunchConfirmationMessage(msg);
+    } else {
+      setLaunchConfirmationMessage(
+        `Controlled Runtime failed: ${result.error ?? "Unknown error"}`,
+      );
+    }
   }, [launchSkill]);
 
   /** Dismiss the confirmation toast */
   const handleDismissConfirmation = useCallback(() => {
     setShowLaunchConfirmation(false);
     setConfirmedSkillName("");
+    setLaunchConfirmationMessage(undefined);
   }, []);
   // ── End Runtime Launch v0 state ─────────────────────────────────────────────
 
@@ -577,6 +627,7 @@ export function SkillsPage() {
             {showLaunchConfirmation && confirmedSkillName && (
               <RuntimeLaunchConfirmation
                 skillName={confirmedSkillName}
+                message={launchConfirmationMessage}
                 onDismiss={handleDismissConfirmation}
               />
             )}

@@ -2,16 +2,21 @@ import { useEffect } from "react";
 
 interface RuntimeLaunchConfirmationProps {
   skillName: string;
+  message?: string;
   onDismiss: () => void;
 }
 
 /**
- * RuntimeLaunchConfirmation — v0 placeholder toast.
- * Shown after user clicks "确认运行" on the Launch Panel.
- * Displays: "执行功能尚未开放，下一阶段接入 Runtime。"
+ * RuntimeLaunchConfirmation — confirmation toast shown after user clicks "确认运行".
+ *
+ * When `message` is provided, it replaces the default placeholder text.
+ * Used by:
+ *   - v0 placeholder (no message → shows "执行功能尚未开放…")
+ *   - Controlled Runtime v0 (message → shows execution result)
  */
 export function RuntimeLaunchConfirmation({
   skillName,
+  message,
   onDismiss,
 }: RuntimeLaunchConfirmationProps) {
   // Auto-dismiss after 4 seconds
@@ -29,7 +34,7 @@ export function RuntimeLaunchConfirmation({
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-zinc-800">{skillName}</p>
           <p className="mt-0.5 text-xs text-zinc-500">
-            执行功能尚未开放，下一阶段接入 Runtime。
+            {message ?? "执行功能尚未开放，下一阶段接入 Runtime。"}
           </p>
         </div>
         <button
