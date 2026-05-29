@@ -404,17 +404,26 @@ export function ControlledRuntimeHandoff({
       }
 
       const rawResult = await api(runtimeInput);
+      console.log("[ControlledRuntimeHandoff] raw runtime result", rawResult);
       // Adapt the raw result back to ControlledRuntimeExecutionResult shape
       const execResult: ControlledRuntimeExecutionResult = {
         requestId: request.id,
         state: rawResult.success ? "succeeded" : "failed",
-        summary: [
-          {
-            action: "受控 Runtime 执行",
-            status: rawResult.success ? "succeeded" : "failed",
-            message: rawResult.success ? "Runtime 计划已执行" : (rawResult.error ?? "执行失败"),
-          },
-        ],
+        summary: rawResult.success
+          ? [
+              {
+                action: "Runtime execution",
+                status: "succeeded",
+                message: rawResult.output?.summary ?? "Runtime executed successfully.",
+              },
+            ]
+          : [
+              {
+                action: "Runtime execution",
+                status: "failed",
+                message: rawResult.error ?? "Runtime execution failed.",
+              },
+            ],
         startedAt: new Date().toISOString(),
         finishedAt: new Date().toISOString(),
       };
