@@ -1,4 +1,19 @@
 # Woden
+## 产品截图
+
+### 工作空间
+
+![工作空间](docs/screenshots/一键启动-1.png)
+
+### 知识库
+
+![知识库](docs/screenshots/知识库-1.png)
+
+### AI 工作台
+
+![AI 工作台](docs/screenshots/AI工作台-1.png)
+
+---
 
 Woden 是一个面向个人用户的本地优先生产力平台，把 AI 工作台、知识库和工作空间启动器放到同一个桌面应用中。
 
