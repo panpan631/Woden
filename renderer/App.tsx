@@ -7,13 +7,10 @@ import {
   type WorkspaceFormState,
   workspaceToFormState
 } from "./workspaceForm";
-import { WorkspaceFormPage } from "./WorkspaceFormPage";
 import { KnowledgeVaultPage } from "./KnowledgeVaultPage";
-import { SkillsPage } from "./SkillsPage";
 import { SettingsPage } from "./SettingsPage";
 import { AIProviderPage } from "./AIProviderPage";
 import { AIWorkspaceWindow } from "./AIWorkspaceWindow";
-import { GlobalTextContextMenu } from "./components/common/GlobalTextContextMenu";
 import { FirstRunOnboarding } from "./components/onboarding/FirstRunOnboarding";
 import { DeleteWorkspaceDialog } from "./components/app/DeleteWorkspaceDialog";
 import { WorkspaceFormDialog } from "./components/app/WorkspaceFormDialog";
@@ -25,7 +22,7 @@ import { ToastContainer, type ToastMessage, type ToastTone } from "./components/
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type ViewMode = "list" | "settings" | "vault" | "skills";
+export type ViewMode = "list" | "settings" | "vault";
 
 // ── App ───────────────────────────────────────────────────────────────────────
 
@@ -64,7 +61,6 @@ export function App() {
     return (
       <>
         <AIWorkspaceWindow />
-        <GlobalTextContextMenu />
       </>
     );
   }
@@ -82,8 +78,6 @@ export function App() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formDialogOpen, setFormDialogOpen] = useState(false);
   const [formDialogMode, setFormDialogMode] = useState<"create" | "edit">("create");
-  const [formState, setFormState] = useState<WorkspaceFormState>(emptyFormState());
-  const formStateRef = useRef<WorkspaceFormState>(emptyFormState());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [launchingId, setLaunchingId] = useState<number | null>(null);
@@ -99,10 +93,8 @@ export function App() {
   });
   const [settingsSubPage, setSettingsSubPage] = useState<"main" | "aiProviders">("main");
 
-  function setFormDraft(next: WorkspaceFormState) {
-    formStateRef.current = next;
-    setFormState(next);
-  }
+  // Ref to hold the initial form state for the dialog (only set when opening)
+  const dialogInitRef = useRef<WorkspaceFormState>(emptyFormState());
 
   const filteredWorkspaces = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -189,22 +181,20 @@ export function App() {
   function startCreate() {
     setFormDialogMode("create");
     setEditingId(null);
-    const next = emptyFormState();
-    setFormDraft(next);
+    dialogInitRef.current = emptyFormState();
     setFormDialogOpen(true);
   }
 
   function startEdit(ws: Workspace) {
     setFormDialogMode("edit");
     setEditingId(ws.id);
-    setFormDraft(workspaceToFormState(ws));
+    dialogInitRef.current = workspaceToFormState(ws);
     setFormDialogOpen(true);
   }
 
   function cancelForm() {
     setFormDialogOpen(false);
     setEditingId(null);
-    setFormDraft(emptyFormState());
   }
 
   function openAiChat(ws: Workspace) {
@@ -233,8 +223,8 @@ export function App() {
 
   // ── CRUD ──────────────────────────────────────────────────────────────────
 
-  async function saveWorkspace() {
-    const input = formStateToInput(formStateRef.current);
+  async function saveWorkspace(submittedState: WorkspaceFormState) {
+    const input = formStateToInput(submittedState);
     if (!input.name) {
       pushToast("error", "工作空间名称不能为空");
       return;
@@ -258,7 +248,6 @@ export function App() {
       }
       setFormDialogOpen(false);
       setEditingId(null);
-      setFormDraft(emptyFormState());
       await loadWorkspaces();
     } catch (err) {
         pushToast("error", "保存工作空间失败，请检查输入后重试。");
@@ -289,10 +278,10 @@ export function App() {
         ...workspace,
         pinned: nextPinned,
       });
-      pushToast("success", nextPinned ? "宸茶涓虹疆椤?" : "宸插彇娑堢疆椤?");
+      pushToast("success", nextPinned ? "已设为置顶" : "已取消置顶");
       await loadWorkspaces();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "鏇存柊缃《鐘舵€佸け璐?");
+      pushToast("error", err instanceof Error ? err.message : "更新置顶状态失败");
     }
   }
 
@@ -462,7 +451,6 @@ export function App() {
         onSelectWorkspace={handleSelectWorkspace}
         onGoHome={goHome}
         onOpenVault={() => setMode("vault")}
-        onOpenSkills={() => setMode("skills")}
         onOpenAiWorkspace={openAiWorkspaceNoWs}
         onOpenSettings={openSettings}
       />
@@ -492,8 +480,6 @@ export function App() {
             : <SettingsPage onBack={goHome} onOpenAiProviders={() => setSettingsSubPage("aiProviders")} />
         ) : mode === "vault" ? (
           <KnowledgeVaultPage onBack={goHome} />
-        ) : mode === "skills" ? (
-          <SkillsPage />
         ) : (
           <WorkspaceListView
             workspaces={workspaces}
@@ -526,13 +512,12 @@ export function App() {
       <WorkspaceFormDialog
         open={formDialogOpen}
         mode={formDialogMode}
-        value={formState}
+        initialValue={dialogInitRef.current}
         saving={saving}
         onOpenChange={(open) => {
           if (!open) cancelForm();
         }}
-        onChange={setFormDraft}
-        onSubmit={() => void saveWorkspace()}
+        onSubmit={(finalState) => void saveWorkspace(finalState)}
       />
 
       {/* ── Delete confirmation dialog ── */}
@@ -545,9 +530,6 @@ export function App() {
 
       {/* ── Toast notifications ── */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-
-      {/* ── Global right-click edit menu for text inputs ── */}
-      <GlobalTextContextMenu />
     </main>
   );
 }

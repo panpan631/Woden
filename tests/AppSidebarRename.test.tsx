@@ -23,6 +23,7 @@ function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
 
 function openRenameInput(workspace: Workspace, onRename: ReturnType<typeof vi.fn>) {
   const onRenameWorkspace = onRename as (id: number, newName: string) => Promise<void>;
+
   render(
     <AppSidebar
       loading={false}
@@ -41,7 +42,6 @@ function openRenameInput(workspace: Workspace, onRename: ReturnType<typeof vi.fn
       onSelectWorkspace={() => {}}
       onGoHome={() => {}}
       onOpenVault={() => {}}
-      onOpenSkills={() => {}}
       onOpenAiWorkspace={() => {}}
       onOpenSettings={() => {}}
     />
@@ -49,11 +49,15 @@ function openRenameInput(workspace: Workspace, onRename: ReturnType<typeof vi.fn
 
   const nameSpan = screen.getAllByText(workspace.name)[0];
   const workspaceRow = nameSpan.closest("button")!;
-  fireEvent.mouseEnter(workspaceRow.parentElement as Element);
+  const rowContainer = workspaceRow.parentElement as Element;
 
-  const moreButton = workspaceRow.parentElement?.querySelector('[aria-label="工作空间更多操作"]')!;
+  fireEvent.mouseEnter(rowContainer);
+
+  const rowButtons = rowContainer.querySelectorAll("button");
+  const moreButton = rowButtons[1] as HTMLButtonElement;
   fireEvent.click(moreButton);
-  fireEvent.click(screen.getByText("重命名"));
+
+  fireEvent.click(screen.getByLabelText("rename-workspace"));
 
   const input = screen.getByDisplayValue(workspace.name);
   return { input, onRenameWorkspace };

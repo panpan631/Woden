@@ -79,6 +79,10 @@ function normalizeTool(raw: unknown, index: number): WorkspaceTool | null {
         typeof item["autoStart"] === "boolean"
           ? item["autoStart"]
           : undefined,
+      launchDelaySeconds:
+        typeof item["launchDelaySeconds"] === "number" && Number.isFinite(item["launchDelaySeconds"])
+          ? Math.max(0, Math.floor(item["launchDelaySeconds"]))
+          : undefined,
       createdAt:
         typeof item["createdAt"] === "string"
           ? item["createdAt"]

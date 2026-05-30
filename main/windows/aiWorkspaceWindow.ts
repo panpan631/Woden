@@ -5,7 +5,7 @@
  * Window management only — IPC handlers are owned by main/ipc/aiWorkspaceHandlers.ts.
  */
 
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, Menu } from "electron";
 import path from "node:path";
 
 // ── Window registry ───────────────────────────────────────────────────────────
@@ -36,6 +36,25 @@ function getIconPath(): string {
     : path.join(__dirname, "../../build/icon.ico");
 }
 
+function setupEditableContextMenu(win: BrowserWindow): void {
+  win.webContents.on("context-menu", (_event, params) => {
+    if (!params.isEditable) return;
+
+    const { editFlags } = params;
+
+    const template: Electron.MenuItemConstructorOptions[] = [
+      { role: "cut", enabled: editFlags.canCut },
+      { role: "copy", enabled: editFlags.canCopy },
+      { role: "paste", enabled: editFlags.canPaste },
+      { type: "separator" },
+      { role: "selectAll", enabled: editFlags.canSelectAll },
+    ];
+
+    const menu = Menu.buildFromTemplate(template);
+    menu.popup({ window: win });
+  });
+}
+
 function createWindow(workspaceId: number, label: string): BrowserWindow {
   const win = new BrowserWindow({
     width: WINDOW_WIDTH,
@@ -52,6 +71,8 @@ function createWindow(workspaceId: number, label: string): BrowserWindow {
       sandbox: false,
     },
   });
+
+  setupEditableContextMenu(win);
 
   void win.loadURL(getWindowUrl(workspaceId, label));
 

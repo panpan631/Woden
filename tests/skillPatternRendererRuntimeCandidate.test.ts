@@ -87,9 +87,9 @@ describe("SkillPatternRenderer — LauncherSkeleton candidate state", () => {
 
   it("handleDraftProceed calls createRuntimeExecutorCandidate when runtimeExecutor exists", () => {
     const src = getSource();
-    const handlerStart = src.indexOf("const handleDraftProceed");
-    // Find the end of this handler — look for the useCallback closing
-    const handlerEnd = src.indexOf("};", handlerStart);
+    const launcherStart = src.indexOf("function LauncherSkeleton");
+    const handlerStart = src.indexOf("const handleDraftProceed", launcherStart);
+    const handlerEnd = src.indexOf("const handleCandidateProceed", handlerStart);
     const handlerBody = handlerStart >= 0 && handlerEnd > handlerStart
       ? src.slice(handlerStart, handlerEnd)
       : "";

@@ -1,22 +1,21 @@
-/**
- * RuntimeGateReviewPanel — Runtime Gate Review v0 panel
+﻿/**
+ * RuntimeGateReviewPanel 鈥?Runtime Gate Review v0 panel
  *
- * Shown after user clicks "生成 Runtime 请求" on the Skill detail page.
+ * Shown after user clicks "鐢熸垚 Runtime 璇锋眰" on the Skill detail page.
  * Displays a detailed Gate Review with 7 sections:
  *
- * 1. Skill 信息
- * 2. 输入摘要
- * 3. 将要做什么
- * 4. 安全边界
- * 5. 需要的工具
- * 6. 权限预览
- * 7. 按钮 (返回修改 / 确认运行)
+ * 1. Skill 淇℃伅
+ * 2. 杈撳叆鎽樿
+ * 3. 灏嗚鍋氫粈涔? * 4. 瀹夊叏杈圭晫
+ * 5. 闇€瑕佺殑宸ュ叿
+ * 6. 鏉冮檺棰勮
+ * 7. 鎸夐挳 (杩斿洖淇敼 / 纭杩愯)
  *
  * For v0:
- * - Clicking "确认运行" shows a placeholder message only
+ * - Clicking "纭杩愯" shows a placeholder message only
  * - If required tools are missing, Confirm is disabled
  *
- * Renderer-only — no IPC, no Runtime execution.
+ * Renderer-only 鈥?no IPC, no Runtime execution.
  */
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -37,18 +36,18 @@ import type { HubSkillDefinition } from "../../../shared/skills/types";
 import type { RuntimeGateReviewDraft, RequiredTool } from "../../../shared/runtimeGateReviewStatus";
 import type { RuntimeRequestDraft } from "../../../shared/runtimeRequestDraft";
 
-// ── Types ───────────────────────────────────────────────────────────────────
+// 鈹€鈹€ Types 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 export interface RuntimeGateReviewPanelProps {
   /** The Gate Review draft to display */
   reviewDraft: RuntimeGateReviewDraft;
-  /** Called when user clicks "返回修改" */
+  /** Called when user clicks "杩斿洖淇敼" */
   onBack: () => void;
-  /** Called when user clicks "确认运行" (placeholder for v0) */
+  /** Called when user clicks "纭杩愯" (placeholder for v0) */
   onConfirm?: () => void;
 }
 
-// ── Icons ───────────────────────────────────────────────────────────────────
+// 鈹€鈹€ Icons 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 const toolIconMap: Record<string, React.ReactNode> = {
   python: <img src="" alt="" className="hidden" />,
@@ -60,10 +59,10 @@ function getToolIcon(_name: string): React.ReactNode {
   return <Wrench size={14} />;
 }
 
-// ── Section Cards ───────────────────────────────────────────────────────────
+// 鈹€鈹€ Section Cards 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
- * SectionCard — reusable section wrapper with title and border.
+ * SectionCard 鈥?reusable section wrapper with title and border.
  */
 function SectionCard({
   title,
@@ -87,7 +86,7 @@ function SectionCard({
   );
 }
 
-// ── Skill Info Section ──────────────────────────────────────────────────────
+// 鈹€鈹€ Skill Info Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function SkillInfoSection({
   skillName,
@@ -128,11 +127,11 @@ function SkillInfoSection({
   );
 }
 
-// ── Input Summary Section ───────────────────────────────────────────────────
+// 鈹€鈹€ Input Summary Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function InputSummarySection({ draft }: { draft: RuntimeRequestDraft }) {
   const inputFile = draft.inputs.find((i) => i.type === "file" || i.type === "folder");
-  const inputLabel = draft.inputs.find((i) => i.label === "输入文件" || i.label.includes("文件"))?.value;
+  const inputLabel = draft.inputs.find((i) => i.label === "杈撳叆鏂囦欢" || i.label.includes("鏂囦欢"))?.value;
   const outputDir = draft.outputs.find((o) => o.type === "file")?.target;
   const outputName = draft.outputs.find((o) => o.type === "file")?.preview;
 
@@ -142,28 +141,28 @@ function InputSummarySection({ draft }: { draft: RuntimeRequestDraft }) {
         {inputFile?.value && (
           <div className="flex items-center gap-2">
             <FileUp size={13} className="shrink-0 text-zinc-400" />
-            <span className="text-zinc-600">输入文件：</span>
+            <span className="text-zinc-600">Input file:</span>
             <span className="font-mono text-zinc-800 truncate max-w-[200px]">{inputFile.value}</span>
           </div>
         )}
         {!inputFile?.value && inputLabel && (
           <div className="flex items-center gap-2">
             <FileUp size={13} className="shrink-0 text-zinc-400" />
-            <span className="text-zinc-600">输入文件：</span>
+            <span className="text-zinc-600">Input file:</span>
             <span className="font-mono text-zinc-800 truncate max-w-[200px]">{inputLabel}</span>
           </div>
         )}
         {outputDir && (
           <div className="flex items-center gap-2">
             <Save size={13} className="shrink-0 text-zinc-400" />
-            <span className="text-zinc-600">输出目录：</span>
+            <span className="text-zinc-600">Output folder:</span>
             <span className="font-mono text-zinc-800 truncate max-w-[200px]">{outputDir}</span>
           </div>
         )}
         {outputName && (
           <div className="flex items-center gap-2">
             <FileText size={13} className="shrink-0 text-zinc-400" />
-            <span className="text-zinc-600">输出名称：</span>
+            <span className="text-zinc-600">Output name:</span>
             <span className="font-mono text-zinc-800">{outputName}</span>
           </div>
         )}
@@ -171,7 +170,7 @@ function InputSummarySection({ draft }: { draft: RuntimeRequestDraft }) {
         {draft.summary && (
           <div className="flex items-start gap-2">
             <FileText size={13} className="mt-0.5 shrink-0 text-zinc-400" />
-            <span className="text-zinc-600">附加要求：</span>
+            <span className="text-zinc-600">Summary:</span>
             <span className="text-zinc-800">{draft.summary}</span>
           </div>
         )}
@@ -180,7 +179,7 @@ function InputSummarySection({ draft }: { draft: RuntimeRequestDraft }) {
   );
 }
 
-// ── Will Do Section ─────────────────────────────────────────────────────────
+// 鈹€鈹€ Will Do Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function WillDoSection({ descriptions }: { descriptions: string[] }) {
   return (
@@ -200,7 +199,7 @@ function WillDoSection({ descriptions }: { descriptions: string[] }) {
   );
 }
 
-// ── Safety Boundary Section ─────────────────────────────────────────────────
+// 鈹€鈹€ Safety Boundary Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function SafetyBoundarySection() {
   const boundaries = [
@@ -224,7 +223,7 @@ function SafetyBoundarySection() {
   );
 }
 
-// ── Required Tools Section ──────────────────────────────────────────────────
+// 鈹€鈹€ Required Tools Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function RequiredToolsSection({
   tools,
@@ -267,7 +266,7 @@ function RequiredToolsSection({
         ))}
         {hasMissing && (
           <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700 leading-relaxed">
-            缺少工具，暂不能运行
+            缺少工具，暂不能继续
           </div>
         )}
       </div>
@@ -275,7 +274,7 @@ function RequiredToolsSection({
   );
 }
 
-// ── Permissions Preview Section ─────────────────────────────────────────────
+// 鈹€鈹€ Permissions Preview Section 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function PermissionsPreviewSection({
   permissions,
@@ -302,7 +301,7 @@ function PermissionsPreviewSection({
   );
 }
 
-// ── Build description list from draft actions ────────────────────────────────
+// 鈹€鈹€ Build description list from draft actions 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function buildActionDescriptions(draft: RuntimeRequestDraft): string[] {
   const descs: string[] = [];
@@ -337,7 +336,7 @@ function buildActionDescriptions(draft: RuntimeRequestDraft): string[] {
   return descs;
 }
 
-// ── Mock tools list based on context ────────────────────────────────────────
+// 鈹€鈹€ Mock tools list based on context 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 function buildDefaultTools(): RequiredTool[] {
   return [
@@ -365,18 +364,18 @@ function buildDefaultPermissions(): RuntimeGateReviewDraft["requiredPermissions"
     {
       id: "write_new_output_file",
       label: "写入新输出文件",
-      description: "将处理结果写入到指定输出目录下的新文件",
+      description: "将把处理结果写入到指定输出目录下的新文件",
     },
   ];
 }
 
-// ── Factory: build review draft from RuntimeRequestDraft ────────────────────
+// 鈹€鈹€ Factory: build review draft from RuntimeRequestDraft 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
- * buildRuntimeGateReviewDraft — constructs a RuntimeGateReviewDraft
+ * buildRuntimeGateReviewDraft 鈥?constructs a RuntimeGateReviewDraft
  * from a RuntimeRequestDraft and skill context.
  *
- * Pure function — no IPC, no side effects.
+ * Pure function 鈥?no IPC, no side effects.
  */
 export function buildRuntimeGateReviewDraft(
   requestDraft: RuntimeRequestDraft,
@@ -400,12 +399,12 @@ export function buildRuntimeGateReviewDraft(
   };
 }
 
-// ── Main Component ──────────────────────────────────────────────────────────
+// 鈹€鈹€ Main Component 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
- * RuntimeGateReviewPanel — full Gate Review panel with 7 sections.
+ * RuntimeGateReviewPanel 鈥?full Gate Review panel with 7 sections.
  *
- * For v0, "确认运行" shows a placeholder modal only.
+ * For v0, "纭杩愯" shows a placeholder modal only.
  */
 export function RuntimeGateReviewPanel({
   reviewDraft,
@@ -504,7 +503,7 @@ export function RuntimeGateReviewPanel({
         {isBlockedTools && (
           <div className="flex items-center gap-2 border-t border-amber-200 bg-amber-50 px-4 py-2 text-[11px] text-amber-700" data-testid="gate-review-missing-tools-bar">
             <AlertTriangle size={12} />
-            缺少工具，暂不能运行
+            缺少工具，暂不能继续
           </div>
         )}
       </div>
@@ -532,7 +531,7 @@ export function RuntimeGateReviewPanel({
             <div className="flex justify-end border-t border-zinc-100 px-4 py-3">
               <button
                 type="button"
-                onClick={onCloseModal}
+                onClick={handleCloseModal}
                 className="rounded-lg bg-zinc-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800"
               >
                 知道了
@@ -545,14 +544,14 @@ export function RuntimeGateReviewPanel({
   );
 }
 
-// ── Export mock builder for tests ───────────────────────────────────────────
+// 鈹€鈹€ Export mock builder for tests 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 /**
  * Mock factories for testing.
  */
 
 /**
- * createMockGateReviewDraft — builds a mock RuntimeGateReviewDraft
+ * createMockGateReviewDraft 鈥?builds a mock RuntimeGateReviewDraft
  * for development/testing purposes.
  */
 export function createMockGateReviewDraft(
@@ -561,11 +560,11 @@ export function createMockGateReviewDraft(
   const mockDraft: RuntimeRequestDraft = {
     id: "draft-gate-v0-001",
     skillId: "skill-markdown-to-word",
-    skillName: "Markdown 转 Word",
+    skillName: "Markdown 杞?Word",
     pattern: "file_pipeline",
     state: "draft",
     riskLevel: "safe",
-    summary: "将 Markdown 文件转换为 Word 文档",
+    summary: "将 Markdown 文件转换为 Word 文档。",
     inputs: [
       {
         id: "in-file",
@@ -604,7 +603,7 @@ export function createMockGateReviewDraft(
   const base: RuntimeGateReviewDraft = {
     requestDraft: mockDraft,
     status: "draft_generated",
-    skillName: "Markdown 转 Word",
+    skillName: "Markdown 杞?Word",
     skillCategory: "文档处理",
     runtimePattern: "file_pipeline",
     actionDescriptions: [
@@ -621,7 +620,7 @@ export function createMockGateReviewDraft(
 }
 
 /**
- * createMockBlockedGateReviewDraft — mock draft with missing tools.
+ * createMockBlockedGateReviewDraft 鈥?mock draft with missing tools.
  */
 export function createMockBlockedGateReviewDraft(
   overrides?: Partial<RuntimeGateReviewDraft>,
@@ -633,3 +632,4 @@ export function createMockBlockedGateReviewDraft(
 
   return { ...base, ...overrides };
 }
+

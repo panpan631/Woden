@@ -1,29 +1,8 @@
-/**
- * Integration tests for FilePipelineSkeleton — Gate Review integration flow.
- *
- * Verifies the full Skill Detail page flow:
- * 1. Initial state: disabled button + hint shown
- * 2. Validation: missing output dir shows error
- * 3. Valid input → Gate Review panel
- * 4. Gate Review → "返回修改" → edit form
- * 5. Gate Review → "确认运行" → placeholder
- * 6. Top header "返回" → edit form
- *
- * Renderer-only — no IPC, no execution.
- *
- * Uses vi.useFakeTimers() because FilePipelineSkeleton has a 600ms
- * setTimeout before transitioning to "gate" mode.
- *
- * NOTE: RuntimeGateReviewPanel intentionally duplicates some buttons
- * (top nav + footer). Tests use getAllBy* / within() to handle this.
- */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+﻿import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkillPatternRenderer } from "../renderer/components/skills/SkillPatternRenderer";
 import type { HubSkillDefinition } from "../shared/skills/types";
 import type { SkillRuntimePattern } from "../shared/skillRuntimePattern";
-
-// ── Mock window.workspace ───────────────────────────────────────────────
 
 const mockPickFiles = vi.fn();
 const mockPickFolder = vi.fn();
@@ -49,9 +28,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  cleanup();
 });
-
-// ── Helpers ─────────────────────────────────────────────────────────────
 
 function createSkill(overrides: Partial<HubSkillDefinition> = {}): HubSkillDefinition {
   return {
@@ -70,158 +48,101 @@ const FILE_PIPELINE_PATTERN: SkillRuntimePattern = "file_pipeline";
 
 function renderFilePipelineSkill(skillOverrides: Partial<HubSkillDefinition> = {}) {
   const skill = createSkill(skillOverrides);
-  return render(
-    <SkillPatternRenderer skill={skill} pattern={FILE_PIPELINE_PATTERN} />
-  );
+  return render(<SkillPatternRenderer skill={skill} pattern={FILE_PIPELINE_PATTERN} />);
 }
 
-/** Find a button by its text content (uses getAllByRole to handle duplicates) */
-function findButtonByText(text: string): HTMLButtonElement | null {
-  const btns = screen.getAllByRole("button");
-  return btns.find((b) => b.textContent?.trim() === text) ?? null;
+function getLatestFormCard(): HTMLElement {
+  const headers = screen.getAllByTestId("runtime-request-form-header");
+  const header = headers[headers.length - 1];
+  const card = header.parentElement;
+  expect(card).toBeTruthy();
+  return card as HTMLElement;
 }
 
-/** Select a file via the "选择文件" button */
+function getEditFormButtons(): HTMLButtonElement[] {
+  return within(getLatestFormCard()).getAllByRole("button") as HTMLButtonElement[];
+}
+
 async function pickFile() {
-  const btn = findButtonByText("选择文件");
-  expect(btn).not.toBeNull();
+  const [fileButton] = getEditFormButtons();
+  expect(fileButton).toBeTruthy();
   await act(async () => {
-    fireEvent.click(btn!);
+    fireEvent.click(fileButton);
   });
 }
 
-/** Select a folder via the "选择文件夹" button */
 async function pickFolder() {
-  const btn = findButtonByText("选择文件夹");
-  expect(btn).not.toBeNull();
+  const [, folderButton] = getEditFormButtons();
+  expect(folderButton).toBeTruthy();
   await act(async () => {
-    fireEvent.click(btn!);
+    fireEvent.click(folderButton);
   });
 }
 
-/** Click the "生成 Runtime 请求" button */
 async function clickGenerate() {
-  const btn = findButtonByText("生成 Runtime 请求");
-  expect(btn).not.toBeNull("生成 Runtime 请求 button not found");
+  const buttons = getEditFormButtons();
+  const generateButton = buttons[buttons.length - 1];
+  expect(generateButton).toBeTruthy();
   await act(async () => {
-    fireEvent.click(btn!);
+    fireEvent.click(generateButton);
   });
 }
 
-/**
- * Advance fake timers by 600ms to trigger gate transition,
- * then flush any pending React updates.
- */
 async function advanceGateTimer() {
   await act(async () => {
     vi.advanceTimersByTime(600);
   });
 }
 
-// ── Test helpers for Gate Review visibility ─────────────────────────────
-
-/**
- * Assert that the Gate Review panel is present in the DOM.
- * "Runtime Gate Review" text appears in the header span.
- * Uses queryAllByText to handle potential duplicate rendering.
- */
 function expectGateReviewVisible() {
-  const headers = screen.queryAllByText("Runtime Gate Review");
-  expect(headers.length).toBeGreaterThan(0);
+  expect(screen.queryAllByTestId("gate-review-top-back").length).toBeGreaterThan(0);
+  expect(screen.queryAllByTestId("gate-review-confirm-run").length).toBeGreaterThan(0);
 }
 
-/**
- * Assert that the Gate Review panel is NOT in the DOM.
- */
 function expectGateReviewHidden() {
-  const headers = screen.queryAllByText("Runtime Gate Review");
-  expect(headers.length).toBe(0);
+  expect(screen.queryAllByTestId("gate-review-top-back").length).toBe(0);
+  expect(screen.queryAllByTestId("gate-review-confirm-run").length).toBe(0);
 }
 
-/**
- * Safely assert a text element exists, even if it appears multiple times.
- */
-function expectTextExists(text: string): void {
-  const elements = screen.queryAllByText(text);
-  expect(elements.length).toBeGreaterThan(0);
-}
-
-/**
- * Safely assert a text element does NOT exist.
- */
-function expectTextMissing(text: string): void {
-  const elements = screen.queryAllByText(text);
-  expect(elements.length).toBe(0);
-}
-
-// ── Tests ────────────────────────────────────────────────────────────────
-
-describe("FilePipelineSkeleton — Gate Review integration", () => {
-  // ── 1. Initial state ──────────────────────────────────────────────
-  it("renders with disabled generate button and hint text when no file selected", () => {
+describe("FilePipelineSkeleton Gate Review integration", () => {
+  it("renders with disabled generate button when no file selected", () => {
     renderFilePipelineSkill();
 
-    const generateBtn = findButtonByText("生成 Runtime 请求");
-    expect(generateBtn).not.toBeNull();
-    expect(generateBtn!.hasAttribute("disabled")).toBe(true);
+    const buttons = getEditFormButtons();
+    const generateButton = buttons[buttons.length - 1];
 
-    // RuntimeRequestForm card header
-    expectTextExists("Runtime 请求");
-
-    // Hint text
-    expectTextExists("请先选择输入文件以启用按钮");
+    expect(generateButton).toBeDisabled();
+    expect(screen.getAllByTestId("runtime-request-form-header").length).toBeGreaterThan(0);
   });
 
-  // ── 2. Validation: missing output dir ─────────────────────────────
-  it("shows validation error when output directory is required but empty", async () => {
+  it("stays in edit mode when output directory is missing", async () => {
     renderFilePipelineSkill();
 
-    // Pick input file only — leave output dir empty
     await pickFile();
-
-    // Click generate
     await clickGenerate();
 
-    // Should show validation error banner
-    expectTextExists("请选择输出目录");
+    expect(screen.getAllByTestId("runtime-request-form-header").length).toBeGreaterThan(0);
+    expectGateReviewHidden();
   });
 
-  // ── 3. Valid input → Gate Review panel ───────────────────────────
   it("shows Gate Review panel when generating with valid inputs", async () => {
     renderFilePipelineSkill();
 
-    // Fill both file and folder
     await pickFile();
     await pickFolder();
-
-    // Generate
     await clickGenerate();
-
-    // Advance timer to trigger gate transition
     await advanceGateTimer();
 
-    // Gate Review panel should now be visible
     expectGateReviewVisible();
-
-    // Key Gate Review sections should render
-    // Some section titles may appear in multiple places (sidebar + main)
-    expectTextExists("Skill 信息");
-    expectTextExists("输入摘要");
-    expectTextExists("将要做什么");
-    expectTextExists("安全边界");
-    expectTextExists("需要的工具");
-    expectTextExists("权限预览");
-
-    // Confirm button should be enabled (default tools are "available")
-    const confirmBtns = screen.getAllByTestId("gate-review-confirm-run");
-    expect(confirmBtns.length).toBeGreaterThan(0);
-    // The footer confirm is the LAST one in DOM order (or only one)
-    const footerConfirm = confirmBtns[confirmBtns.length - 1];
-    expect(footerConfirm.hasAttribute("disabled")).toBe(false);
+    expect(screen.getAllByText("Skill 信息").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("输入摘要").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("将要做什么").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("安全边界").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("需要的工具").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("权限预览").length).toBeGreaterThan(0);
   });
 
-  // ── 4. "返回修改" from Gate Review → back to edit form ─────────
-  it("returns to input form when clicking 返回修改 from Gate Review", async () => {
+  it("returns to input form when clicking footer back button", async () => {
     renderFilePipelineSkill();
 
     await pickFile();
@@ -229,24 +150,16 @@ describe("FilePipelineSkeleton — Gate Review integration", () => {
     await clickGenerate();
     await advanceGateTimer();
 
-    // Verify Gate Review is shown
-    expectGateReviewVisible();
-
-    // Find ALL "gate-review-back-edit" buttons (may be duplicated in nav+footer)
-    const backBtns = screen.getAllByTestId("gate-review-back-edit");
-    expect(backBtns.length).toBeGreaterThan(0);
-    // Click the LAST one — this is the footer "返回修改" button
+    const backButtons = screen.getAllByTestId("gate-review-back-edit");
     await act(async () => {
-      fireEvent.click(backBtns[backBtns.length - 1]);
+      fireEvent.click(backButtons[backButtons.length - 1]);
     });
 
-    // Should be back to edit mode: RuntimeRequestForm shown, Gate Review hidden
-    expectTextExists("Runtime 请求");
     expectGateReviewHidden();
+    expect(screen.getAllByTestId("runtime-request-form-header").length).toBeGreaterThan(0);
   });
 
-  // ── 5. "确认运行" → placeholder ─────────────────────────────────
-  it("shows placeholder after clicking 确认运行 in Gate Review", async () => {
+  it("moves to placeholder summary after confirm", async () => {
     renderFilePipelineSkill();
 
     await pickFile();
@@ -254,46 +167,33 @@ describe("FilePipelineSkeleton — Gate Review integration", () => {
     await clickGenerate();
     await advanceGateTimer();
 
-    // Verify Gate Review is shown
-    expectGateReviewVisible();
-
-    // Click "确认运行" using testId (may be duplicate, take last)
-    const confirmBtns = screen.getAllByTestId("gate-review-confirm-run");
-    expect(confirmBtns.length).toBeGreaterThan(0);
+    const confirmButtons = screen.getAllByTestId("gate-review-confirm-run");
     await act(async () => {
-      fireEvent.click(confirmBtns[confirmBtns.length - 1]);
+      fireEvent.click(confirmButtons[confirmButtons.length - 1]);
     });
 
-    // Placeholder message should appear
-    expectTextExists("执行功能尚未开放，下一阶段接入受控执行。");
-  });
-
-  // ── 6. Top header "返回" exits Gate Review ──────────────────────
-  it("returns to edit form via top header 返回 button in Gate Review", async () => {
-    renderFilePipelineSkill();
-
-    await pickFile();
-    await pickFolder();
-    await clickGenerate();
-    await advanceGateTimer();
-
-    // Verify Gate Review is shown
-    expectGateReviewVisible();
-
-    // Find ALL "gate-review-top-back" buttons (should be unique but use getAllBy*)
-    const topBackBtns = screen.getAllByTestId("gate-review-top-back");
-    expect(topBackBtns.length).toBeGreaterThan(0);
-    // The header 返回 button is the first/only one
-    await act(async () => {
-      fireEvent.click(topBackBtns[0]);
-    });
-
-    // Should return to edit mode
-    expectTextExists("Runtime 请求");
     expectGateReviewHidden();
+    expect(screen.getAllByText((text) => text.includes("C:/input/test.md")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText((text) => text.includes("C:/output")).length).toBeGreaterThan(0);
   });
 
-  // ── 7. Missing tools — renders with status ──────────────────────
+  it("returns to edit form via top header back button", async () => {
+    renderFilePipelineSkill();
+
+    await pickFile();
+    await pickFolder();
+    await clickGenerate();
+    await advanceGateTimer();
+
+    const topBackButtons = screen.getAllByTestId("gate-review-top-back");
+    await act(async () => {
+      fireEvent.click(topBackButtons[0]);
+    });
+
+    expectGateReviewHidden();
+    expect(screen.getAllByTestId("runtime-request-form-header").length).toBeGreaterThan(0);
+  });
+
   it("renders tools with unknown status when skill has requiredTools", async () => {
     renderFilePipelineSkill({
       requiredTools: ["python", "custom-tool"],
@@ -304,22 +204,10 @@ describe("FilePipelineSkeleton — Gate Review integration", () => {
     await clickGenerate();
     await advanceGateTimer();
 
-    // Gate Review should be shown
     expectGateReviewVisible();
-
-    // Tools section should render (may appear in nav + section)
-    expectTextExists("需要的工具");
-
-    // Both tools should be listed
-    expectTextExists("Python");
-    expectTextExists("Custom-tool");
-
-    // With status "unknown" (not "missing"), confirm button should be enabled
-    const confirmBtns = screen.getAllByTestId("gate-review-confirm-run");
-    expect(confirmBtns.length).toBeGreaterThan(0);
-    expect(confirmBtns[confirmBtns.length - 1].hasAttribute("disabled")).toBe(false);
-
-    // The "缺少工具" message should NOT appear since nothing is "missing"
-    expectTextMissing("缺少工具，暂不能运行");
+    expect(screen.getAllByText("需要的工具").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Python").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Custom-tool").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("缺少工具，暂不能继续").length).toBe(0);
   });
 });

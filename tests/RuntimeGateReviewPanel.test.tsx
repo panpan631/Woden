@@ -1,26 +1,13 @@
-/**
- * RuntimeGateReviewPanel — Test suite for v0 Gate Review
- *
- * Tests:
- * - cannot generate request without input file
- * - request summary renders selected input/output
- * - missing tools disables confirm
- * - confirm does not execute
- * - cancel/back returns to edit inputs
- * - required permissions are shown
- */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   RuntimeGateReviewPanel,
-  createMockGateReviewDraft,
-  createMockBlockedGateReviewDraft,
   buildRuntimeGateReviewDraft,
+  createMockBlockedGateReviewDraft,
+  createMockGateReviewDraft,
 } from "../renderer/components/skills/RuntimeGateReviewPanel";
-import type { RuntimeRequestDraft } from "../shared/runtimeRequestDraft";
 import type { RuntimeGateReviewDraft } from "../shared/runtimeGateReviewStatus";
-
-// ── Mock draft without input file ───────────────────────────────────────────
+import type { RuntimeRequestDraft } from "../shared/runtimeRequestDraft";
 
 function createDraftWithoutInput(): RuntimeGateReviewDraft {
   const baseMock = createMockGateReviewDraft();
@@ -41,155 +28,99 @@ function createDraftWithoutInput(): RuntimeGateReviewDraft {
   };
 }
 
-// ── Tests ───────────────────────────────────────────────────────────────────
-
-describe("RuntimeGateReviewPanel — v0 Gate Review", () => {
-  // Cleanup between tests to avoid leaked renders
+describe("RuntimeGateReviewPanel", () => {
   afterEach(() => {
     cleanup();
   });
 
-  // 1. cannot generate request without input file
   it("shows request info even without file input", () => {
     const draft = createDraftWithoutInput();
     const onBack = vi.fn();
 
-    const { container } = render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
+    render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Panel header should render (use getAllByText and check at least one exists)
-    const headers = screen.getAllByText("Runtime Gate Review");
-    expect(headers.length).toBeGreaterThan(0);
-
-    // Should still show Skill info - use container query to find specific field
-    const nameLabels = screen.getAllByText(draft.skillName);
-    expect(nameLabels.length).toBeGreaterThan(0);
-
-    // Should still show empty-formatted input summary
-    const summaryTitles = screen.getAllByText("输入摘要");
-    expect(summaryTitles.length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Runtime Gate Review").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(draft.skillName).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("输入摘要").length).toBeGreaterThan(0);
   });
 
-  // 2. request summary renders selected input/output
   it("renders input and output summary from draft", () => {
     const draft = createMockGateReviewDraft();
     const onBack = vi.fn();
 
     render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Check input file path is rendered (inside InputSummary section)
     const inputValue = draft.requestDraft.inputs.find((i) => i.type === "file")?.value;
     if (inputValue) {
-      // The path may contain special regex chars - use exact match with getAllByText
-      const matches = screen.getAllByText((content) => content.includes(inputValue));
-      expect(matches.length).toBeGreaterThan(0);
+      expect(screen.getAllByText((content) => content.includes(inputValue)).length).toBeGreaterThan(0);
     }
 
-    // Check output target is rendered
     const outputTarget = draft.requestDraft.outputs.find((o) => o.type === "file")?.target;
     if (outputTarget) {
-      const matches = screen.getAllByText((content) => content.includes(outputTarget));
-      expect(matches.length).toBeGreaterThan(0);
+      expect(screen.getAllByText((content) => content.includes(outputTarget)).length).toBeGreaterThan(0);
     }
 
-    // Check output preview (filename) is rendered
     const outputPreview = draft.requestDraft.outputs.find((o) => o.type === "file")?.preview;
     if (outputPreview) {
-      const matches = screen.getAllByText(outputPreview);
-      expect(matches.length).toBeGreaterThan(0);
+      expect(screen.getAllByText(outputPreview).length).toBeGreaterThan(0);
     }
   });
 
-  // 3. missing tools disables confirm
   it("disables confirm button when tools are missing", () => {
     const draft = createMockBlockedGateReviewDraft();
     const onBack = vi.fn();
 
     render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Find the confirm button by data-testid
-    const confirmButton = screen.getByTestId("gate-review-confirm-run");
-    expect(confirmButton).toBeDefined();
-
-    // Should be disabled when tools are missing
-    expect(confirmButton).toBeDisabled();
-
-    // Missing tool warning should be visible in the footer bar
-    const warnings = screen.getAllByText("缺少工具，暂不能继续");
-    expect(warnings.length).toBeGreaterThan(0);
+    expect(screen.getByTestId("gate-review-confirm-run")).toBeDisabled();
+    expect(screen.getAllByText("缺少工具，暂不能继续").length).toBeGreaterThan(0);
   });
 
-  // 4. confirm does not execute
   it("shows placeholder on confirm, does not execute", () => {
     const draft = createMockGateReviewDraft();
     const onBack = vi.fn();
 
     render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Find the confirm button by data-testid
-    const confirmButton = screen.getByTestId("gate-review-confirm-run");
-    expect(confirmButton).toBeDefined();
-    fireEvent.click(confirmButton);
+    fireEvent.click(screen.getByTestId("gate-review-confirm-run"));
 
-    // Should show placeholder message (in modal overlay)
-    const placeholderTexts = screen.getAllByText("执行功能尚未开放，下一阶段接入受控执行。");
-    expect(placeholderTexts.length).toBeGreaterThan(0);
-
-    // Should NOT call onBack
+    expect(screen.getAllByText("执行功能尚未开放，下一阶段接入受控执行。").length).toBeGreaterThan(0);
     expect(onBack).not.toHaveBeenCalled();
   });
 
-  // 5. cancel/back returns to edit inputs
-  it("calls onBack when 返回修改 button is clicked", () => {
+  it("calls onBack when footer back button is clicked", () => {
     const draft = createMockGateReviewDraft();
     const onBack = vi.fn();
 
     render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Find the "返回修改" button by data-testid
-    const backButton = screen.getByTestId("gate-review-back-edit");
-    expect(backButton).toBeDefined();
-    fireEvent.click(backButton);
-
+    fireEvent.click(screen.getByTestId("gate-review-back-edit"));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  // 5b. also the top-left "返回" button calls onBack
-  it("calls onBack when top-left 返回 button is clicked", () => {
+  it("calls onBack when top back button is clicked", () => {
     const draft = createMockGateReviewDraft();
     const onBack = vi.fn();
 
-    const { container } = render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
+    render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Use querySelector to find the top-back button by testid attribute
-    const topBackButton = container.querySelector('[data-testid="gate-review-top-back"]');
-    expect(topBackButton).toBeTruthy();
-    fireEvent.click(topBackButton!);
-
+    fireEvent.click(screen.getByTestId("gate-review-top-back"));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  // 6. required permissions are shown
   it("shows required permissions section", () => {
     const draft = createMockGateReviewDraft();
     const onBack = vi.fn();
 
     render(<RuntimeGateReviewPanel reviewDraft={draft} onBack={onBack} />);
 
-    // Permission section title - use getAllByText for texts that may appear multiple times
-    const permTitles = screen.getAllByText("权限预览");
-    expect(permTitles.length).toBeGreaterThan(0);
+    expect(screen.getAllByText("权限预览").length).toBeGreaterThan(0);
 
-    // Permission labels from mock
     for (const perm of draft.requiredPermissions) {
-      const labelMatches = screen.getAllByText(perm.label);
-      expect(labelMatches.length).toBeGreaterThan(0);
-
-      const descMatches = screen.getAllByText(perm.description);
-      expect(descMatches.length).toBeGreaterThan(0);
+      expect(screen.getAllByText(perm.label).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(perm.description).length).toBeGreaterThan(0);
     }
   });
-
-  // ── buildRuntimeGateReviewDraft factory ───────────────────────────────────
 
   describe("buildRuntimeGateReviewDraft", () => {
     it("creates a valid review draft from a RuntimeRequestDraft", () => {
@@ -237,7 +168,6 @@ describe("RuntimeGateReviewPanel — v0 Gate Review", () => {
       };
 
       const draft = buildRuntimeGateReviewDraft(requestDraft, "测试技能", "文档处理");
-      expect(draft).toBeDefined();
       expect(draft.skillName).toBe("测试技能");
       expect(draft.skillCategory).toBe("文档处理");
       expect(draft.runtimePattern).toBe("file_pipeline");
@@ -304,7 +234,7 @@ describe("RuntimeGateReviewPanel — v0 Gate Review", () => {
       expect(draft.requiredPermissions).toEqual(customPermissions);
     });
 
-    it("generates action descriptions from draft inputs/outputs", () => {
+    it("generates action descriptions from draft inputs and outputs", () => {
       const requestDraft: RuntimeRequestDraft = {
         id: "test-draft-003",
         skillId: "skill-test",
@@ -350,11 +280,9 @@ describe("RuntimeGateReviewPanel — v0 Gate Review", () => {
 
       const draft = buildRuntimeGateReviewDraft(requestDraft, "Markdown 转 Word", "文档处理");
 
-      // Should include auto-generated descriptions based on input/output
       expect(draft.actionDescriptions).toContain("读取你选择的文件内容");
       expect(draft.actionDescriptions).toContain("生成一个新的输出文件");
       expect(draft.actionDescriptions).toContain("保存到指定的输出目录");
-      // Should also include action description from the draft
       expect(draft.actionDescriptions).toContain("读取 Markdown 文件并转换为 Word 格式");
     });
   });

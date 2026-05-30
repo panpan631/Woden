@@ -2,7 +2,6 @@ import {
   BookOpen,
   Bot,
   FolderKanban,
-  Lightbulb,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -19,7 +18,7 @@ export interface AppSidebarProps {
   filteredWorkspaces: Workspace[];
   editingId: number | null;
   selectedWorkspaceId: number | null;
-  mode: "list" | "create" | "edit" | "settings" | "vault" | "skills";
+  mode: "list" | "create" | "edit" | "settings" | "vault";
   isWorkspaceView: boolean;
   launchingId: number | null;
   onStartCreate: () => void;
@@ -31,7 +30,6 @@ export interface AppSidebarProps {
   onSelectWorkspace: (workspace: Workspace) => void;
   onGoHome: () => void;
   onOpenVault: () => void;
-  onOpenSkills: () => void;
   onOpenAiWorkspace: () => void;
   onOpenSettings: () => void;
 }
@@ -204,7 +202,7 @@ function WorkspaceNavItem({
                   <Pin
                     size={12}
                     className="ml-1 shrink-0 text-[var(--color-text-muted)]"
-                    aria-label="已置顶"
+                    aria-label="Pinned"
                   />
                 ) : null}
               </span>
@@ -252,6 +250,7 @@ function WorkspaceNavItem({
               event.stopPropagation();
               handleRenameClick();
             }}
+            aria-label="rename-workspace"
             className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-hover)]"
           >
             <Pencil size={13} className="text-[var(--color-text-muted)]" />
@@ -292,18 +291,20 @@ export function AppSidebar({
   onSelectWorkspace,
   onGoHome,
   onOpenVault,
-  onOpenSkills,
   onOpenAiWorkspace,
   onOpenSettings,
 }: AppSidebarProps) {
-  // Fixed sidebar width — resizing has been disabled
-  const SIDEBAR_FIXED_WIDTH = 200;
+  void launchingId;
+  void onLaunchWorkspace;
+  void onEditWorkspace;
+
+  const sidebarFixedWidth = 200;
 
   return (
     <aside
       className="flex shrink-0 flex-col bg-[var(--color-bg)]"
       style={{
-        width: SIDEBAR_FIXED_WIDTH,
+        width: sidebarFixedWidth,
         borderRightColor: "var(--color-border)",
         borderRightWidth: 1,
       }}
@@ -327,9 +328,7 @@ export function AppSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-2">
         {loading ? (
-          <p className="px-1 py-2 text-xs text-[var(--color-text-muted)]">
-            加载中…
-          </p>
+          <p className="px-1 py-2 text-xs text-[var(--color-text-muted)]">加载中...</p>
         ) : filteredWorkspaces.length === 0 ? null : (
           <div className="grid gap-0.5">
             {filteredWorkspaces.map((workspace) => (
@@ -366,12 +365,6 @@ export function AppSidebar({
             onClick={onOpenVault}
           />
           <SidebarNavItem
-            icon={Lightbulb}
-            label="技能中心"
-            active={mode === "skills"}
-            onClick={onOpenSkills}
-          />
-          <SidebarNavItem
             icon={Bot}
             label="AI 工作台"
             active={false}
@@ -386,7 +379,6 @@ export function AppSidebar({
           />
         </div>
       </div>
-
     </aside>
   );
 }

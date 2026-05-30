@@ -9,7 +9,7 @@ See `docs/ai/runtime/Woden_Runtime_Status.md` for canonical Runtime Kernel statu
 ## Completed Phases
 - Phase Foundation-Hardening — COMPLETE
 - Phase UI-Polish — COMPLETE
-- Phase Official Skill Registry & Skill Center Stabilization — COMPLETE
+- Phase Official Skill Registry & Skill Center Stabilization — REMOVED
 - Phase Memory & Skill Flywheel — ARCHIVED (superseded by Runtime authority roadmap)
 
 ## Current Test Baseline
@@ -105,25 +105,13 @@ Allowed UI scope:
 
 ---
 
-## Skill Hub Status (Renderer-Only UX — No Runtime Authority)
+## Skill Hub Status
 
-Skill Center remains renderer-only UX:
-- Skill list, form, tabs, search — all renderer-side
-- No Runtime execution initiated from Skill Center
-- Skills are capability definitions only (form fields, prompt templates, AI interaction)
-- Opening a Skill creates UI context (tab + form), NOT a Runtime execution context
+Skill Center removed.
 
-### Two Skill Types
-| Type | Description | Runtime Boundary |
-|------|-------------|-----------------|
-| Interactive Skill | UI + AI only | Never crosses Runtime boundary |
-| Runtime Skill | Requires system execution | Crosses into SafeTaskSpec → RuntimePlan → Preview → Confirm → Execute (future) |
-
-### Current Renderer/Skill Modifications Status
-- All existing renderer/skills modifications are preserved
-- No UI state was reset
-- No git state changes
-- Test deletion guard bug fixed (stale `pm_thinking` protection removed)
+- No Skill Center navigation entry remains in the renderer shell.
+- Runtime safety architecture remains active outside the removed Skill Center UI.
+- Skill/runtime protocol work continues under the Runtime Authority roadmap.
 
 ---
 

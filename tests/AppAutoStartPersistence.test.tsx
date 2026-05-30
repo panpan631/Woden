@@ -86,33 +86,32 @@ describe("App autoStart persistence", () => {
         length: 0,
       }) as any;
     }
-
   });
 
   it("persists tool autoStart through save, list reload, launch, and edit reopen", async () => {
     render(<App />);
 
-    // Select workspace in sidebar, then open card More menu > 编辑
-    // (old "编辑工作空间" button was removed — now in three-dot dropdown)
+    // Select workspace in sidebar, then open card menu > 编辑
     await screen.findByRole("button", { name: (n) => n === "Demo Workspace" });
     fireEvent.click(screen.getByRole("button", { name: (n) => n === "Demo Workspace" }));
 
     fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
     fireEvent.click(screen.getByText("编辑"));
 
-    await screen.findByRole("button", { name: /下一步/i });
-    fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
-    fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
+    // Single-page form: auto-start checkbox is directly visible in tool section
+    await screen.findByText("工具");
 
-    let autoStartCheckbox = screen.getByRole("checkbox");
-    expect((autoStartCheckbox as HTMLInputElement).checked).toBe(false);
-
-    expect((autoStartCheckbox as HTMLInputElement).checked).toBe(false);
+    let autoStartCheckboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    // Find the auto-start checkbox (not the open-folder checkbox)
+    const autoStartCheckbox = autoStartCheckboxes.find(
+      cb => cb.closest('[data-testid="tool-item"]') !== null
+    ) || autoStartCheckboxes[autoStartCheckboxes.length - 1];
+    expect(autoStartCheckbox.checked).toBe(false);
 
     fireEvent.click(autoStartCheckbox);
-    expect((autoStartCheckbox as HTMLInputElement).checked).toBe(true);
+    expect(autoStartCheckbox.checked).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
+    // Save via single-page form save button
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /保存工作空间/i }));
     });
@@ -121,24 +120,22 @@ describe("App autoStart persistence", () => {
     const savedInput = update.mock.calls[0][1] as WorkspaceInput;
     expect(savedInput.tools[0].autoStart).toBe(true);
 
-    // Card click now launches workspace (card has aria-label="工作空间：Demo Workspace")
-    // Use exact name match to avoid sidebar button with just "Demo Workspace"
-    await screen.findByRole("button", { name: (n) => n.startsWith("工作空间：") });
-
+    // Launch workspace via card click
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: (n) => n.startsWith("工作空间：") }));
     });
     expect(launch).toHaveBeenCalledWith(1);
 
-    // Reopen edit wizard via More menu
+    // Reopen edit via More menu
     fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
     fireEvent.click(screen.getByText("编辑"));
 
-    await screen.findByRole("button", { name: /下一步/i });
-    fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
-    fireEvent.click(screen.getByRole("button", { name: /下一步/i }));
+    await screen.findByText("工具");
 
-    autoStartCheckbox = screen.getByRole("checkbox");
-    expect((autoStartCheckbox as HTMLInputElement).checked).toBe(true);
+    autoStartCheckboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    const autoStartCheckbox2 = autoStartCheckboxes.find(
+      cb => cb.closest('[data-testid="tool-item"]') !== null
+    ) || autoStartCheckboxes[autoStartCheckboxes.length - 1];
+    expect(autoStartCheckbox2.checked).toBe(true);
   });
 });

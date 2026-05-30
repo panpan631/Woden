@@ -976,7 +976,7 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
               onChange={(e) => { setUrlInput(e.target.value); setUrlInputError(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") void handleSaveUrl(); }}
               placeholder="输入链接 URL（例如 https://example.com）"
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400"
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-[var(--accent)]"
             />
             {urlInputError && (
               <p className="text-[11px] text-red-500">{urlInputError}</p>

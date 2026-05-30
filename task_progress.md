@@ -1,14 +1,17 @@
-# Cleanup Batch - Task Progress
+# Workspace Editor Vertical Space Optimization
 
-- [x] Explore project structure
-- [x] Verify unused builtin skill files (no imports anywhere)
-- [x] Verify unused root helper scripts (no references anywhere)
-- [x] Verify unused dependency pptxgenjs (no imports in any .ts file)
-- [x] Verify package.json scripts usage for affected files
-- [ ] Present planned deletions list
-- [ ] Delete confirmed safe files
-- [ ] Remove pptxgenjs from package.json
-- [ ] Run: npm run build
-- [ ] Run: npm test
-- [ ] Run: npx knip
+## Task Progress
+
+- [ ] Explore project structure and identify relevant files
+- [ ] Analyze current Workspace Editor layout (WorkspaceFormPage)
+- [ ] Plan required changes
+- [ ] Implement dialog height increase (95vh)
+- [ ] Implement compact header (48-56px)
+- [ ] Implement compact footer (52-56px)
+- [ ] Implement tool area independent scrolling
+- [ ] Ensure Add New Tool remains visible
+- [ ] Ensure no horizontal scrolling
+- [ ] Adjust visual density
+- [ ] Update tests if necessary
+- [ ] Run build and tests
 - [ ] Report results

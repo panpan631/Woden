@@ -82,7 +82,7 @@ const TYPE_CONFIG: Record<WorkspaceToolType, TypeConfig> = {
     label: "程序",
     desc: "打开应用程序",
     icon: AppWindow,
-    placeholder: "C:\\Program Files\\App.exe",
+    placeholder: "应用路径或快捷方式",
     targetLabel: "程序路径",
     helperText: "可以选择 .exe 程序，也可以选择桌面快捷方式 .lnk。",
     browseMode: "program",
@@ -324,13 +324,14 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
         case "script":
           picked = await window.workspace.pickScript();
           break;
+        case "file":
+          picked = await window.workspace.pickFile();
+          break;
         case "folder":
           picked = await window.workspace.pickFolder();
           break;
-        default: {
-          const files = await window.workspace.pickFiles();
-          picked = files[0] ?? null;
-        }
+        default:
+          break;
       }
       if (picked) setDraftTarget(picked);
     } finally {
@@ -373,6 +374,8 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
       type:      draftType,
       target,
       order,
+      autoStart: draftAutoRun || undefined,
+      launchDelaySeconds: draftAutoRun ? draftDelay : undefined,
       createdAt: new Date().toISOString()
     };
     onToolsChange([...tools, tool]);
@@ -380,7 +383,12 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
     setDraftTarget("");
     setValidResult(null);
     setTestResult(null);
+    setDraftAutoRun(false);
+    setDraftDelay(0);
   }
+
+  const [draftAutoRun, setDraftAutoRun] = useState(false);
+  const [draftDelay, setDraftDelay] = useState(0);
 
   function removeTool(id: string) {
     onToolsChange(tools.filter((t) => t.id !== id));
@@ -571,6 +579,24 @@ export function ToolBuilder({ tools, onToolsChange }: Props) {
                   </p>
                 </div>
                 <div className="flex items-center gap-0.5 shrink-0">
+                  {/* Edit button — populates the input form with this tool's values */}
+                  <Button
+                    variant="icon"
+                    size="icon"
+                    onClick={() => {
+                      setDraftType(tool.type);
+                      setDraftName(tool.name);
+                      setDraftTarget(tool.target);
+                      setDraftAutoRun(tool.autoStart ?? false);
+                      setDraftDelay(tool.launchDelaySeconds ?? 0);
+                      setValidResult(null);
+                      setTestResult(null);
+                    }}
+                    className="h-7 w-7 text-zinc-400 hover:text-blue-600"
+                    title="编辑工具"
+                  >
+                    <FileText size={12} />
+                  </Button>
                   <Button
                     variant="icon"
                     size="icon"

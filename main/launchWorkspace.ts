@@ -110,21 +110,49 @@ export async function launchWorkspace(
     }
   }
 
-  // ── 5. Run autoStart tools in order ─────────────────────────────────────────
+  // ── 5. Run autoStart tools in order (scheduled by workspace launch time) ────
   const autoStartTools = (workspace.tools || [])
     .filter((t) => t.autoStart === true)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
   if (autoStartTools.length > 0) {
+    // Schedule each tool independently using its delay as an offset from
+    // workspace launch time. This means:
+    //   - launchDelaySeconds = "seconds after Start Workspace before this tool starts"
+    //   - Tools do NOT wait for a previous tool to exit before starting
+    //   - Long-running commands/scripts do not block later scheduled tools
+    // Tools are fire-and-forget: the scheduling promise resolves as soon as
+    // the tool has been launched (setTimeout fires), NOT when the tool exits.
+    // This allows launchWorkspace to return while long-running tools continue.
+    // Errors are collected asynchronously via a separate tracking set.
+    const schedulePromises: Promise<void>[] = [];
+
     for (const tool of autoStartTools) {
-      try {
-        const result = await dependencies.runTool(tool);
-        if (!result.success) {
-          errors.push(`工具「${tool.name}」启动失败：${result.output}`);
-        }
-      } catch (error) {
-        errors.push(`工具「${tool.name}」启动失败：${formatError(error)}`);
-      }
+      const delay = tool.launchDelaySeconds ?? 0;
+      const scheduleDelay = Math.max(0, delay * 1000);
+
+      const schedulePromise = new Promise<void>((resolve) => {
+        setTimeout(() => {
+          // Fire-and-forget: launch the tool, don't wait for completion
+          dependencies.runTool(tool)
+            .then((result) => {
+              if (!result.success) {
+                errors.push(`工具「${tool.name}」启动失败：${result.output}`);
+              }
+            })
+            .catch((error) => {
+              errors.push(`工具「${tool.name}」启动失败：${formatError(error)}`);
+            });
+          // Resolve immediately after launching, not after tool completes
+          resolve();
+        }, scheduleDelay);
+      });
+
+      schedulePromises.push(schedulePromise);
     }
+
+    // Wait for all scheduled tools to have been launched (setTimeout fires).
+    await Promise.allSettled(schedulePromises);
   }
 
   return {

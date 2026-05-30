@@ -133,8 +133,8 @@ export function SkillCard({ skill, project, onOpen, isFavorite = false, onToggle
 
     function handleOpen() {
     // Imported Controlled Runtime skills may be "unwired" in the old status system
-    // but still have a valid runtimeExecutor. runtimeExecutor should route to
-    // RuntimeLaunchPanel so execution goes through executeControlledRuntime.
+    // but still have a valid runtimeExecutor. When present, prefer launch flow
+    // over direct open so they continue through executeControlledRuntime.
     const hasRuntimeExecutor = Boolean((skill as { runtimeExecutor?: unknown }).runtimeExecutor);
 
     if (

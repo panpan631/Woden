@@ -1,4 +1,4 @@
-import path from "node:path";
+﻿import path from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { WorkspaceRepository } from "../database/workspaceRepository";
 import { VaultRepository } from "../database/vaultRepository";
@@ -86,6 +86,26 @@ function buildMenu(): void {
   Menu.setApplicationMenu(null);
 }
 
+// Right-click context menu for editable text inputs
+function setupEditableContextMenu(win: BrowserWindow): void {
+  win.webContents.on("context-menu", (_event, params) => {
+    if (!params.isEditable) return;
+
+    const { editFlags } = params;
+
+    const template: Electron.MenuItemConstructorOptions[] = [
+      { role: "cut", enabled: editFlags.canCut },
+      { role: "copy", enabled: editFlags.canCopy },
+      { role: "paste", enabled: editFlags.canPaste },
+      { type: "separator" },
+      { role: "selectAll", enabled: editFlags.canSelectAll },
+    ];
+
+    const menu = Menu.buildFromTemplate(template);
+    menu.popup({ window: win });
+  });
+}
+
 app.whenReady().then(async () => {
   repository = await WorkspaceRepository.open({
     dbPath: path.join(app.getPath("userData"), "workspace-drawer.sqlite"),
@@ -132,10 +152,13 @@ app.whenReady().then(async () => {
   registerUpdateHandlers(app.getVersion());
   registerSettingsHandlers();
   registerBackupHandlers(() => mainWindow);
-  // Install global error handlers after logger is fully initialized
   CrashLogger.getInstance().installGlobalHandlers();
   buildMenu();
   createWindow();
+
+  if (mainWindow) {
+    setupEditableContextMenu(mainWindow);
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

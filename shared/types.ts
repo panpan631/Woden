@@ -349,12 +349,6 @@ export interface SkillApi {
   installPythonDependencies(packages: string[]): Promise<PythonDepInstallResult>;
   /** Phase Script-Dry-Run-v1: Dry-run validation (path check + write-risk warning) for Python scripts. */
   checkScriptDryRun(code: string): Promise<ScriptDryRunResult>;
-  /**
-   * @deprecated Runtime Mainline Cleanup.
-   * Legacy controlled runtime path is disabled.
-   * Use executeControlledRuntime instead.
-   */
-  requestControlledRuntimeExecution(request: import("./controlledRuntimeExecution").ControlledRuntimeExecutionRequest): Promise<import("./controlledRuntimeExecution").ControlledRuntimeExecutionResult>;
   /** Markdown to Word v0: Convert a .md file to .docx using Node.js docx package (read_only + new_output, no shell, no overwrite). */
   executeMarkdownToWord(request: import("./markdownToWordTypes").MarkdownToWordRequest): Promise<import("./markdownToWordTypes").MarkdownToWordResult>;
   /** Phase Skill-Hub-v1: Get a single Hub Skill definition by id. */
@@ -367,14 +361,6 @@ export interface SkillApi {
   hide(id: string): Promise<boolean>;
   /** List IDs of hidden official skills for frontend filtering. */
   listHiddenIds(): Promise<string[]>;
-  /** Phase Skill-Package-Import-v0: Open native file picker for .json/.woden files and read contents. Returns raw text. */
-  pickPackageFile(): Promise<{ canceled: true } | { canceled: false; filePath: string; content: string; fileName: string }>;
-  /** Phase Skill-Package-Import-v0-fix: Read a package file by absolute path (drag and drop). Returns utf-8 text content via main process fs. */
-  readPackageFile(filePath: string): Promise<string>;
-  /** Phase Skill-Package-Import-v0-fix: Read a package file by absolute path (drag-and-drop). Returns utf-8 text content via main process fs. */
-  /** Phase Skill-Package-Import-v0: Validate a Skill package JSON without saving (for preview). Returns validation result + dbStatus for duplicate check. */
-  /** Phase Skill-Package-Import-v0: Validate and import a Skill package (JSON). No execution, no auto-install. */
-  importPackage(pkgJson: unknown): Promise<import("./skillPackageValidator").SkillPackageValidationResult & { dbResult?: "saved" | "duplicate" | "error"; dbError?: string }>;
   /** Environment Check v0: Check installed development tools (python, node, git, ffmpeg) via main process. */
   environmentCheck(): Promise<import("./skills/types").EnvironmentCheckResult>;
   /** Tool download: Open a download page in the user's default browser. */
@@ -528,6 +514,8 @@ export interface WorkspaceApi {
   pickProgram(): Promise<string | null>;
   /** Open dialog filtered for script files (.bat, .cmd, .ps1, .py, .js, etc.). */
   pickScript(): Promise<string | null>;
+  /** Open dialog to pick any file (for "file" tool type). */
+  pickFile(): Promise<string | null>;
   getPathForFile(file: File): string;
   readFileForAi(filePath: string): Promise<FileReadResult>;
 

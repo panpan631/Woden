@@ -286,7 +286,7 @@ export function AIProviderPage({ onBack }: { onBack: () => void }) {
             </Dialog.Title>
             <div className="mt-4 grid gap-4">
               <Field label="Provider 类型">
-                <select className="h-9 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-primary)] outline-none" value={form.provider} onChange={(event) => updateProviderKind(event.target.value as AiProviderKind)}>
+                <select className="h-9 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]" value={form.provider} onChange={(event) => updateProviderKind(event.target.value as AiProviderKind)}>
                   {(Object.keys(PROVIDER_LABELS) as AiProviderKind[]).map((provider) => (
                     <option key={provider} value={provider}>{PROVIDER_LABELS[provider]}</option>
                   ))}

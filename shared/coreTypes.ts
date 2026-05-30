@@ -28,6 +28,9 @@ export interface WorkspaceTool {
   autoStart?: boolean;
   /** Deterministic display/execution order. Lower = earlier. */
   order?: number;
+  /** Delay in seconds before this tool launches during workspace auto-start.
+   *  Only applies when autoStart is true. Defaults to 0 if not set. */
+  launchDelaySeconds?: number;
   createdAt: string;
 }
 

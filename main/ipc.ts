@@ -126,10 +126,12 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
     const { filePaths, canceled } = await dialog.showOpenDialog({
       title: "Select program",
       filters: [
-        { name: "Programs & Shortcuts", extensions: ["exe", "lnk", "bat", "cmd"] },
+        { name: "All Supported Launch Targets", extensions: ["exe", "bat", "cmd", "lnk", "url"] },
         { name: "Applications (.exe)", extensions: ["exe"] },
         { name: "Desktop Shortcuts (.lnk)", extensions: ["lnk"] },
-        { name: "All files", extensions: ["*"] }
+        { name: "Internet Shortcuts (.url)", extensions: ["url"] },
+        { name: "Batch Scripts (.bat .cmd)", extensions: ["bat", "cmd"] },
+        { name: "All Files (*.*)", extensions: ["*"] }
       ],
       properties: ["openFile"]
     });
@@ -140,13 +142,25 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
     const { filePaths, canceled } = await dialog.showOpenDialog({
       title: "Select script file",
       filters: [
-        { name: "Script files", extensions: ["bat", "cmd", "ps1", "py", "js", "ts", "sh", "vbs"] },
+        { name: "All Supported Scripts", extensions: ["bat", "cmd", "ps1", "py", "js", "ts", "sh", "vbs"] },
         { name: "Batch scripts (.bat .cmd)", extensions: ["bat", "cmd"] },
         { name: "PowerShell scripts (.ps1)", extensions: ["ps1"] },
         { name: "Python scripts (.py)", extensions: ["py"] },
         { name: "Node.js scripts (.js .ts)", extensions: ["js", "ts"] },
         { name: "Shell scripts (.sh)", extensions: ["sh"] },
-        { name: "All files", extensions: ["*"] }
+        { name: "All Files (*.*)", extensions: ["*"] }
+      ],
+      properties: ["openFile"]
+    });
+    return canceled || filePaths.length === 0 ? null : filePaths[0];
+  });
+
+  /** Pick any file — for the "file" tool type. */
+  ipcMain.handle("tool:pickFile", async () => {
+    const { filePaths, canceled } = await dialog.showOpenDialog({
+      title: "Select file",
+      filters: [
+        { name: "All Files (*.*)", extensions: ["*"] }
       ],
       properties: ["openFile"]
     });

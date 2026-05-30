@@ -29,15 +29,6 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("skill:hide", id),
     listHiddenIds: () =>
       ipcRenderer.invoke("skill:listHiddenIds"),
-    /** Phase Skill-Package-Import-v0: Validate and import a Skill package. */
-    importPackage: (pkgJson: unknown) =>
-      ipcRenderer.invoke("skill:importPackage", pkgJson),
-    /** Phase Skill-Package-Import-v0-fix: Read a skill package file by absolute path (drag-and-drop). Returns utf-8 text. */
-    readPackageFile: (filePath: string) =>
-      ipcRenderer.invoke("skill:readPackageFile", filePath),
-    /** Phase Skill-Package-Import-v0: Open native file picker and read .json/.woden file contents. */
-    pickPackageFile: () =>
-      ipcRenderer.invoke("skill:pickPackageFile"),
     /**
      * Legacy disabled API.
      * Kept temporarily for renderer compatibility.
@@ -61,23 +52,6 @@ const workspaceApi: WorkspaceApi = {
     /** Phase Script-Dry-Run-v0: Dry-run validation (syntax check) for Python scripts. */
     checkScriptDryRun: (code: string) =>
       ipcRenderer.invoke("skill:checkScriptDryRun", code),
-          /**
-           * @deprecated Legacy controlled runtime path.
-           * Disabled during Runtime Mainline Cleanup.
-           * Use window.workspace.executeControlledRuntime instead.
-           */
-          requestControlledRuntimeExecution: async () => ({
-            requestId: "__deprecated__",
-            state: "blocked" as const,
-            summary: [
-              {
-                action: "legacy_controlled_runtime",
-                status: "failed" as const,
-                message:
-                  "Legacy controlled runtime execution is disabled. Use executeControlledRuntime instead.",
-              },
-            ],
-          }),
     /** Markdown to Word v0: Convert a .md file to .docx using Node.js (read_only + new_output). */
     executeMarkdownToWord: (request: import("../shared/markdownToWordTypes").MarkdownToWordRequest) =>
       ipcRenderer.invoke("skill:executeMarkdownToWord", request),
@@ -163,6 +137,7 @@ const workspaceApi: WorkspaceApi = {
   pickMarkdownFile: () => ipcRenderer.invoke("workspace:pickMarkdownFile"),
   pickProgram: () => ipcRenderer.invoke("tool:pickProgram"),
   pickScript:  () => ipcRenderer.invoke("tool:pickScript"),
+  pickFile:    () => ipcRenderer.invoke("tool:pickFile"),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   readFileForAi: (filePath: string) => ipcRenderer.invoke("workspace:readFileForAi", filePath),
 

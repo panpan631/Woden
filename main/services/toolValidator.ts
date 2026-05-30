@@ -80,7 +80,23 @@ function validateApp(
     };
   }
 
-  // Non-.lnk: only standard executable extensions allowed
+  // .url internet shortcuts — validate existence, no exe-specific checks
+  if (ext === ".url") {
+    if (!deps.fileExists(target)) {
+      return {
+        canAdd: false,
+        errorMessage: "Internet 快捷方式文件不存在，请重新选择。",
+        suggestedName: path.basename(target, ".url")
+      };
+    }
+    return {
+      canAdd: true,
+      suggestedName: path.basename(target, ".url"),
+      detectionInfo: `Internet 快捷方式已找到：${path.basename(target)}`
+    };
+  }
+
+  // Non-.lnk/.url: only standard executable extensions allowed
   const allowed = new Set([".exe", ".bat", ".cmd", ".com"]);
   if (!allowed.has(ext)) {
     return {

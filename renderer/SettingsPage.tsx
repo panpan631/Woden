@@ -210,7 +210,7 @@ export function SettingsPage({
                   type="checkbox"
                   checked={autoLaunch}
                   onChange={(e) => handleAutoLaunchChange(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-[var(--accent)] focus:ring-[var(--accent)]"
+                  className="h-4 w-4 rounded border-gray-300 text-[var(--accent)] outline-none focus:ring-0"
                 />
               </label>
 
@@ -224,7 +224,7 @@ export function SettingsPage({
                   type="checkbox"
                   checked={minimizeToTray}
                   onChange={(e) => handleMinimizeToTrayChange(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-[var(--accent)] focus:ring-[var(--accent)]"
+                  className="h-4 w-4 rounded border-gray-300 text-[var(--accent)] outline-none focus:ring-0"
                 />
               </label>
 
@@ -237,7 +237,7 @@ export function SettingsPage({
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className="rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+                  className="rounded-lg border border-[var(--content-border)] bg-[var(--content-bg)] px-3 py-1.5 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--accent)]"
                   disabled
                 >
                   <option value="zh-CN">简体中文</option>
@@ -436,7 +436,7 @@ export function SettingsPage({
                 value={overwriteTypedConfirmation}
                 onChange={(e) => setOverwriteTypedConfirmation(e.target.value)}
                 placeholder='输入"覆盖"'
-                className="w-full rounded-lg border border-[var(--content-border)] bg-[var(--input-bg)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
+                className="w-full rounded-lg border border-[var(--content-border)] bg-[var(--input-bg)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition focus:border-[var(--accent)]"
               />
             </div>
 

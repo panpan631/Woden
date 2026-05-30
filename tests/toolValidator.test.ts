@@ -123,6 +123,23 @@ describe("validateToolTarget — app", () => {
     expect(result.canAdd).toBe(false);
     expect(result.errorMessage).toContain("不存在");
   });
+
+  it("accepts .url internet shortcut when file exists", () => {
+    const deps = makeDeps({
+      fileExists: vi.fn().mockReturnValue(true)
+    });
+    const result = validateToolTarget("app", "C:\\Users\\User\\Desktop\\SolidWorks.url", deps);
+    expect(result.canAdd).toBe(true);
+    expect(result.suggestedName).toBe("SolidWorks");
+    expect(result.detectionInfo).toContain("Internet 快捷方式");
+  });
+
+  it("blocks .url when the internet shortcut file does not exist", () => {
+    const deps = makeDeps({ fileExists: vi.fn().mockReturnValue(false) });
+    const result = validateToolTarget("app", "C:\\Desktop\\Missing.url", deps);
+    expect(result.canAdd).toBe(false);
+    expect(result.errorMessage).toContain("Internet 快捷方式");
+  });
 });
 
 // ── file ──────────────────────────────────────────────────────────────────────

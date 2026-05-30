@@ -17,12 +17,14 @@ describe("Runtime Mainline Cleanup", () => {
     expect(source).toContain("executeRuntimePlan");
   });
 
-  it("documents the legacy controlled runtime path as disabled or deprecated", () => {
+  it("does not contain legacy controlled runtime path in preload or shared types", () => {
     const preload = read("preload/index.ts");
     const sharedTypes = read("shared/types.ts");
 
-    expect(preload).toContain("Legacy controlled runtime path");
-    expect(sharedTypes).toContain("Legacy controlled runtime path");
+    expect(preload).not.toContain("Legacy controlled runtime path");
+    expect(preload).not.toContain("requestControlledRuntimeExecution");
+    expect(sharedTypes).not.toContain("Legacy controlled runtime path");
+    expect(sharedTypes).not.toContain("requestControlledRuntimeExecution");
   });
 
   it("main runtime does not use subprocess APIs", () => {
