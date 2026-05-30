@@ -295,7 +295,7 @@ export const AIWorkspaceMessageList = forwardRef<AIWorkspaceMessageListHandle, A
 
               {/* Assistant message footer: save status + actions */}
               {msg.role === "assistant" ? (
-                <div className="flex items-center gap-1.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                <div className="flex items-center gap-1.5 mt-1.5 transition-opacity duration-150">
                   <p className="text-[10px] text-[var(--text-muted)]">
                     {formatTime(msg.createdAt)}
                   </p>

@@ -10,6 +10,8 @@
 
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 // ── Known tool commands ──────────────────────────────────────────────────────
 
@@ -24,6 +26,11 @@ interface ToolDetectCommand {
   fallbackPaths?: string[]
 }
 
+const HOME_DIR = os.homedir();
+const LOCAL_APPDATA =
+  process.env.LOCALAPPDATA ??
+  path.join(HOME_DIR, "AppData", "Local");
+
 const TOOL_DEFS: ToolDetectCommand[] = [
   {
     name: "python",
@@ -34,10 +41,10 @@ const TOOL_DEFS: ToolDetectCommand[] = [
       "C:\\Python39\\python.exe",
       "C:\\Python311\\python.exe",
       "C:\\Python312\\python.exe",
-      "C:\\Users\\ALIENWARE\\AppData\\Local\\Programs\\Python\\Python310\\python.exe",
-      "C:\\Users\\ALIENWARE\\AppData\\Local\\Programs\\Python\\Python39\\python.exe",
-      "C:\\Users\\ALIENWARE\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
-      "C:\\Users\\ALIENWARE\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      path.join(LOCAL_APPDATA, "Programs", "Python", "Python310", "python.exe"),
+      path.join(LOCAL_APPDATA, "Programs", "Python", "Python39", "python.exe"),
+      path.join(LOCAL_APPDATA, "Programs", "Python", "Python311", "python.exe"),
+      path.join(LOCAL_APPDATA, "Programs", "Python", "Python312", "python.exe"),
     ],
   },
   {
@@ -46,7 +53,7 @@ const TOOL_DEFS: ToolDetectCommand[] = [
     args: ["--version"],
     fallbackPaths: [
       "C:\\Program Files\\Pandoc\\pandoc.exe",
-      "C:\\Users\\ALIENWARE\\AppData\\Local\\Pandoc\\pandoc.exe",
+      path.join(LOCAL_APPDATA, "Pandoc", "pandoc.exe"),
     ],
   },
   {

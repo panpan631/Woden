@@ -3,7 +3,7 @@
  *
  * PHASE 2-D-0.5: Vault CRUD, file/add, note, tag, reparse handlers.
  */
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseFile, isFileSupported } from "../services/fileParser";
@@ -66,7 +66,7 @@ export function registerVaultHandlers(vaultRepo: VaultRepository): void {
   ipcMain.handle("vault:create", (_event, item) => {
     // Only apply the note content limit to note items.
     // File/URL items store extracted text or path metadata — not user text —
-    // and are already size-capped by fileParser (MAX_TEXT_CHARS = 50 000 chars).
+    // File items store full extracted text; the note-size guard is for user-typed notes only.
     if (item?.type === "note" && typeof item?.extractedText === "string") {
       assertNoteContentSize(item.extractedText);
     }

@@ -28,6 +28,7 @@
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { Archive, X } from "lucide-react";
 import type { AIMessage } from "../shared/ai/types";
 import type { AIWorkspaceStreamChunk } from "../shared/ai/windowTypes";
 import type { AIConversation, AIConversationMessage, ConversationUsageSummary, VaultItem } from "../shared/types";
@@ -88,6 +89,7 @@ export function AIWorkspaceWindow() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [context, setContext] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dragOver, setDragOver] = useState(false);
 
@@ -531,7 +533,74 @@ export function AIWorkspaceWindow() {
       }
     }
 
+    // ── Listen for "Save to Knowledge Base" from header button ──
+    function handleSaveConversationToVault() {
+      const convId = activeConversationIdRef.current;
+      if (!convId) return;
+      // Use setTimeout to avoid setState during render
+      setTimeout(async () => {
+        try {
+          const conv = await window.workspace.aiConversation.get(convId);
+          if (!conv) return;
+          const msgs = await window.workspace.aiConversation.listMessages(convId);
+          if (msgs.length === 0) return;
+
+          // Build a clean summary: key questions and answers
+          const assistantMsgs = msgs.filter((m) => m.role === "assistant" && m.content.length > 0);
+          if (assistantMsgs.length === 0) {
+            setError("没有可保存的 AI 回复内容。");
+            return;
+          }
+
+          // Format as a consolidated note
+          const lines: string[] = [];
+          lines.push(`# 对话：${conv.title || "AI Workbench 对话"}`);
+          lines.push(`> 保存时间：${new Date().toLocaleString("zh-CN")}`);
+          lines.push(`> 模型：${conv.model || "deepseek-chat"}`);
+          lines.push(`> 共 ${msgs.length} 条消息\n\n---\n\n`);
+          let lastRole = "";
+          for (const msg of msgs) {
+            const roleLabel = msg.role === "user" ? "## 用户" : "## AI";
+            if (roleLabel !== lastRole) {
+              lines.push(`${roleLabel}\n\n`);
+              lastRole = roleLabel;
+            }
+            lines.push(msg.content + "\n\n");
+          }
+
+          const fullContent = lines.join("");
+
+          // Auto-title: use conversation title + date
+          const dateStr = new Date().toLocaleDateString("zh-CN");
+          const autoTitle = `${conv.title || "AI Workbench 对话"} · ${dateStr}`;
+
+          // Save to vault as a note
+          const saved = await window.workspace.vaultAddNote(autoTitle, fullContent);
+          if (saved) {
+            // Auto-generate tags: model + "ai-conversation"
+            const modelTag = conv.model || "deepseek-chat";
+            await window.workspace.vaultUpdate(saved.id, {
+              tags: [modelTag, "AI 对话"],
+            }).catch(() => {});
+
+            setError(null);
+            // Show success toast
+            setSuccessToast(`已保存「${autoTitle}」到知识库`);
+          } else {
+            setError("保存到知识库失败，请重试。");
+          }
+        } catch (err) {
+          console.warn("Failed to save conversation to vault:", err);
+          setError(err instanceof Error ? err.message : "保存到知识库失败");
+        }
+      }, 0);
+    }
+
+    window.addEventListener("save-conversation-to-vault", handleSaveConversationToVault);
+
     return () => {
+      // Remove custom event listener
+      window.removeEventListener("save-conversation-to-vault", handleSaveConversationToVault);
       // Properly call the unsubscribe function (not .unsubscribe() — unsub is a bare function)
       if (cleanupRef.current) {
         cleanupRef.current();
@@ -1010,6 +1079,19 @@ export function AIWorkspaceWindow() {
     }
     // ── End vault resolution ─────────────────────────────────────────
 
+    // Final-layer vision guard: filter image attachments before building the request.
+    // This is defense-in-depth — the UI already blocks adding images for text-only models,
+    // but this ensures no image content ever reaches the provider regardless of how
+    // attachments were added (restored state, future code paths, etc.).
+    let effectiveAttachments = attachments;
+    if (!supportsVision) {
+      const filteredOut = attachments.filter((a) => a.category === "image");
+      if (filteredOut.length > 0) {
+        effectiveAttachments = attachments.filter((a) => a.category !== "image");
+        setError("当前模型不支持图片理解，已忽略图片内容。");
+      }
+    }
+
     // Calculate context budget for attachment content
     const existingMessagesChars = messages.reduce(
       (sum, m) => sum + m.content.length,
@@ -1023,12 +1105,12 @@ export function AIWorkspaceWindow() {
     );
 
     let userContent = text;
-    if (attachments.length > 0) {
+    if (effectiveAttachments.length > 0) {
       const effectiveBudget = budget.attachmentBudget > 0
-        ? Math.floor(budget.attachmentBudget / attachments.length)
+        ? Math.floor(budget.attachmentBudget / effectiveAttachments.length)
         : 0;
 
-      const attachmentTexts = attachments.map((a) => {
+      const attachmentTexts = effectiveAttachments.map((a) => {
         const raw = a.parsedText ?? a.previewText ?? "";
         const body = effectiveBudget > 0
           ? truncateAttachmentContent(raw, effectiveBudget)
@@ -1489,6 +1571,23 @@ export function AIWorkspaceWindow() {
         {/* Export Success Banner */}
         {exportSuccess && (
           <AIWorkspaceExportSuccessBanner message={exportSuccess} />
+        )}
+
+        {/* Knowledge Base Save Success Toast */}
+        {successToast && (
+          <div className="flex items-center justify-between px-4 py-2 bg-emerald-50 dark:bg-emerald-900/30 border-b border-emerald-200 dark:border-emerald-800">
+            <div className="flex items-center gap-2">
+              <Archive size={14} className="text-emerald-600 dark:text-emerald-400" />
+              <span className="text-xs text-emerald-800 dark:text-emerald-200">{successToast}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessToast(null)}
+              className="h-5 w-5 flex items-center justify-center rounded hover:bg-emerald-200 dark:hover:bg-emerald-800 text-emerald-600 dark:text-emerald-400 bg-transparent border-none p-0 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
         )}
 
         {/* Messages Area */}

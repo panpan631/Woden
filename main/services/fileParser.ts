@@ -17,6 +17,11 @@ import path from "node:path";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB for text/data files
 const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB for image files
+/**
+ * Maximum characters sent to AI context per request.
+ * Storage has no character limit — full content is always preserved.
+ * This constant is retained for AI context-budgeting callers only.
+ */
 export const MAX_TEXT_CHARS = 50_000;
 
 /** MIME type map for supported image extensions */
@@ -46,7 +51,7 @@ export interface ParsedFileInfo {
   success: boolean;
   /** MIME type / format */
   type: "text" | "data" | "binary" | "unsupported";
-  /** Extracted text content (truncated to MAX_TEXT_CHARS) */
+  /** Extracted text content (complete — never truncated for storage) */
   content?: string;
   /** Error message if failed */
   error?: string;
@@ -264,12 +269,6 @@ export async function parseFile(filePath: string): Promise<ParsedFileInfo> {
         return result;
     }
 
-    // Truncate if needed
-    if (result.content && result.content.length > MAX_TEXT_CHARS) {
-      result.content = result.content.slice(0, MAX_TEXT_CHARS) +
-        `\n\n[... 因内容过长已截断，原长度 ${result.content.length} 字符]`;
-    }
-
     result.success = true;
     return result;
   } catch (err) {
@@ -307,8 +306,7 @@ async function parseCsvFile(filePath: string): Promise<string> {
   const buffer = await _adapter.readFile(filePath);
   const text = buffer.toString("utf-8");
   const lines = text.split(/\r?\n/).filter((l: string) => l.trim());
-  // Format as a readable table
-  return lines.slice(0, 200).map((line: string, i: number) => {
+  return lines.map((line: string, i: number) => {
     const cells = line.split(",");
     if (i === 0) {
       return `表头: ${cells.join(" | ")}`;
@@ -319,8 +317,18 @@ async function parseCsvFile(filePath: string): Promise<string> {
 
 async function parseXlsxFile(filePath: string): Promise<string> {
   try {
-    const xlsx = await import("xlsx");
-    const workbook = xlsx.readFile(filePath);
+    const buffer = await _adapter.readFile(filePath);
+    const xlsxMod = await import("xlsx");
+    const xlsx = (xlsxMod.default ?? xlsxMod) as {
+      read: (data: Buffer, opts: { type: "buffer" }) => {
+        SheetNames: string[];
+        Sheets: Record<string, unknown>;
+      };
+      utils: {
+        sheet_to_json: (sheet: unknown, opts: { header: 1 }) => unknown[][];
+      };
+    };
+    const workbook = xlsx.read(buffer, { type: "buffer" });
     const parts: string[] = [];
 
     for (const sheetName of workbook.SheetNames) {
@@ -328,8 +336,7 @@ async function parseXlsxFile(filePath: string): Promise<string> {
       const json = xlsx.utils.sheet_to_json(sheet, { header: 1 }) as string[][];
       parts.push(`=== 工作表: ${sheetName} ===`);
 
-      // Convert to readable format
-      const rows = json.slice(0, 100).map((row: string[], i: number) => {
+      const rows = json.map((row: string[], i: number) => {
         const cells = row.map((c: unknown) => String(c ?? ""));
         if (i === 0) return `表头: ${cells.join(" | ")}`;
         return `行 ${i}: ${cells.join(" | ")}`;
@@ -344,25 +351,50 @@ async function parseXlsxFile(filePath: string): Promise<string> {
   }
 }
 
-// ── PDF parsing (activated with pdf-parse) ────────────────────────────────────
+// ── PDF parsing (pdf-parse v2 — class-based API) ─────────────────────────────
+//
+// pdf-parse v2 replaced the default-function export with a PDFParse class:
+//   new PDFParse({ data: Uint8Array }).getText() → TextResult { text, total }
+// The old v1 pattern `pdfParse(buffer)` no longer works.
 
 async function parsePdfFile(filePath: string, result: ParsedFileInfo): Promise<string> {
   try {
-    const pdfParse = await import("pdf-parse");
     const buffer = await _adapter.readFile(filePath);
-    const pdfFn = (pdfParse.default ?? pdfParse) as (
-      dataBuffer: Buffer
-    ) => Promise<{ text: string; numpages: number; metadata?: Record<string, unknown> }>;
-    const data = await pdfFn(buffer);
 
-    // Store metadata
-    if (!result.metadata) result.metadata = {};
-    result.metadata.numpages = data.numpages;
-    if (data.metadata) {
-      Object.assign(result.metadata, data.metadata);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pdfParseMod = require("pdf-parse") as {
+      PDFParse?: new (opts: { data: Uint8Array }) => {
+        getText(params?: unknown): Promise<{ text: string; total: number }>;
+        destroy(): Promise<void>;
+      };
+      default?: {
+        PDFParse?: new (opts: { data: Uint8Array }) => {
+          getText(params?: unknown): Promise<{ text: string; total: number }>;
+          destroy(): Promise<void>;
+        };
+      };
+    };
+
+    const PDFParseClass = pdfParseMod.PDFParse ?? pdfParseMod.default?.PDFParse;
+    if (!PDFParseClass) {
+      throw new Error("pdf-parse 模块加载失败：找不到 PDFParse 类，请检查包版本");
     }
 
-    return data.text.slice(0, MAX_TEXT_CHARS);
+    const parser = new PDFParseClass({ data: new Uint8Array(buffer) });
+    let text = "";
+    let numpages = 0;
+    try {
+      const textResult = await parser.getText();
+      text = textResult.text ?? "";
+      numpages = textResult.total ?? 0;
+    } finally {
+      await parser.destroy().catch(() => {});
+    }
+
+    if (!result.metadata) result.metadata = {};
+    result.metadata.numpages = numpages;
+
+    return text;
   } catch (err) {
     throw new Error(`无法解析 PDF 文件: ${err instanceof Error ? err.message : "未知错误"}`);
   }
@@ -378,7 +410,7 @@ async function parseDocxFile(filePath: string): Promise<string> {
       extractRawText: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
     };
     const result = await extractor.extractRawText({ buffer });
-    return result.value.slice(0, MAX_TEXT_CHARS);
+    return result.value;
   } catch (err) {
     throw new Error(`无法解析 DOCX 文件: ${err instanceof Error ? err.message : "未知错误"}`);
   }

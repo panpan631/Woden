@@ -1,8 +1,14 @@
 /**
- * KnowledgeVaultPage — state management, IPC calls, and high-level layout composition.
+ * KnowledgeVaultPage — Knowledge Base V2.
  *
- * PHASE 2-D-0.5: Split from ~580 lines into ~190 lines by extracting sub-components.
- * All presentational logic moved to renderer/components/vault/*.tsx.
+ * Positioning: Long-term Knowledge and AI Memory
+ * NOT file storage.
+ *
+ * V2 changes:
+ * - Header now emphasizes knowledge, not storage
+ * - Add dialog reorganized into "Knowledge" and "Import Sources"
+ * - Empty state feels like a knowledge center, not a file browser
+ * - Knowledge Type cards shown when list is empty
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,24 +22,27 @@ import {
   Loader2,
   MessageSquare,
   Plus,
-  RefreshCw,
   Search,
+  Star,
   StickyNote,
   Tag,
   Trash2,
-  X
+  X,
+  MoreHorizontal
 } from "lucide-react";
 import type { VaultItem, VaultSearchResult, VaultSearchOptions } from "../shared/types";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { cn } from "./lib/utils";
 import { ContentPreview } from "./components/vault/ContentPreview";
+import { DocumentViewerDialog } from "./components/vault/DocumentViewerDialog";
 import { ExpandedNoteEditor } from "./components/vault/ExpandedNoteEditor";
 import { highlightText } from "./components/vault/highlightText";
 import { MoreDropdown, MoreMenuItem } from "./components/vault/MoreDropdown";
 import { NoteEditor } from "./components/vault/NoteEditor";
 import { TagEditorDialog } from "./components/vault/TagEditorDialog";
 import { AddItemDialog } from "./components/vault/AddItemDialog";
+import { KnowledgeHomePanel } from "./components/vault/KnowledgeHomePanel";
 import { formatDate, typeIcon, typeLabel, truncate } from "./components/vault/vaultUtils";
 
 type TabType = "all" | VaultItem["type"];
@@ -53,6 +62,17 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [searching, setSearching] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [aiExtractionSummary, setAiExtractionSummary] = useState<{
+    summary: string;
+    warnings: string[];
+    canAnalyze: boolean;
+    totalParts: number;
+    supportedParts: number;
+    skippedParts: number;
+  } | null>(null);
+  const [showAiDialog, setShowAiDialog] = useState(false);
+  const [aiUserRequest, setAiUserRequest] = useState("");
+  const [aiDialogError, setAiDialogError] = useState<string | null>(null);
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [noteEditorTitle, setNoteEditorTitle] = useState("");
   const [noteEditorContent, setNoteEditorContent] = useState("");
@@ -66,6 +86,33 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   const [urlInput, setUrlInput] = useState("");
   const [urlInputError, setUrlInputError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+
+  // ── Favorites & recently viewed (localStorage-backed) ────────────────────
+
+  const [favoritedIds, setFavoritedIds] = useState<Set<string>>(() => {
+    try {
+      const stored = localStorage.getItem("kb_favorited_ids");
+      return stored ? new Set(JSON.parse(stored) as string[]) : new Set<string>();
+    } catch { return new Set<string>(); }
+  });
+
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
+    try {
+      const stored = localStorage.getItem("kb_recently_viewed");
+      return stored ? (JSON.parse(stored) as string[]) : [];
+    } catch { return []; }
+  });
+
+  function toggleFavorite(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    setFavoritedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      try { localStorage.setItem("kb_favorited_ids", JSON.stringify([...next])); } catch { /* ignore */ }
+      return next;
+    });
+  }
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
@@ -141,6 +188,11 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     setSelectedItem(item);
     setAiResponse(null);
     setHasUnsavedChanges(false);
+    setRecentlyViewedIds((prev) => {
+      const next = [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 20);
+      try { localStorage.setItem("kb_recently_viewed", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
   }
 
   // ── Multi-select ──────────────────────────────────────────────────────────
@@ -388,27 +440,6 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
     }
   }
 
-  // ── Re-parse file ─────────────────────────────────────────────────────────
-
-  async function handleReparseFile(id: string) {
-    try {
-      const updated = await window.workspace.vaultReparseFile(id);
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === id ? { ...i, extractedText: updated.extractedText, title: updated.title } : i
-        )
-      );
-      if (selectedItem?.id === id) {
-        setSelectedItem((prev) =>
-          prev ? { ...prev, extractedText: updated.extractedText, title: updated.title } : null
-        );
-      }
-    } catch (err) {
-      console.error("Reparse file failed:", err);
-      alert(err instanceof Error ? err.message : String(err));
-    }
-  }
-
   // ── Delete ────────────────────────────────────────────────────────────────
 
   async function handleDelete(item: VaultItem) {
@@ -438,17 +469,24 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
   async function handleAskAi(item: VaultItem) {
     setAiLoading(true);
     setAiResponse(null);
+    setAiExtractionSummary(null);
 
     // Cleanup any previous stream listener
     aiStreamCleanupRef.current?.();
 
     try {
-      const { streamId } = await window.workspace.vaultAskAiStream(item.id);
+      const { streamId } = await window.workspace.vaultAskAiStream(item.id, aiUserRequest.trim() || undefined);
       aiStreamIdRef.current = streamId;
 
       // Listen for streaming chunks from the vault:askAiStream handler
       const cleanup = window.workspace.ai.onStreamChunk((chunk) => {
         if (chunk.streamId !== streamId) return;
+
+        // Capture extraction summary metadata
+        if ("extractionSummary" in chunk && chunk.extractionSummary) {
+          setAiExtractionSummary(chunk.extractionSummary as any);
+          return;
+        }
 
         if (chunk.error) {
           setAiResponse(`错误：${chunk.error}`);
@@ -471,6 +509,17 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
       setAiResponse(`错误：${err instanceof Error ? err.message : String(err)}`);
       setAiLoading(false);
     }
+  }
+  // ── AI Analysis Dialog ────────────────────────────────────────────────
+
+  function handleAiDialogAnalyze() {
+    if (!selectedItem) return;
+    if (!aiUserRequest.trim()) {
+      setAiDialogError("请输入分析需求");
+      return;
+    }
+    setShowAiDialog(false);
+    void handleAskAi(selectedItem);
   }
 
   // ── Tags save ─────────────────────────────────────────────────────────────
@@ -564,16 +613,13 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
           </div>
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">知识库</h2>
-            <p className="text-[11px] text-zinc-400">保存项目资料、AI 输出、笔记和链接。</p>
+            <p className="text-[11px] text-zinc-400">存储一次，永久复用。</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void loadItems()} className="text-zinc-500">
-            <RefreshCw size={13} /> 刷新
-          </Button>
           <Button variant="primary" size="sm" onClick={() => setShowAddDialog(true)} disabled={!!addingItem}>
             {addingItem ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-            添加
+            添加知识
           </Button>
         </div>
       </div>
@@ -661,24 +707,17 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                 <Loader2 size={18} className="animate-spin text-zinc-400" />
               </div>
             ) : displayItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-zinc-400 px-6">
-                <BookOpen size={28} className="mb-3 text-zinc-200" />
-                {query ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-zinc-400 px-8">
+                <BookOpen size={32} className="mb-4 text-zinc-200" />
+                {items.length === 0 ? (
                   <>
-                    <p className="font-medium text-zinc-500">无匹配结果</p>
-                    <p className="mt-1">尝试不同的关键词，或使用标签筛选</p>
+                    <p className="font-medium text-zinc-500">暂无知识内容</p>
+                    <p className="mt-1">点击右上角「添加知识」开始建立你的知识库</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-medium text-zinc-500">知识库为空</p>
-                    <p className="mt-1 leading-relaxed max-w-[260px]">
-                      保存项目资料、AI 输出、网页链接和个人笔记，构建你的专属知识库。
-                    </p>
-                    <div className="mt-4 flex flex-col gap-1.5 text-[11px] text-zinc-300">
-                      <span>📄 添加 PDF、Word、TXT 等文件</span>
-                      <span>🔗 保存网页链接便于后续访问</span>
-                      <span>📝 创建笔记记录想法和发现</span>
-                    </div>
+                    <p className="font-medium text-zinc-500">无匹配结果</p>
+                    <p className="mt-1">尝试不同的关键词，或清除筛选条件</p>
                   </>
                 )}
               </div>
@@ -737,6 +776,27 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-900">
                             {query.trim() ? highlightText(item.title, query) : item.title}
                           </span>
+                          {/* Star / favorite */}
+                          <button
+                            type="button"
+                            aria-label={favoritedIds.has(item.id) ? "取消收藏" : "收藏"}
+                            onClick={(e) => toggleFavorite(item.id, e)}
+                            className={cn(
+                              "shrink-0 flex h-5 w-5 items-center justify-center rounded bg-transparent border-none p-0 cursor-pointer transition-opacity",
+                              favoritedIds.has(item.id)
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100"
+                            )}
+                          >
+                            <Star
+                              size={12}
+                              className={
+                                favoritedIds.has(item.id)
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "text-zinc-400 hover:text-amber-400"
+                              }
+                            />
+                          </button>
                           {score > 0 && (
                             <span className="shrink-0 text-[10px] font-medium text-zinc-400">
                               {(score * 100).toFixed(0)}%
@@ -811,20 +871,15 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                       <ExternalLink size={12} /> 打开
                     </Button>
                   )}
-                  {selectedItem.type === "file" && (
-                    <Button variant="secondary" size="sm" onClick={() => void handleReparseFile(selectedItem.id)}>
-                      <RefreshCw size={12} /> 重新读取
-                    </Button>
-                  )}
                   {selectedItem.type === "note" && (
                     <Button variant="ghost" size="sm" onClick={() => handleExpandedEditNote(selectedItem)}>
                       编辑
                     </Button>
                   )}
 
-                  {/* AI Analysis — always visible */}
-                  <Button variant="ghost" size="sm" onClick={() => void handleAskAi(selectedItem)} disabled={aiLoading} className="text-zinc-500">
-                    {aiLoading ? <Loader2 size={12} className="animate-spin" /> : null}
+                  {/* AI Analysis — opens dialog to collect user intent */}
+                  <Button variant="ghost" size="sm" onClick={() => { setShowAiDialog(true); setAiUserRequest(""); setAiDialogError(null); }} disabled={aiLoading} className="text-zinc-500">
+                    {aiLoading ? <Loader2 size={12} className="animate-spin" /> : <MessageSquare size={12} />}
                     {aiLoading ? "分析中…" : "AI 分析"}
                   </Button>
 
@@ -875,11 +930,15 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
 
                 <div className="p-5 break-words max-w-full overflow-x-hidden">
                   {selectedItem.extractedText ? (
-                    <ContentPreview text={selectedItem.extractedText} query={query} />
+                    <ContentPreview
+                      text={selectedItem.extractedText}
+                      query={query}
+                      onViewFull={() => setViewerOpen(true)}
+                    />
                   ) : (
                     <div className="flex flex-col items-center justify-center py-8 text-center text-xs text-zinc-400">
                       {selectedItem.type === "file" ? (
-                        <><FileText size={24} className="mb-2 text-zinc-200" /><p>文件尚未解析</p><p className="mt-1">点击「重新读取」按钮解析文件内容</p></>
+                        <><FileText size={24} className="mb-2 text-zinc-200" /><p>文件尚未解析</p><p className="mt-1">文件内容将在导入时自动解析</p></>
                       ) : selectedItem.type === "url" ? (
                         <><Globe size={24} className="mb-2 text-zinc-200" /><p>链接内容尚未保存</p><p className="mt-1">当前仅保存链接地址，可稍后打开访问</p></>
                       ) : (
@@ -888,6 +947,25 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
                     </div>
                   )}
                 </div>
+
+                {/* Extraction summary — shows what content was extracted and what was skipped */}
+                {aiExtractionSummary && (
+                  <div className="mx-5 mb-3 rounded-lg border border-zinc-200 bg-blue-50/50 p-3">
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-zinc-600">
+                      <FileText size={12} /> 内容提取状态
+                    </div>
+                    <pre className="whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-600 font-sans">
+                      {aiExtractionSummary.summary}
+                    </pre>
+                    {aiExtractionSummary.warnings.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {aiExtractionSummary.warnings.map((w, i) => (
+                          <p key={i} className="text-[11px] leading-relaxed text-amber-600">{w}</p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {aiResponse && (
                   <div className="mx-5 mb-5 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
@@ -902,19 +980,25 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center min-h-0 flex-1 text-center text-xs text-zinc-400 px-6">
-              <BookOpen size={36} className="mb-4 text-zinc-200" />
-              <p className="font-medium text-zinc-500">选择一个条目查看详情</p>
-              <p className="mt-1">从左侧列表中选择文件、链接或笔记</p>
-              <div className="mt-5 flex flex-col gap-2 text-[11px] text-zinc-300">
-                <span>浏览已保存的文件内容与摘要</span>
-                <span>查看网页抓取的文本信息</span>
-                <span>编辑和管理个人笔记</span>
-              </div>
-            </div>
+            <KnowledgeHomePanel
+              items={items}
+              favoritedIds={favoritedIds}
+              recentlyViewedIds={recentlyViewedIds}
+              onSelectItem={selectItem}
+              onToggleFavorite={toggleFavorite}
+            />
           )}
         </div>
       </div>
+
+      {/* ── Full Content Viewer ── */}
+      <DocumentViewerDialog
+        open={viewerOpen}
+        title="文件全文"
+        filename={selectedItem?.title}
+        content={selectedItem?.extractedText ?? ""}
+        onClose={() => setViewerOpen(false)}
+      />
 
       {/* ── Dialogs ── */}
       <AddItemDialog
@@ -1018,6 +1102,41 @@ export function KnowledgeVaultPage({ onBack }: { onBack: () => void }) {
           >
             <X size={14} />
           </button>
+        </div>
+      )}
+
+      {/* ── AI Analysis Dialog ── */}
+      {showAiDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45">
+          <div
+            className="flex w-[460px] flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="AI 分析"
+          >
+            <h3 className="text-sm font-semibold text-zinc-900">AI 分析</h3>
+            <p className="text-[12px] text-zinc-500">你希望 AI 如何分析这份内容？</p>
+            <textarea
+              autoFocus
+              value={aiUserRequest}
+              onChange={(e) => { setAiUserRequest(e.target.value); setAiDialogError(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) handleAiDialogAnalyze(); }}
+              placeholder="例如：&#10;总结这份文档&#10;提取关键任务&#10;找出风险项&#10;生成项目周报&#10;分析项目进度"
+              rows={4}
+              className="w-full resize-none rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 placeholder:text-zinc-300"
+            />
+            {aiDialogError && (
+              <p className="text-[11px] text-red-500">{aiDialogError}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowAiDialog(false)}>
+                取消
+              </Button>
+              <Button variant="primary" size="sm" onClick={handleAiDialogAnalyze}>
+                <MessageSquare size={12} /> 开始分析
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

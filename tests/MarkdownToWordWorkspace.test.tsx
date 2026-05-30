@@ -365,7 +365,7 @@ describe("clear selected file (Task B)", () => {
 
 describe("dropped .md stores absolute path (Task C)", () => {
   it("uses webUtils.getPathForFile when available", () => {
-    mockGetPathForFile.mockReturnValue("C:/Users/ALIENWARE/Desktop/doc.md");
+    mockGetPathForFile.mockReturnValue("C:/Users/TestUser/Desktop/doc.md");
 
     renderWorkspace();
 
@@ -376,7 +376,7 @@ describe("dropped .md stores absolute path (Task C)", () => {
     simulateDrop(dropZone!, createFileDataTransfer(mdFile));
 
     const input = screen.getByLabelText("Markdown 文件路径") as HTMLInputElement;
-    expect(input.value).toBe("C:/Users/ALIENWARE/Desktop/doc.md");
+    expect(input.value).toBe("C:/Users/TestUser/Desktop/doc.md");
     expect(mockGetPathForFile).toHaveBeenCalledTimes(1);
   });
 

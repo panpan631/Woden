@@ -8,8 +8,6 @@ import { open as openSkillCategoryRepo, close as closeSkillCategoryRepo } from "
 import { open as openAiProviderRepo, close as closeAiProviderRepo, setEncryptionFunctions, migrateLegacySettings } from "../database/aiProviderRepository";
 import { encryptApiKey, decryptApiKey } from "./services/security/apiKeyStorage";
 import { registerWorkspaceIpc } from "./ipc";
-import { registerSkillHandlers } from "./ipc/skillHandlers";
-import { registerSkillExecutionHandlers } from "./ipc/skillExecutionHandlers";
 import { registerSkillProjectHandlers } from "./ipc/skillProjectHandlers";
 import { registerAiProviderHandlers } from "./ipc/aiProviderHandlers";
 import { registerAiWorkspaceHandlers } from "./ipc/aiWorkspaceHandlers";
@@ -124,16 +122,16 @@ app.whenReady().then(async () => {
 
   registerWorkspaceIpc(repository, vaultRepository);
   await openSkillCategoryRepo({
-    dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-categories.sqlite"),
-    wasmPath: getSqlWasmPath()
-  });
-  registerSkillHandlers(skillRepository);
-  await openSkillProjectRepo({
-    dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-projects.sqlite"),
-    wasmPath: getSqlWasmPath()
-  });
-  registerSkillProjectHandlers();
-  registerSkillExecutionHandlers(vaultRepository);
+  dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-categories.sqlite"),
+  wasmPath: getSqlWasmPath()
+});
+
+await openSkillProjectRepo({
+  dbPath: path.join(app.getPath("userData"), "workspace-drawer-skill-projects.sqlite"),
+  wasmPath: getSqlWasmPath()
+});
+
+registerSkillProjectHandlers();
   setEncryptionFunctions(encryptApiKey, decryptApiKey);
   await openAiProviderRepo({
     dbPath: path.join(app.getPath("userData"), "workspace-drawer-ai-providers.sqlite"),

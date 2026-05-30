@@ -1,5 +1,5 @@
 @echo off
-cd /d "c:\Users\ALIENWARE\Desktop\CODEX\WorkspaceDrawer"
+cd /d "%~dp0"
 
 set ZIPFILE=Woden_Runtime_UI_Continuation_Context_Pack.zip
 

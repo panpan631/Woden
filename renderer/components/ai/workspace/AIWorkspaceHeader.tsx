@@ -6,6 +6,7 @@
 
 import { useEffect, useCallback } from "react";
 import {
+  Archive,
   BarChart3,
   Bookmark,
   Check,
@@ -398,6 +399,22 @@ export function AIWorkspaceHeader(props: AIWorkspaceHeaderProps) {
         <div className="flex items-center gap-1 flex-shrink-0">
           {activeConversationId && (
             <ModelSelector value={selectedModel} onChange={onModelChange} models={configuredModels} />
+          )}
+
+          {/* Save conversation button */}
+          {activeConversationId && messagesCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('save-conversation-to-vault'));
+              }}
+              className="h-7 text-xs gap-1.5"
+              title="将整个对话保存到知识库"
+            >
+              <Archive size={13} />
+              <span className="hidden sm:inline text-[11px]">保存对话</span>
+            </Button>
           )}
 
           {/* Export Button */}

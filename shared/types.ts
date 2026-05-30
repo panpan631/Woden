@@ -473,6 +473,12 @@ export interface SettingsApi {
   setMinimizeToTray(enabled: boolean): Promise<{ success: boolean }>;
   setFontSize(size: "small" | "medium" | "large"): Promise<{ success: boolean }>;
   setLanguage(language: string): Promise<{ success: boolean }>;
+  getAppInfo(): Promise<{
+    userDataPath: string;
+    version: string;
+    dbSizeBytes: number;
+    gitCommit: string;
+  }>;
 }
 
 export interface WorkspaceApi {
@@ -562,7 +568,7 @@ export interface WorkspaceApi {
   vaultUpdateNote(id: string, title: string, content: string): Promise<VaultItem>;
   vaultListTags(): Promise<string[]>;
   vaultAskAi(itemId: string): Promise<string>;
-  vaultAskAiStream(itemId: string): Promise<{ streamId: string }>;
+  vaultAskAiStream(itemId: string, userRequest?: string): Promise<{ streamId: string }>;
   /** Phase Vault-Skill: Batch-fetch vault items by IDs */
   vaultGetBatch(ids: string[]): Promise<VaultItem[]>;
 

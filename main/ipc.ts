@@ -38,6 +38,7 @@ import type { RuntimeEnvironmentPrecheckRequest } from "../shared/runtimeEnviron
 // import { registerControlledRuntimeExecutionHandler } from "./ipc/runtimeControlledExecutionHandler";
 import { registerMarkdownToWordHandler } from "./ipc/markdownToWordHandler";
 import { registerToolDownloadHandlers } from "./ipc/toolDownloadHandlers";
+import { registerShellHandlers } from "./ipc/shellHandlers";
 import { handleEnvironmentCheck } from "./ipc/environmentCheckHandler";
 import { registerRuntimeHandlers } from "./ipc/runtimeHandlers";
 
@@ -387,6 +388,7 @@ export function registerWorkspaceIpc(repository: WorkspaceRepository, vaultRepo:
   // registerControlledRuntimeExecutionHandler();
   registerMarkdownToWordHandler();
   registerToolDownloadHandlers();
+  registerShellHandlers();
 
   // ── Runtime IPC v0 ────────────────────────────────────────────────────
   registerRuntimeHandlers();

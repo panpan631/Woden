@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 release/
 dist/
 dist-electron/
@@ -7,3 +7,16 @@ build/
 *.exe
 *.asar
 env-test-log.txt
+*.log
+*.sqlite
+*.db
+*.tmp
+*.cache
+test-output*.txt
+tsc_output.txt
+knip-after-*.txt
+task-progress.md
+task_progress.md
+GPT_HANDOFF_*.md
+*_Context_Pack*.tar.gz
+test_archive.tar.gz

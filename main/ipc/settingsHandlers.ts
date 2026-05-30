@@ -7,7 +7,7 @@
  */
 
 import { ipcMain, app } from "electron";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -114,5 +114,33 @@ export function registerSettingsHandlers(): void {
   // ── Get All Settings ────────────────────────────────────────────────────────
   ipcMain.handle(SETTINGS_CHANNELS.GET_ALL, async () => {
     return loadSettings();
+  });
+
+  // ── App Info (data directory, version, db size) ─────────────────────────────
+  ipcMain.handle("app:getInfo", async () => {
+    const userDataPath = app.getPath("userData");
+    const version = app.getVersion();
+
+    // Sum sizes of all .db files in userData
+    let dbSizeBytes = 0;
+    try {
+      const entries = await readdir(userDataPath);
+      for (const entry of entries) {
+        if (entry.endsWith(".db") || entry.endsWith(".sqlite")) {
+          const s = await stat(path.join(userDataPath, entry)).catch(() => null);
+          if (s) dbSizeBytes += s.size;
+        }
+      }
+    } catch { /* ignore */ }
+
+    // Short git commit (best-effort — not available in production build)
+    let gitCommit = "unknown";
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { execSync } = require("child_process");
+      gitCommit = (execSync("git rev-parse --short HEAD", { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }) as string).trim();
+    } catch { /* not a git repo or git not available */ }
+
+    return { userDataPath, version, dbSizeBytes, gitCommit };
   });
 }

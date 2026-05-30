@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import { highlightText } from "./highlightText";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { ContextMenuItem } from "../ui/ContextMenu";
@@ -7,14 +7,38 @@ import type { ContextMenuItem } from "../ui/ContextMenu";
  * ContentPreview — renders parsed text content with optional search highlighting.
  * Truncates at 5,000 characters with a notification.
  *
+ * When content is truncated and onViewFull is provided, shows a "查看全文" button
+ * that opens the DocumentViewerDialog with the complete stored content.
+ *
  * Supports right-click context menu with 复制 / 全选.
  */
-export function ContentPreview({ text, query }: { text: string; query: string }) {
+export function ContentPreview({
+  text,
+  query,
+  onViewFull,
+}: {
+  text: string;
+  query: string;
+  onViewFull?: () => void;
+}) {
   const max = 5000;
   const truncated = text.length > max;
   const display = truncated ? text.slice(0, max) : text;
   const contentRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState(false);
+
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const t = setTimeout(() => setCopyFeedback(false), 2000);
+    return () => clearTimeout(t);
+  }, [copyFeedback]);
+
+  const handleCopyFull = useCallback(() => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopyFeedback(true);
+    }).catch(console.error);
+  }, [text]);
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
@@ -59,7 +83,29 @@ export function ContentPreview({ text, query }: { text: string; query: string })
       >
         {query.trim() ? highlightText(display, query) : display}
         {truncated && (
-          <p className="mt-2 text-[10px] text-zinc-400">内容过长，已截断（仅显示前 {max} 个字符）</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-[10px] text-zinc-400">
+              内容过长，已截断（仅显示前 {max} 个字符）
+            </p>
+            <div className="flex items-center gap-2">
+              {onViewFull && (
+                <button
+                  type="button"
+                  onClick={onViewFull}
+                  className="text-[10px] text-[var(--accent,#2563eb)] underline-offset-2 hover:underline bg-transparent border-none p-0 cursor-pointer"
+                >
+                  查看全文
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyFull}
+                className="text-[10px] text-[var(--accent,#2563eb)] underline-offset-2 hover:underline bg-transparent border-none p-0 cursor-pointer"
+              >
+                {copyFeedback ? "已复制全文" : "复制全文"}
+              </button>
+            </div>
+          </div>
         )}
       </div>
       {contextMenu && (

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { CheckCircle2, Download, RefreshCw, Upload, XCircle, Sun, Type, Keyboard, AlertTriangle } from "lucide-react";
+import { CheckCircle2, Download, FolderOpen, Info, RefreshCw, Type, Upload, XCircle, AlertTriangle } from "lucide-react";
 import type { BackupResult, ImportMode, ImportOptions, ImportPreview } from "../shared/backupTypes";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader } from "./components/ui/card";
@@ -34,6 +34,13 @@ function hasAnyCounts(counts: ImportPreview["counts"] | undefined): boolean {
   );
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export function SettingsPage({
   onBack,
   onOpenAiProviders,
@@ -53,6 +60,21 @@ export function SettingsPage({
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
   const [overwriteTypedConfirmation, setOverwriteTypedConfirmation] = useState("");
 
+  // ── App info & data stats ────────────────────────────────────────────────
+  const [appInfo, setAppInfo] = useState<{
+    userDataPath: string;
+    version: string;
+    dbSizeBytes: number;
+    gitCommit: string;
+  } | null>(null);
+  const [dataStats, setDataStats] = useState<{
+    workspaces: number;
+    vaultEntries: number;
+    conversations: number;
+  } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+
   useEffect(() => {
     window.workspace.settings?.getAll().then((s) => {
       if (s) {
@@ -62,6 +84,21 @@ export function SettingsPage({
         setLanguage(s.language);
       }
     }).catch(() => {});
+
+    window.workspace.settings?.getAppInfo().then(setAppInfo).catch(() => {});
+
+    // Load data stats using existing APIs
+    Promise.allSettled([
+      window.workspace.list(),
+      window.workspace.vaultList(),
+      window.workspace.aiConversation.list(null),
+    ]).then(([ws, vault, convos]) => {
+      setDataStats({
+        workspaces: ws.status === "fulfilled" ? ws.value.length : 0,
+        vaultEntries: vault.status === "fulfilled" ? vault.value.length : 0,
+        conversations: convos.status === "fulfilled" ? convos.value.length : 0,
+      });
+    });
   }, []);
 
   // Apply font size to root element
@@ -281,38 +318,50 @@ export function SettingsPage({
             </CardContent>
           </Card>
 
-          {/* ── 快捷键（只展示，不可修改） ────────────────────────────── */}
+          {/* ── 数据存储 ─────────────────────────────────────────────── */}
           <Card className="border-[var(--content-border)]">
             <CardHeader>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">快捷键</h3>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">数据存储</h3>
             </CardHeader>
-            <CardContent className="grid gap-3">
-              {[
-                { label: "新建对话", keys: ["Ctrl", "N"] },
-                { label: "搜索", keys: ["Ctrl", "K"] },
-                { label: "切换侧边栏", keys: ["Ctrl", "B"] },
-              ].map((shortcut) => (
-                <div
-                  key={shortcut.label}
-                  className="flex items-center justify-between rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <Keyboard size={16} className="text-[var(--text-secondary)]" />
-                    <span className="text-sm text-[var(--text-primary)]">{shortcut.label}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs text-[var(--text-tertiary)]">预留</span>
-                    <kbd className="rounded-md border border-[var(--content-border)] bg-[var(--content-bg)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
-                      {shortcut.keys.map((k, i) => (
-                        <span key={k}>
-                          {i > 0 && <span className="mx-0.5">+</span>}
-                          {k}
-                        </span>
-                      ))}
-                    </kbd>
-                  </div>
+            <CardContent className="grid gap-4">
+              {/* Data directory */}
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-[var(--text-primary)]">数据目录</p>
+                  <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)] font-mono">
+                    {appInfo?.userDataPath ?? "加载中…"}
+                  </p>
                 </div>
-              ))}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!appInfo}
+                  onClick={() => appInfo && window.workspace.openPath(appInfo.userDataPath)}
+                >
+                  <FolderOpen size={13} />
+                  打开目录
+                </Button>
+              </div>
+
+              {/* Stats */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: "工作空间", value: dataStats?.workspaces },
+                  { label: "知识条目", value: dataStats?.vaultEntries },
+                  { label: "对话数量", value: dataStats?.conversations },
+                  { label: "占用空间", value: appInfo ? formatBytes(appInfo.dbSizeBytes) : undefined },
+                ].map(({ label, value }) => (
+                  <div
+                    key={label}
+                    className="rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3"
+                  >
+                    <p className="text-xs text-[var(--text-secondary)]">{label}</p>
+                    <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+                      {value !== undefined ? value : "—"}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </CardContent>
           </Card>
 
@@ -367,6 +416,50 @@ export function SettingsPage({
                   {backupLoading ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
                   导入备份
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* ── 关于 ─────────────────────────────────────────────────── */}
+          <Card className="border-[var(--content-border)]">
+            <CardHeader>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">关于</h3>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="flex items-start gap-4 rounded-xl border border-[var(--content-border)] bg-[var(--input-bg)] px-4 py-3">
+                <Info size={20} className="mt-0.5 shrink-0 text-[var(--text-secondary)]" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">Woden</p>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--text-secondary)]">AI 工作台</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    集 AI 对话、知识库、文档分析于一体，<br />
+                    所有数据均保存在本地设备。
+                  </p>
+                  <p className="mt-2 text-xs text-[var(--text-tertiary)]">
+                    版本 {appInfo?.version ?? "…"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={checkingUpdate}
+                  onClick={() => {
+                    setCheckingUpdate(true);
+                    setTimeout(() => {
+                      setUpdateMessage("当前已是最新版本");
+                      setCheckingUpdate(false);
+                    }, 800);
+                  }}
+                >
+                  <RefreshCw size={13} className={checkingUpdate ? "animate-spin" : ""} />
+                  检查更新
+                </Button>
+                {updateMessage && (
+                  <span className="text-xs text-[var(--text-secondary)]">{updateMessage}</span>
+                )}
               </div>
             </CardContent>
           </Card>

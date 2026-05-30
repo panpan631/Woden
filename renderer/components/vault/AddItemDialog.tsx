@@ -1,8 +1,15 @@
-import { FileText, FolderPlus, Link, StickyNote } from "lucide-react";
+import { FileText, FolderPlus, Globe, StickyNote } from "lucide-react";
 import { Button } from "../ui/button";
 
 /**
- * AddItemDialog — modal dialog with options to add a file, folder, URL, or note.
+ * AddItemDialog — redesigned for Knowledge Base V2.
+ *
+ * Knowledge Section:
+ *   - Create Note
+ *   - Save Web Page
+ * Import Sources:
+ *   - Import File
+ *   - Import Folder
  */
 export function AddItemDialog({
   open,
@@ -10,7 +17,7 @@ export function AddItemDialog({
   onAddFile,
   onAddFolder,
   onAddUrl,
-  onAddNote
+  onAddNote,
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,32 +30,45 @@ export function AddItemDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/35 backdrop-blur-sm">
       <div
-        className="w-[280px] rounded-xl border border-zinc-200 bg-white p-4 shadow-lg"
+        className="w-[300px] rounded-xl border border-zinc-200 bg-white p-5 shadow-lg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-label="添加到知识库"
+        aria-label="添加知识"
       >
-        <h3 className="mb-3 text-sm font-semibold text-zinc-900">添加到知识库</h3>
-        <div className="grid gap-2">
-          <Button variant="secondary" className="justify-start" onClick={onAddFile}>
-            <FileText size={14} /> 添加文件
-          </Button>
-          <Button variant="secondary" className="justify-start" onClick={onAddFolder}>
-            <FolderPlus size={14} /> 添加文件夹
-          </Button>
-          <Button variant="secondary" className="justify-start" onClick={onAddUrl}>
-            <Link size={14} /> 添加链接
-          </Button>
-          <Button variant="secondary" className="justify-start" onClick={onAddNote}>
-            <StickyNote size={14} /> 添加笔记
-          </Button>
+        <h3 className="mb-1 text-sm font-semibold text-zinc-900">添加知识</h3>
+        <p className="mb-4 text-[11px] text-zinc-400">保存你的思考成果，AI 将长期记忆并重复使用</p>
+
+        {/* ── Knowledge Section ── */}
+        <div className="mb-3">
+          <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">知识</p>
+          <div className="grid gap-1.5">
+            <Button variant="secondary" className="justify-start" onClick={() => { onAddNote(); }}>
+              <StickyNote size={14} /> 创建笔记
+            </Button>
+            <Button variant="secondary" className="justify-start" onClick={onAddUrl}>
+              <Globe size={14} /> 保存网页
+            </Button>
+          </div>
         </div>
-        <div className="mt-3 px-1 text-xs text-zinc-400 leading-relaxed select-none">
-          <div>支持格式：txt、md、pdf、docx、pptx、网页链接、笔记</div>
-          <div>部分支持：xlsx、图片（预览开发中）</div>
-          <div>暂不支持：cad、视频、音频</div>
+
+        {/* ── Import Section ── */}
+        <div>
+          <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">导入来源</p>
+          <div className="grid gap-1.5">
+            <Button variant="secondary" className="justify-start" onClick={onAddFile}>
+              <FileText size={14} /> 导入文件
+            </Button>
+            <Button variant="secondary" className="justify-start" onClick={onAddFolder}>
+              <FolderPlus size={14} /> 导入文件夹
+            </Button>
+          </div>
         </div>
-        <Button variant="ghost" className="mt-3 w-full" onClick={onClose}>
+
+        <div className="mt-3 px-1 text-xs text-zinc-400 leading-relaxed select-none border-t border-zinc-100 pt-3">
+          <div>支持：txt、md、pdf、docx、pptx、网页链接、笔记</div>
+          <div>导入的文件将自动提取文字内容</div>
+        </div>
+        <Button variant="ghost" className="mt-2 w-full" onClick={onClose}>
           取消
         </Button>
       </div>

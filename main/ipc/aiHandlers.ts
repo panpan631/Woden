@@ -13,6 +13,9 @@ import { getActiveAiSettings } from "../aiProviderSettings";
 import { VaultRepository } from "../../database/vaultRepository";
 import { getAIClient, initAIClient } from "../services/ai/aiClient";
 import { getAIContextManager } from "../services/ai/context";
+import { extractFileContent } from "../services/fileContentAnalyzer";
+import { analyzeContent, buildPromptFromAnalysis } from "../services/knowledgeAnalyzer";
+import { resolveCapabilities, formatExtractionSummary } from "../../shared/knowledgeTypes";
 
 export function registerAiHandlers(vaultRepo: VaultRepository): void {
   // ── AI Settings ─────────────────────────────────────────────────────────
@@ -246,6 +249,7 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
       `标题：${item.title}`,
       `类型：${item.type === "file" ? "文件" : item.type === "url" ? "网址" : "笔记"}`,
       `标签：${(item.tags ?? []).join("、") || "无"}`,
+      // AI context limit — storage holds full text; 50K is the API send window only
       item.extractedText ? `\n内容：\n${item.extractedText.slice(0, 50000)}` : "",
     ].join("\n");
 
@@ -263,28 +267,89 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
     return response.content;
   });
 
-  // ── Vault: Ask AI streaming (progressive response) ──────────────────────
+  // ── Vault: Ask AI streaming with capability-aware analysis ─────────────
+  //
+  // This handler uses the Knowledge Base file understanding layer to:
+  // 1. Extract structured content parts (text, images, audio, video) from the file
+  // 2. Resolve the current model's capabilities (text, vision, audio, video)
+  // 3. Match content parts against capabilities — only supported parts are sent
+  // 4. Warn the user about skipped unsupported content
+  // 5. Stream the AI response for supported content only
+  //
+  // Behavior depends on capability flags, NOT provider names.
+  // Accepts an optional userRequest string for specific analysis queries.
   ipcMain.handle(
     "vault:askAiStream",
-    async (_event, itemId: string) => {
+    async (_event, itemId: string, userRequest?: string) => {
       const item = await vaultRepo.get(itemId);
       if (!item) throw new Error(`知识库条目 ${itemId} 不存在`);
 
       const settings = await getActiveAiSettings(app.getPath("userData"));
       if (!settings.apiKey.trim()) throw new Error("请先配置 API Key");
 
-      const systemContentV2 = "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目并提供见解。\n\n请基于以下内容进行回答：";
+      // ── 1. Resolve model capabilities ────────────────────────────────
+      const capabilities = resolveCapabilities(settings.provider, settings.model);
 
-      const itemContext = [
+      // ── 2. Extract structured content parts from the file or item ────
+      //    For file items, we re-extract from the original file path.
+      //    For notes/URLs, we use the stored extractedText.
+      let extractionResult = await extractFileContent(
+        item.type === "file" && item.sourcePath
+          ? item.sourcePath
+          : item.pathOrUrl || ""
+      );
+
+      //    If the file doesn't exist or can't be read, fall back to stored text
+      if (!extractionResult.success || extractionResult.parts.length === 0) {
+        extractionResult = {
+          filePath: item.sourcePath || item.pathOrUrl || "",
+          name: item.title,
+          parts: item.extractedText
+            ? [{ type: "text" as const, content: item.extractedText, source: item.title }]
+            : [{ type: "unsupported" as const, reason: "未能提取到内容", source: item.title }],
+          success: !!item.extractedText,
+        };
+      }
+
+      // ── 3. Analyze content against model capabilities ────────────────
+      const analysis = analyzeContent(extractionResult, capabilities);
+
+      // ── 4. Build extraction summary for user display ─────────────────
+      const summaryLines = formatExtractionSummary(extractionResult.parts, capabilities);
+      const summary = summaryLines.length > 0
+        ? `已提取：\n${summaryLines.join("\n")}`
+        : "未能提取到任何可分析的内容。";
+
+      // ── 5. Build system prompt with capability context ───────────────
+      const systemContent = [
+        "你是 Woden 的 AI 助手。用户要求你分析以下知识库条目。",
+        analysis.warnings.length > 0
+          ? `\n注意：${analysis.warnings.join(" ")}`
+          : "",
+        analysis.supportedParts.length > 0
+          ? "\n基于文档内容回答用户的具体问题。"
+          : "\n当前模型不支持分析此文件的内容类型，请告知用户需要切换支持对应能力的模型。",
+      ].join("\n");
+
+      // ── 6. Build content from supported parts only ───────────────────
+      const promptContent = buildPromptFromAnalysis(analysis);
+
+      const itemMeta = [
         `标题：${item.title}`,
         `类型：${item.type === "file" ? "文件" : item.type === "url" ? "网址" : "笔记"}`,
         `标签：${(item.tags ?? []).join("、") || "无"}`,
-        item.extractedText ? `\n内容：\n${item.extractedText.slice(0, 50000)}` : "",
+        // AI context limit — storage holds full text; 50K is the API send window only
+        promptContent ? `\n内容：\n${promptContent.slice(0, 50000)}` : "",
       ].join("\n");
 
+      // Build user message: include document context and user's specific request
+      const userMessage = userRequest?.trim()
+        ? `用户请求：${userRequest.trim()}\n\n文档内容：\n${itemMeta}`
+        : `请分析以下知识库条目并提供你的见解：\n\n${itemMeta}`;
+
       const aiMessages: AIMessage[] = [
-        { role: "system", content: systemContentV2 },
-        { role: "user", content: `请分析以下知识库条目并提供你的见解：\n\n${itemContext}` },
+        { role: "system", content: systemContent },
+        { role: "user", content: userMessage },
       ];
 
       const streamId = generateStreamId();
@@ -293,6 +358,35 @@ export function registerAiHandlers(vaultRepo: VaultRepository): void {
 
       (async () => {
         try {
+          // ── 7. Send extraction summary as initial metadata ───────────
+          if (_event.sender && !_event.sender.isDestroyed()) {
+            _event.sender.send("ai:stream-chunk", {
+              streamId,
+              extractionSummary: {
+                summary,
+                warnings: analysis.warnings,
+                canAnalyze: analysis.canAnalyze,
+                totalParts: extractionResult.parts.length,
+                supportedParts: analysis.supportedParts.length,
+                skippedParts: analysis.skippedParts.length,
+              },
+              done: false,
+            });
+          }
+
+          // If no supported parts, we're done after sending the summary
+          if (!analysis.canAnalyze || analysis.supportedParts.length === 0) {
+            if (_event.sender && !_event.sender.isDestroyed()) {
+              _event.sender.send("ai:stream-chunk", {
+                streamId,
+                done: true,
+                fullContent: "",
+              });
+            }
+            return;
+          }
+
+          // ── 8. Stream AI response ────────────────────────────────────
           const client = getAIClient();
           let fullContent = "";
 

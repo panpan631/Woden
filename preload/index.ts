@@ -195,7 +195,7 @@ const workspaceApi: WorkspaceApi = {
   vaultUpdateNote: (id, title, content) => ipcRenderer.invoke("vault:updateNote", id, title, content),
   vaultListTags: () => ipcRenderer.invoke("vault:listTags"),
   vaultAskAi: (id) => ipcRenderer.invoke("vault:askAi", id),
-  vaultAskAiStream: (id: string) => ipcRenderer.invoke("vault:askAiStream", id),
+  vaultAskAiStream: (id: string, userRequest?: string) => ipcRenderer.invoke("vault:askAiStream", id, userRequest),
   vaultGetBatch: (ids: string[]) => ipcRenderer.invoke("vault:getBatch", ids),
 
   // ── AI Window (Session API + Stream) ─────────────────────────────────
@@ -205,7 +205,21 @@ const workspaceApi: WorkspaceApi = {
       ipcRenderer.invoke("ai:startStream", messages),
     stopStream: (streamId: string) =>
       ipcRenderer.invoke("ai:stopStream", streamId),
-    onStreamChunk: (callback: (chunk: { streamId: string; content?: string; done: boolean; fullContent?: string; error?: string }) => void) => {
+    onStreamChunk: (callback: (chunk: {
+      streamId: string;
+      content?: string;
+      done: boolean;
+      fullContent?: string;
+      error?: string;
+      extractionSummary?: {
+        summary: string;
+        warnings: string[];
+        canAnalyze: boolean;
+        totalParts: number;
+        supportedParts: number;
+        skippedParts: number;
+      };
+    }) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, chunk: any) => callback(chunk);
       ipcRenderer.on("ai:stream-chunk", handler);
       return () => {
@@ -343,6 +357,7 @@ const workspaceApi: WorkspaceApi = {
     setMinimizeToTray: (enabled: boolean) => ipcRenderer.invoke("settings:setMinimizeToTray", enabled),
     setFontSize: (size: "small" | "medium" | "large") => ipcRenderer.invoke("settings:setFontSize", size),
     setLanguage: (language: string) => ipcRenderer.invoke("settings:setLanguage", language),
+    getAppInfo: () => ipcRenderer.invoke("app:getInfo"),
   },
 
   // ── Phase Runtime-Environment-Precheck-v0: Read-only environment precheck ──
